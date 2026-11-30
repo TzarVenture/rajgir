@@ -2,7 +2,8 @@ import React from "react";
 import { registerPathForRole } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
 import SiteHeader from "@/components/layout/SiteHeader";
-import { DashboardShell, type DashboardNavItem } from "@/components/dashboard/DashboardShell";
+import { PortalShell } from "@/components/dashboard/PortalShell";
+import type { DashboardNavItem } from "@/components/dashboard/DashboardShell";
 import { DashboardSupportDrawer } from "@/components/dashboard/support/DashboardSupportDrawer";
 
 export default async function DashboardLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -114,7 +115,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
   return (
     <div className="flex min-h-screen w-full flex-col bg-white font-manrope text-charcoal-900">
       <SiteHeader />
-      <DashboardShell items={items}>
+      <PortalShell items={items}>
         {children}
         <DashboardSupportDrawer
           context={{
@@ -137,7 +138,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
                 : "/dashboard/runner/support"
           }
         />
-      </DashboardShell>
+      </PortalShell>
     </div>
   );
 }

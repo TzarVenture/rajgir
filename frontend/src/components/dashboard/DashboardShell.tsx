@@ -29,7 +29,7 @@ import {
   LuUsers,
   LuX,
 } from "react-icons/lu";
-import { cn } from "@/components/ui";
+import { Badge, cn } from "@/components/ui";
 import { NAV_ICONS, type NavIconKey } from "@/lib/navigation/icons";
 
 const ICONS = {
@@ -117,19 +117,35 @@ function NavList({ items, pathname, onNavigate }: { items: DashboardNavItem[]; p
   );
 }
 
-/**
- * Body of every dashboard (role dashboards and the admin console): a sticky section sidebar beside the page content.
- * The site header and footer are rendered by the layouts around it (the same SiteHeader / SiteFooter as every other page),
- * so this component draws no top bar or footer of its own. Below lg the sidebar becomes a slide-in drawer opened from a slim bar.
- */
-export function DashboardShell({ items, children }: { items: DashboardNavItem[]; children: ReactNode }) {
+function Logo() {
+  return (
+    <Link
+      href="/"
+      className="flex items-center rounded-btn focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-red"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/images/rajgir_new_logo.png" alt="Rajgir Marathon" className="h-9 w-auto object-contain" />
+    </Link>
+  );
+}
+
+export function DashboardShell({
+  items,
+  userName,
+  roleLabel,
+  logoutForm,
+  children,
+}: {
+  items: DashboardNavItem[];
+  userName: string;
+  roleLabel: string;
+  logoutForm: ReactNode;
+  children: ReactNode;
+}) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const current = items.find((i) => isActive(pathname, i.href));
 
   useEffect(() => {
-    // Close the drawer on navigation.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setOpen(false);
   }, [pathname]);
 
@@ -143,9 +159,12 @@ export function DashboardShell({ items, children }: { items: DashboardNavItem[];
   }, [open]);
 
   return (
-    <div className="flex flex-1 bg-surface-soft text-charcoal-900">
-      {/* Desktop sidebar: sticky under the 75px member header (MEMBER_HEADER_HEIGHT) */}
-      <aside className="sticky top-[75px] hidden h-[calc(100vh-75px)] w-[248px] shrink-0 flex-col border-r border-charcoal-200 bg-white lg:flex">
+    <div className="min-h-screen bg-surface-soft text-charcoal-900">
+      {/* Desktop sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col border-r border-charcoal-200 bg-white lg:flex">
+        <div className="flex h-[68px] items-center border-b border-charcoal-200 px-5">
+          <Logo />
+        </div>
         <div className="flex-1 overflow-y-auto p-4">
           <NavList items={items} pathname={pathname} />
         </div>
@@ -154,10 +173,20 @@ export function DashboardShell({ items, children }: { items: DashboardNavItem[];
       {/* Mobile drawer */}
       {open ? (
         <div className="fixed inset-0 z-50 lg:hidden">
-          <button type="button" aria-label="Close menu" className="absolute inset-0 h-full w-full cursor-default bg-charcoal-900/40" onClick={() => setOpen(false)} />
-          <div role="dialog" aria-modal="true" aria-label="Dashboard menu" className="absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col bg-white">
-            <div className="flex h-[60px] items-center justify-between border-b border-charcoal-200 px-4">
-              <p className="font-barlow text-xl font-bold uppercase text-charcoal-900">Dashboard</p>
+          <button
+            type="button"
+            aria-label="Close menu"
+            className="absolute inset-0 h-full w-full cursor-default bg-charcoal-900/40"
+            onClick={() => setOpen(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Dashboard menu"
+            className="absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col bg-white"
+          >
+            <div className="flex h-[68px] items-center justify-between border-b border-charcoal-200 px-4">
+              <Logo />
               <button
                 type="button"
                 onClick={() => setOpen(false)}
@@ -174,23 +203,44 @@ export function DashboardShell({ items, children }: { items: DashboardNavItem[];
         </div>
       ) : null}
 
-      <div className="min-w-0 flex-1">
-        {/* Below lg: slim bar that opens the section menu */}
-        <div className="flex items-center gap-3 border-b border-charcoal-200 bg-white px-4 py-2 lg:hidden">
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            aria-label="Open dashboard menu"
-            aria-expanded={open}
-            className="flex h-10 items-center gap-2 rounded-btn border border-charcoal-200 px-3 text-sm font-semibold text-charcoal-800 hover:bg-charcoal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red"
-          >
-            <LuMenu className="h-5 w-5" aria-hidden />
-            Menu
-          </button>
-          {current ? <p className="min-w-0 truncate text-sm font-semibold text-charcoal-600">{current.label}</p> : null}
-        </div>
+      <div className="lg:pl-[248px]">
+        <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between gap-3 border-b border-charcoal-200 bg-white px-4 lg:px-8">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              aria-label="Open menu"
+              aria-expanded={open}
+              className="flex h-11 w-11 items-center justify-center rounded-btn text-charcoal-700 hover:bg-charcoal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red lg:hidden"
+            >
+              <LuMenu className="h-5 w-5" aria-hidden />
+            </button>
+            <div className="lg:hidden">
+              <Logo />
+            </div>
+            <p className="hidden font-barlow text-xl font-bold text-charcoal-900 lg:block">Participant dashboard</p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-charcoal-100 text-charcoal-600">
+                <LuUserRound className="h-5 w-5" aria-hidden />
+              </span>
+              <div className="hidden min-w-0 sm:block">
+                <p className="max-w-[180px] truncate text-sm font-semibold leading-tight text-charcoal-900">{userName}</p>
+                <Badge tone="brand" className="mt-1">
+                  {roleLabel}
+                </Badge>
+              </div>
+            </div>
+            {logoutForm}
+          </div>
+        </header>
 
         <main className="mx-auto w-full max-w-[1440px] p-4 lg:p-8">{children}</main>
+        <footer className="border-t border-charcoal-200 px-4 py-4 text-center text-xs text-charcoal-500 lg:px-8">
+          Rajgir Marathon 2027 | Official participant portal | 1 user = 1 role policy enforced
+        </footer>
       </div>
     </div>
   );
