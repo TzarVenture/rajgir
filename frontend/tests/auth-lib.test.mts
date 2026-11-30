@@ -97,7 +97,8 @@ describe("post-login destination", () => {
   it("routes each account state to one place", () => {
     assert.equal(homePath(user(null, "PENDING_ONBOARDING", false)), "/verify-email");
     assert.equal(homePath(user(null, "PENDING_ONBOARDING")), "/register");
-    assert.equal(homePath(user("RUNNER", "ACTIVE")), "/dashboard");
+    assert.equal(homePath(user("RUNNER", "ACTIVE")), "/races");
+    assert.equal(homePath(user("ORGANIZER", "ACTIVE")), "/dashboard");
     assert.equal(homePath(user("VOLUNTEER", "PENDING_APPROVAL")), "/dashboard");
     assert.equal(homePath(user("SPONSOR", "PENDING_APPROVAL")), "/pending");
     assert.equal(homePath(user("RUNNER", "PENDING_ONBOARDING")), "/register/runner");
