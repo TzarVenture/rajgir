@@ -1,0 +1,63 @@
+import { ADMIN_NAV } from "./adminNav";
+import type { NavIconKey } from "./icons";
+import { ROLE_KEY, roleNavItems } from "./roleNav";
+import type { DashNavItem } from "./types";
+
+/** Roles that use the admin console as their portal. */
+const STAFF = new Set(["ORGANIZER", "SUPER_ADMIN"]);
+
+export interface MemberRoute {
+  href: string;
+  label: string;
+  icon: NavIconKey;
+}
+
+/** Centre navigation of the signed-in header. Races is the default landing page. */
+export const MEMBER_ROUTES: MemberRoute[] = [
+  { href: "/chat", label: "Chat", icon: "chat" },
+  { href: "/community", label: "Community", icon: "community" },
+  { href: "/training", label: "Training", icon: "training" },
+  { href: "/races", label: "Races", icon: "flag" },
+  { href: "/results", label: "Results", icon: "trophy" },
+];
+
+/** Where signed-in users land by default (login, logo). */
+export const MEMBER_HOME = "/races";
+
+/** True when `pathname` is the route or sits under it. */
+export function isMemberRouteActive(href: string, pathname: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export const isStaffRole = (role?: string | null): boolean => !!role && STAFF.has(role);
+
+/** The links shown under "Portal" in the profile menu: the admin console for staff, the role's dashboard otherwise. */
+export function portalItems(role?: string | null): DashNavItem[] {
+  if (isStaffRole(role)) return ADMIN_NAV;
+  const key = role ? ROLE_KEY[role] : undefined;
+  return key ? roleNavItems(key, role) : [];
+}
+
+/** Where "Profile settings" goes: admin settings for staff, the role's own profile page, else the dashboard dispatcher. */
+export function profileSettingsHref(role?: string | null): string {
+  if (isStaffRole(role)) return "/admin/settings";
+  const key = role ? ROLE_KEY[role] : undefined;
+  if (!key) return "/dashboard";
+  const profile = roleNavItems(key, role).find((i) => i.href.startsWith("/dashboard/") && i.href.endsWith("/profile"));
+  return profile?.href ?? "/dashboard";
+}
+
+/** Portal items grouped by their sidebar heading, in order of first appearance. */
+export function groupPortal(items: DashNavItem[]): { group: string; items: DashNavItem[] }[] {
+  const groups: { group: string; items: DashNavItem[] }[] = [];
+  for (const item of items) {
+    const name = item.group ?? "";
+    let g = groups.find((x) => x.group === name);
+    if (!g) {
+      g = { group: name, items: [] };
+      groups.push(g);
+    }
+    g.items.push(item);
+  }
+  return groups;
+}

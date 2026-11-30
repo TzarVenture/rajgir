@@ -22,3 +22,5 @@ export { MEGA_MENUS, UTILITY_LINKS } from "./megaMenu";
 export type { MegaMenu, MegaLink, MegaColumn } from "./megaMenu";
 export { buildSearchIndex, searchEntries, POPULAR_SEARCHES } from "./search";
 export type { SearchEntry } from "./search";
+export { MEMBER_ROUTES, MEMBER_HOME, isMemberRouteActive, isStaffRole, portalItems, profileSettingsHref, groupPortal } from "./memberNav";
+export type { MemberRoute } from "./memberNav";

@@ -83,6 +83,19 @@ export function searchEntries(index: SearchEntry[], query: string, limit = 24): 
   return scored.sort((a, b) => b.score - a.score || a.e.title.localeCompare(b.e.title)).slice(0, limit).map((s) => s.e);
 }
 
+export const GROUP_ORDER: SearchEntry["group"][] = ["My dashboard", "Guides & journeys", "Pages"];
+
+/** Results in the order they are shown (grouped), so arrow keys follow what the user sees. */
+export function orderResults(results: SearchEntry[]): SearchEntry[] {
+  return GROUP_ORDER.flatMap((g) => results.filter((r) => r.group === g));
+}
+
+/** Moves a highlighted index by `step` within `count` items, wrapping around. Returns 0 when there are none. */
+export function stepIndex(current: number, step: 1 | -1, count: number): number {
+  if (count <= 0) return 0;
+  return (current + step + count) % count;
+}
+
 /** Shown when the search box is empty. */
 export const POPULAR_SEARCHES: { title: string; href: string; icon: NavIconKey }[] = [
   { title: "Register as a runner", href: "/register/runner", icon: "activity" },
@@ -94,3 +107,6 @@ export const POPULAR_SEARCHES: { title: string; href: string; icon: NavIconKey }
   { title: "Results", href: "/results", icon: "trophy" },
   { title: "Support", href: "/contact", icon: "help" },
 ];
+
+/** Phrases the header search bar types out. Derived from the popular searches so they always match real pages. */
+export const SEARCH_PLACEHOLDERS: readonly string[] = POPULAR_SEARCHES.map((p) => p.title);

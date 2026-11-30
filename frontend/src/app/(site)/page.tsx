@@ -42,7 +42,7 @@ export default function RealMarathonHomePage() {
         <HeroBento />
         <FactsMarquee />
 
-        <section aria-label="Find anything" className="w-full bg-white px-4 pb-4 pt-12 sm:pt-14">
+        <section aria-label="Find anything" className="relative z-20 w-full bg-white px-4 pb-4 pt-12 sm:pt-14">
           <Reveal>
             <h2 className="mb-5 text-center font-barlow text-3xl font-black uppercase tracking-tight text-[#111827] sm:text-4xl">Find anything</h2>
             <SearchField />

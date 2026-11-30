@@ -228,7 +228,16 @@ body:has(.site-root) {
 .site-root .group:hover .rj-ico .rj-m-windows { animation: rj-ic-spark 0.8s ease-out both; }
 .site-root .group:hover .rj-ico .rj-m-flow { stroke-dasharray: 0.04 0.04; animation: rj-ic-flow 0.9s linear both; }
 
+/* Inline search results: quick fade + slide in under the field. */
+@keyframes rj-search-pop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+.site-root .rj-search-pop { animation: rj-search-pop 0.18s ease-out both; }
+
+/* Header search: blinking caret after the self-typing placeholder. */
+@keyframes rj-caret-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+.site-root .rj-caret { animation: rj-caret-blink 1s steps(1, end) infinite; }
+
 @media (prefers-reduced-motion: reduce) {
+  .site-root .rj-caret { animation: none !important; opacity: 0; }
   .site-root .rj-reveal { opacity: 1; transform: none; transition: none; }
   .site-root .rj-underline { transform: scaleX(1); transition: none; }
   .site-root .rj-marquee-track,
