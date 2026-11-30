@@ -5,23 +5,32 @@ import { useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
 import {
   LuCheck,
+  LuCopy,
   LuDownload,
+  LuEye,
+  LuEyeOff,
   LuFileSpreadsheet,
+  LuPencil,
   LuPlus,
   LuSend,
   LuShieldAlert,
+  LuTrash2,
   LuUpload,
   LuUsers,
+  LuWandSparkles,
 } from "react-icons/lu";
 import {
   addManagedRunnerAction,
   bulkAddManagedRunnersAction,
+  deleteManagedRunnerAction,
   submitQuotaAppealAction,
+  updateManagedRunnerAction,
 } from "@/app/actions/groupOps";
 import type { ApiGroupDashboard, ApiManagedRunner, ApiManagedRunnerInput } from "@/lib/api";
 import { Badge, Button, Field, Modal, Notice, Select, TextInput, Textarea } from "@/components/ui";
 
 const DISTANCES = ["42.2 KM", "21.1 KM", "10 KM", "5 KM", "3 KM"];
+const TIMED_DISTANCES = new Set(["42.2 KM", "21.1 KM", "10 KM"]);
 const GENDERS = ["Male", "Female", "Other"];
 const BLOOD_GROUPS = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"];
 const TSHIRT_SIZES = ["XS", "S", "M", "L", "XL", "XXL"];
@@ -33,27 +42,29 @@ const SOURCE_LABELS: Record<ApiManagedRunner["registrationSource"], string> = {
   TEAM_REGISTERED: "Team Registered",
 };
 
-const EMPTY_FORM: ApiManagedRunnerInput = {
-  firstName: "",
-  lastName: "",
-  email: "",
-  phone: "",
-  categoryDistance: "5 KM",
-  dateOfBirth: "",
-  gender: "Male",
-  bloodGroup: "O+",
-  tshirtSize: "M",
-  emergencyName: "",
-  emergencyRelation: "Parent / Guardian",
-  emergencyPhone: "",
-  city: "Rajgir",
-  state: "Bihar",
-  pincode: "803116",
-};
+function generateStrongPassword(): string {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghijkmnopqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "@#$!";
+  const pick = (pool: string) => pool[Math.floor(Math.random() * pool.length)];
+  const chars = [
+    pick(upper),
+    pick(lower),
+    pick(digits),
+    pick(symbols),
+    pick(upper),
+    pick(lower),
+    pick(digits),
+    pick(lower),
+    pick(digits),
+    pick(upper),
+  ];
+  return chars.sort(() => Math.random() - 0.5).join("");
+}
 
 function normalizeDateString(raw: unknown): string {
   if (typeof raw === "number") {
-    // Excel serial date
     const parsed = XLSX.SSF.parse_date_code(raw);
     if (parsed) {
       const m = String(parsed.m).padStart(2, "0");
@@ -76,15 +87,52 @@ export function GroupRosterManager({
   const router = useRouter();
   const [runners, setRunners] = useState<ApiManagedRunner[]>(initial.runners);
   const [quota, setQuota] = useState(initial.quota);
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState("");
+
+  const defaultCity = String(initial.profile.city ?? "Rajgir");
+  const defaultState = String(initial.profile.state ?? "Bihar");
+  const defaultPincode = String(initial.profile.pincode ?? "803116");
+
+  const makeEmptyForm = (): ApiManagedRunnerInput => ({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+    password: "",
+    categoryDistance: "5 KM",
+    dateOfBirth: "",
+    gender: "Male",
+    bloodGroup: "O+",
+    tshirtSize: "M",
+    bibName: "",
+    emergencyName: "",
+    emergencyRelation: defaultRelation,
+    emergencyPhone: "",
+    medicalNotes: "",
+    city: defaultCity,
+    state: defaultState,
+    pincode: defaultPincode,
+    estimatedFinishTime: "",
+  });
 
   // Manual Add Modal
   const [manualOpen, setManualOpen] = useState(false);
-  const [form, setForm] = useState<ApiManagedRunnerInput>({
-    ...EMPTY_FORM,
-    emergencyRelation: defaultRelation,
-  });
+  const [form, setForm] = useState<ApiManagedRunnerInput>(makeEmptyForm);
   const [manualError, setManualError] = useState("");
   const [manualPending, startManualTransition] = useTransition();
+
+  // Edit Runner Modal
+  const [editTarget, setEditTarget] = useState<ApiManagedRunner | null>(null);
+  const [editForm, setEditForm] = useState<Partial<ApiManagedRunnerInput>>({});
+  const [editError, setEditError] = useState("");
+  const [editPending, startEditTransition] = useTransition();
+
+  // Delete Runner Modal
+  const [deleteTarget, setDeleteTarget] = useState<ApiManagedRunner | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [deletePending, startDeleteTransition] = useTransition();
 
   // CSV / Excel Import Modal
   const [importOpen, setImportOpen] = useState(false);
@@ -104,11 +152,30 @@ export function GroupRosterManager({
   const atLimit = quota.used >= quota.maxRunnerQuota;
   const pct = Math.min(100, Math.round((quota.used / Math.max(1, quota.maxRunnerQuota)) * 100));
 
+  const copyPassword = async (userId: string, pwd: string) => {
+    try {
+      await navigator.clipboard.writeText(pwd);
+      setCopiedId(userId);
+      setTimeout(() => setCopiedId((cur) => (cur === userId ? null : cur)), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setManualError("");
+    if (!form.password || form.password.trim().length < 8) {
+      setManualError("Password is required (at least 8 characters). Enter one or click Auto-Generate.");
+      return;
+    }
+    const payload: ApiManagedRunnerInput = {
+      ...form,
+      bibName: (form.bibName.trim() || form.firstName.trim()).toUpperCase().slice(0, 20),
+      estimatedFinishTime: TIMED_DISTANCES.has(form.categoryDistance) ? form.estimatedFinishTime?.trim() || undefined : undefined,
+    };
     startManualTransition(async () => {
-      const res = await addManagedRunnerAction(form);
+      const res = await addManagedRunnerAction(payload);
       if (!res.success || !res.data) {
         setManualError(res.error ?? "Failed to add runner.");
         return;
@@ -119,8 +186,76 @@ export function GroupRosterManager({
         used: q.used + res.data!.count,
         remaining: Math.max(0, q.maxRunnerQuota - (q.used + res.data!.count)),
       }));
-      setForm({ ...EMPTY_FORM, emergencyRelation: defaultRelation });
+      setForm(makeEmptyForm());
       setManualOpen(false);
+      router.refresh();
+    });
+  };
+
+  const openEditModal = (r: ApiManagedRunner) => {
+    setEditError("");
+    setEditTarget(r);
+    setEditForm({
+      firstName: r.firstName,
+      lastName: r.lastName,
+      phone: r.phone ?? "",
+      categoryDistance: r.distance,
+      dateOfBirth: r.dateOfBirth ? r.dateOfBirth.slice(0, 10) : "",
+      gender: r.gender,
+      bloodGroup: r.bloodGroup,
+      tshirtSize: r.tshirtSize,
+      bibName: r.bibName,
+      emergencyName: r.emergencyName,
+      emergencyRelation: r.emergencyRelation,
+      emergencyPhone: r.emergencyPhone,
+      medicalNotes: r.medicalNotes ?? "",
+      city: r.city ?? defaultCity,
+      state: r.state ?? defaultState,
+      pincode: r.pincode ?? defaultPincode,
+      estimatedFinishTime: r.estimatedFinishTime ?? "",
+    });
+  };
+
+  const handleEditSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    setEditError("");
+    startEditTransition(async () => {
+      const res = await updateManagedRunnerAction(editTarget.userId, editForm);
+      if (!res.success || !res.data) {
+        setEditError(res.error ?? "Could not update runner.");
+        return;
+      }
+      setRunners((prev) => prev.map((item) => (item.userId === editTarget.userId ? res.data!.runner : item)));
+      setEditTarget(null);
+      router.refresh();
+    });
+  };
+
+  const handleDeleteRunner = (r: ApiManagedRunner) => {
+    if (r.bibNumber || r.kitCollectedAt) return;
+    setDeleteError("");
+    setDeleteTarget(r);
+  };
+
+  const confirmDeleteRunner = () => {
+    if (!deleteTarget) return;
+    setDeleteError("");
+    setActionError("");
+    const target = deleteTarget;
+    startDeleteTransition(async () => {
+      const res = await deleteManagedRunnerAction(target.userId);
+      if (!res.success) {
+        setDeleteError(res.error ?? "Could not delete runner.");
+        return;
+      }
+      setRunners((prev) => prev.filter((item) => item.userId !== target.userId));
+      setQuota((q) => ({
+        ...q,
+        used: Math.max(0, q.used - 1),
+        remaining: q.maxRunnerQuota - Math.max(0, q.used - 1),
+      }));
+      setDeleteTarget(null);
       router.refresh();
     });
   };
@@ -130,16 +265,23 @@ export function GroupRosterManager({
       {
         firstName: "Aarav",
         lastName: "Kumar",
-        email: "",
+        email: "aarav.kumar@example.com",
         phone: "9876543210",
-        categoryDistance: "5 KM",
-        dateOfBirth: "2008-05-14",
+        password: "Rjg@8492Km",
+        categoryDistance: "10 KM",
+        dateOfBirth: "2004-05-14",
         gender: "Male",
+        bibName: "AARAV K",
         bloodGroup: "O+",
         tshirtSize: "M",
         emergencyName: "Sunita Devi",
         emergencyRelation: defaultRelation,
         emergencyPhone: "9876543211",
+        medicalNotes: "",
+        city: defaultCity,
+        state: defaultState,
+        pincode: defaultPincode,
+        estimatedFinishTime: "0:58",
       },
     ];
     const ws = XLSX.utils.json_to_sheet(sample);
@@ -168,20 +310,30 @@ export function GroupRosterManager({
         return;
       }
 
-      const mapped: ApiManagedRunnerInput[] = raw.map((row) => ({
-        firstName: String(row.firstName ?? row["First Name"] ?? row.first_name ?? "").trim(),
-        lastName: String(row.lastName ?? row["Last Name"] ?? row.last_name ?? "").trim(),
-        email: String(row.email ?? row["Email"] ?? "").trim() || undefined,
-        phone: String(row.phone ?? row["Phone"] ?? row["Mobile"] ?? "").trim() || undefined,
-        categoryDistance: String(row.categoryDistance ?? row["Distance"] ?? row.distance ?? "5 KM").trim(),
-        dateOfBirth: normalizeDateString(row.dateOfBirth ?? row["DOB"] ?? row.dob ?? ""),
-        gender: String(row.gender ?? row["Gender"] ?? "Male").trim(),
-        bloodGroup: String(row.bloodGroup ?? row["Blood Group"] ?? "O+").trim(),
-        tshirtSize: String(row.tshirtSize ?? row["T-Shirt Size"] ?? "M").trim().toUpperCase(),
-        emergencyName: String(row.emergencyName ?? row["Emergency Name"] ?? "").trim(),
-        emergencyRelation: String(row.emergencyRelation ?? row["Emergency Relation"] ?? defaultRelation).trim(),
-        emergencyPhone: String(row.emergencyPhone ?? row["Emergency Phone"] ?? "").trim(),
-      }));
+      const mapped: ApiManagedRunnerInput[] = raw.map((row) => {
+        const fn = String(row.firstName ?? row["First Name"] ?? row.first_name ?? "").trim();
+        return {
+          firstName: fn,
+          lastName: String(row.lastName ?? row["Last Name"] ?? row.last_name ?? "").trim(),
+          email: String(row.email ?? row["Email"] ?? "").trim(),
+          phone: String(row.phone ?? row["Phone"] ?? row["Mobile"] ?? "").trim(),
+          password: String(row.password ?? row["Password"] ?? "").trim(),
+          categoryDistance: String(row.categoryDistance ?? row["Distance"] ?? row.distance ?? "5 KM").trim(),
+          dateOfBirth: normalizeDateString(row.dateOfBirth ?? row["DOB"] ?? row.dob ?? ""),
+          gender: String(row.gender ?? row["Gender"] ?? "Male").trim(),
+          bibName: String(row.bibName ?? row["Bib Name"] ?? fn).trim().toUpperCase().slice(0, 20),
+          bloodGroup: String(row.bloodGroup ?? row["Blood Group"] ?? "O+").trim(),
+          tshirtSize: String(row.tshirtSize ?? row["T-Shirt Size"] ?? "M").trim().toUpperCase(),
+          emergencyName: String(row.emergencyName ?? row["Emergency Name"] ?? "").trim(),
+          emergencyRelation: String(row.emergencyRelation ?? row["Emergency Relation"] ?? defaultRelation).trim(),
+          emergencyPhone: String(row.emergencyPhone ?? row["Emergency Phone"] ?? "").trim(),
+          medicalNotes: String(row.medicalNotes ?? row["Medical Notes"] ?? "").trim() || undefined,
+          city: String(row.city ?? row["City"] ?? defaultCity).trim(),
+          state: String(row.state ?? row["State"] ?? defaultState).trim(),
+          pincode: String(row.pincode ?? row["Pincode"] ?? defaultPincode).trim(),
+          estimatedFinishTime: String(row.estimatedFinishTime ?? row["Estimated Finish"] ?? "").trim() || undefined,
+        };
+      });
 
       setParsedRows(mapped);
     } catch {
@@ -190,9 +342,24 @@ export function GroupRosterManager({
     }
   };
 
+  const emptyPwdCount = parsedRows.filter((r) => !r.password || r.password.length < 8).length;
+
+  const handleAutoFillBulkPasswords = () => {
+    setParsedRows((prev) =>
+      prev.map((row) => ({
+        ...row,
+        password: row.password && row.password.length >= 8 ? row.password : generateStrongPassword(),
+      }))
+    );
+  };
+
   const handleBulkSubmit = () => {
     setImportError("");
     setImportSuccess("");
+    if (emptyPwdCount > 0) {
+      setImportError(`${emptyPwdCount} row(s) are missing a valid password (min 8 chars). Fill them in your sheet or click "Auto-fill empty passwords".`);
+      return;
+    }
     startImportTransition(async () => {
       const res = await bulkAddManagedRunnersAction(parsedRows);
       if (!res.success || !res.data) {
@@ -205,7 +372,7 @@ export function GroupRosterManager({
         used: q.used + res.data!.count,
         remaining: Math.max(0, q.maxRunnerQuota - (q.used + res.data!.count)),
       }));
-      setImportSuccess(`Successfully registered ${res.data.count} ${memberLabel.toLowerCase()}(s)!`);
+      setImportSuccess(`Successfully registered ${res.data.count} ${memberLabel.toLowerCase()}(s) with login accounts!`);
       setParsedRows([]);
       setFileName("");
       router.refresh();
@@ -252,7 +419,7 @@ export function GroupRosterManager({
               {quota.appealStatus === "APPROVED" && <Badge tone="success">Quota Upgraded</Badge>}
             </div>
             <p className="text-sm text-charcoal-600">
-              Bulk-registered {memberLabel.toLowerCase()}s skip account login and receive instant Bib &amp; QR registration numbers.
+              Registered {memberLabel.toLowerCase()}s receive individual runner logins, Bib numbers, and QR registration passes.
             </p>
           </div>
 
@@ -262,7 +429,10 @@ export function GroupRosterManager({
               variant="primary"
               icon={LuPlus}
               disabled={atLimit}
-              onClick={() => setManualOpen(true)}
+              onClick={() => {
+                setForm(makeEmptyForm());
+                setManualOpen(true);
+              }}
             >
               Add {memberLabel}
             </Button>
@@ -303,6 +473,8 @@ export function GroupRosterManager({
         )}
       </section>
 
+      {actionError && <Notice tone="error">{actionError}</Notice>}
+
       {/* Roster List & Table */}
       <section className="rounded-card border border-charcoal-200 bg-white overflow-hidden">
         <div className="border-b border-charcoal-200 px-4 py-4 sm:px-5 flex flex-wrap items-center justify-between gap-3">
@@ -321,33 +493,76 @@ export function GroupRosterManager({
           </div>
         ) : (
           <>
-            {/* Mobile & small tablet card view */}
+            {/* Mobile card view */}
             <div className="divide-y divide-charcoal-100 md:hidden">
-              {runners.map((r) => (
-                <div key={r.id} className="space-y-2 p-4 text-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-bold text-charcoal-900">{r.registrationNumber}</span>
-                    <Badge tone="success">{r.paymentStatus ?? "CONFIRMED"}</Badge>
+              {runners.map((r) => {
+                const locked = Boolean(r.bibNumber || r.kitCollectedAt);
+                const revealed = Boolean(revealedIds[r.userId]);
+                return (
+                  <div key={r.id} className="space-y-2 p-4 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-charcoal-900">{r.registrationNumber}</span>
+                      <Badge tone="success">{r.paymentStatus ?? "CONFIRMED"}</Badge>
+                    </div>
+                    <div>
+                      <p className="font-bold text-charcoal-900">{r.fullName}</p>
+                      <p className="break-all text-xs text-charcoal-500">
+                        {r.email} {r.phone ? `• ${r.phone}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-charcoal-700">
+                      <span className="font-semibold">{r.distance}</span>
+                      <span>• {r.ageOnRaceDay} yrs</span>
+                      <span>• Bib: {r.bibName} ({r.tshirtSize})</span>
+                    </div>
+                    <div className="pt-1">
+                      {r.passwordChangedAt || !r.initialTempPassword ? (
+                        <Badge tone="success">Password Reset by Runner</Badge>
+                      ) : (
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="font-mono rounded bg-charcoal-100 px-2 py-0.5">
+                            {revealed ? r.initialTempPassword : "••••••••"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setRevealedIds((p) => ({ ...p, [r.userId]: !p[r.userId] }))}
+                            className="text-charcoal-600 hover:text-charcoal-900"
+                            aria-label="Toggle password"
+                          >
+                            {revealed ? <LuEyeOff className="h-4 w-4" /> : <LuEye className="h-4 w-4" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => copyPassword(r.userId, r.initialTempPassword!)}
+                            className="text-charcoal-600 hover:text-brand-red"
+                            aria-label="Copy password"
+                          >
+                            {copiedId === r.userId ? <LuCheck className="h-4 w-4 text-emerald-600" /> : <LuCopy className="h-4 w-4" />}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Button type="button" size="sm" variant="secondary" icon={LuPencil} onClick={() => openEditModal(r)}>
+                        Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        icon={LuTrash2}
+                        disabled={locked || deletePending}
+                        onClick={() => handleDeleteRunner(r)}
+                      >
+                        Delete
+                      </Button>
+                    </div>
                   </div>
-                  <div>
-                    <p className="font-bold text-charcoal-900">{r.fullName}</p>
-                    <p className="break-all text-xs text-charcoal-500">
-                      {r.email || "No email (managed)"} {r.phone ? `• ${r.phone}` : ""}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-charcoal-700">
-                    <span className="font-semibold">{r.distance}</span>
-                    <span>• {r.ageOnRaceDay} yrs</span>
-                    <span>• Bib: {r.bibName} ({r.tshirtSize})</span>
-                  </div>
-                  <div>
-                    <Badge tone="neutral">{SOURCE_LABELS[r.registrationSource] ?? r.registrationSource}</Badge>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
-            {/* Laptop & monitor table view */}
+            {/* Desktop table view */}
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left text-sm">
                 <thead className="bg-charcoal-50 text-xs font-bold uppercase text-charcoal-500">
@@ -356,34 +571,81 @@ export function GroupRosterManager({
                     <th className="px-4 py-3">Participant</th>
                     <th className="px-4 py-3">Category</th>
                     <th className="px-4 py-3">Bib / Tee</th>
+                    <th className="px-4 py-3">Login Password</th>
                     <th className="px-4 py-3">Source</th>
-                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-charcoal-100">
-                  {runners.map((r) => (
-                    <tr key={r.id} className="hover:bg-charcoal-50/50">
-                      <td className="px-4 py-3 font-mono text-xs font-bold text-charcoal-900">{r.registrationNumber}</td>
-                      <td className="px-4 py-3">
-                        <p className="font-semibold text-charcoal-900">{r.fullName}</p>
-                        <p className="text-xs text-charcoal-500">
-                          {r.email || "No email (managed)"} {r.phone ? `• ${r.phone}` : ""}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3 font-medium text-charcoal-700">
-                        {r.distance} <span className="text-xs text-charcoal-500">({r.ageOnRaceDay} yrs)</span>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-charcoal-700">
-                        <span className="font-semibold">{r.bibName}</span> • {r.tshirtSize}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge tone="neutral">{SOURCE_LABELS[r.registrationSource] ?? r.registrationSource}</Badge>
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge tone="success">{r.paymentStatus ?? "CONFIRMED"}</Badge>
-                      </td>
-                    </tr>
-                  ))}
+                  {runners.map((r) => {
+                    const locked = Boolean(r.bibNumber || r.kitCollectedAt);
+                    const revealed = Boolean(revealedIds[r.userId]);
+                    return (
+                      <tr key={r.id} className="hover:bg-charcoal-50/50">
+                        <td className="px-4 py-3 font-mono text-xs font-bold text-charcoal-900">{r.registrationNumber}</td>
+                        <td className="px-4 py-3">
+                          <p className="font-semibold text-charcoal-900">{r.fullName}</p>
+                          <p className="text-xs text-charcoal-500">
+                            {r.email} {r.phone ? `• ${r.phone}` : ""}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 font-medium text-charcoal-700">
+                          {r.distance} <span className="text-xs text-charcoal-500">({r.ageOnRaceDay} yrs)</span>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-charcoal-700">
+                          <span className="font-semibold">{r.bibName}</span> • {r.tshirtSize}
+                        </td>
+                        <td className="px-4 py-3">
+                          {r.passwordChangedAt || !r.initialTempPassword ? (
+                            <Badge tone="success">Password Reset by Runner</Badge>
+                          ) : (
+                            <div className="flex items-center gap-2 text-xs">
+                              <span className="font-mono rounded bg-charcoal-100 px-2 py-0.5 text-charcoal-800">
+                                {revealed ? r.initialTempPassword : "••••••••"}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setRevealedIds((p) => ({ ...p, [r.userId]: !p[r.userId] }))}
+                                className="text-charcoal-500 hover:text-charcoal-900"
+                                title={revealed ? "Hide password" : "Show password"}
+                              >
+                                {revealed ? <LuEyeOff className="h-4 w-4" /> : <LuEye className="h-4 w-4" />}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => copyPassword(r.userId, r.initialTempPassword!)}
+                                className="text-charcoal-500 hover:text-brand-red"
+                                title="Copy initial password"
+                              >
+                                {copiedId === r.userId ? <LuCheck className="h-4 w-4 text-emerald-600" /> : <LuCopy className="h-4 w-4" />}
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge tone="neutral">{SOURCE_LABELS[r.registrationSource] ?? r.registrationSource}</Badge>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex gap-2">
+                            <Button type="button" size="sm" variant="secondary" icon={LuPencil} onClick={() => openEditModal(r)}>
+                              Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              icon={LuTrash2}
+                              disabled={locked || deletePending}
+                              title={locked ? "Cannot delete after bib/kit issue" : "Delete runner"}
+                              onClick={() => handleDeleteRunner(r)}
+                            >
+                              Delete
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -391,7 +653,7 @@ export function GroupRosterManager({
         )}
       </section>
 
-      {/* Modal 1: Manual Add Runner */}
+      {/* Modal 1: Manual Add Runner (Full Standard Fields + Required Password) */}
       <Modal open={manualOpen} onClose={() => setManualOpen(false)} title={`Add ${memberLabel} Runner`}>
         <form onSubmit={handleManualSubmit} className="space-y-4">
           {manualError && <Notice tone="error">{manualError}</Notice>}
@@ -400,53 +662,59 @@ export function GroupRosterManager({
               <TextInput
                 id="mr-fn"
                 value={form.firstName}
-                onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}
+                onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value, bibName: f.bibName || e.target.value.toUpperCase() }))}
                 required
               />
             </Field>
             <Field htmlFor="mr-ln" label="Last Name" required>
+              <TextInput id="mr-ln" value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} required />
+            </Field>
+            <Field htmlFor="mr-email" label="Email (for runner login)" required>
+              <TextInput id="mr-email" type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} required />
+            </Field>
+            <Field htmlFor="mr-phone" label="Mobile (10 digits)" required>
               <TextInput
-                id="mr-ln"
-                value={form.lastName}
-                onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}
+                id="mr-phone"
+                type="tel"
+                inputMode="numeric"
+                value={form.phone}
+                onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                placeholder="10-digit number"
                 required
               />
             </Field>
-            <Field htmlFor="mr-email" label="Email (optional for minors)">
-              <TextInput
-                id="mr-email"
-                type="email"
-                value={form.email ?? ""}
-                onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-              />
-            </Field>
-            <Field htmlFor="mr-phone" label="Mobile (optional)">
-              <TextInput
-                id="mr-phone"
-                value={form.phone ?? ""}
-                onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-                placeholder="10-digit number"
-              />
-            </Field>
+            <div className="sm:col-span-2">
+              <Field htmlFor="mr-pwd" label="Initial Login Password (min 8 chars)" required>
+                <div className="flex gap-2">
+                  <TextInput
+                    id="mr-pwd"
+                    value={form.password}
+                    onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                    placeholder="Type manually or click Auto-Generate"
+                    minLength={8}
+                    required
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    icon={LuWandSparkles}
+                    onClick={() => setForm((f) => ({ ...f, password: generateStrongPassword() }))}
+                  >
+                    Auto-Generate
+                  </Button>
+                </div>
+              </Field>
+            </div>
             <Field htmlFor="mr-dist" label="Race Category" required>
-              <Select
-                id="mr-dist"
-                value={form.categoryDistance}
-                onChange={(e) => setForm((f) => ({ ...f, categoryDistance: e.target.value }))}
-              >
+              <Select id="mr-dist" value={form.categoryDistance} onChange={(e) => setForm((f) => ({ ...f, categoryDistance: e.target.value }))}>
                 {DISTANCES.map((d) => (
                   <option key={d} value={d}>{d}</option>
                 ))}
               </Select>
             </Field>
             <Field htmlFor="mr-dob" label="Date of Birth" required>
-              <TextInput
-                id="mr-dob"
-                type="date"
-                value={form.dateOfBirth}
-                onChange={(e) => setForm((f) => ({ ...f, dateOfBirth: e.target.value }))}
-                required
-              />
+              <TextInput id="mr-dob" type="date" value={form.dateOfBirth} onChange={(e) => setForm((f) => ({ ...f, dateOfBirth: e.target.value }))} required />
             </Field>
             <Field htmlFor="mr-gen" label="Gender" required>
               <Select id="mr-gen" value={form.gender} onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value }))}>
@@ -455,49 +723,52 @@ export function GroupRosterManager({
                 ))}
               </Select>
             </Field>
+            <Field htmlFor="mr-bib" label="Name on Bib" required>
+              <TextInput id="mr-bib" maxLength={20} value={form.bibName} onChange={(e) => setForm((f) => ({ ...f, bibName: e.target.value.toUpperCase() }))} required />
+            </Field>
             <Field htmlFor="mr-bg" label="Blood Group" required>
-              <Select
-                id="mr-bg"
-                value={form.bloodGroup}
-                onChange={(e) => setForm((f) => ({ ...f, bloodGroup: e.target.value }))}
-              >
+              <Select id="mr-bg" value={form.bloodGroup} onChange={(e) => setForm((f) => ({ ...f, bloodGroup: e.target.value }))}>
                 {BLOOD_GROUPS.map((b) => (
                   <option key={b} value={b}>{b}</option>
                 ))}
               </Select>
             </Field>
             <Field htmlFor="mr-tee" label="T-Shirt Size" required>
-              <Select
-                id="mr-tee"
-                value={form.tshirtSize}
-                onChange={(e) => setForm((f) => ({ ...f, tshirtSize: e.target.value }))}
-              >
+              <Select id="mr-tee" value={form.tshirtSize} onChange={(e) => setForm((f) => ({ ...f, tshirtSize: e.target.value }))}>
                 {TSHIRT_SIZES.map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </Select>
             </Field>
+            {TIMED_DISTANCES.has(form.categoryDistance) && (
+              <Field htmlFor="mr-est" label="Expected Finish (H:MM, optional)">
+                <TextInput id="mr-est" value={form.estimatedFinishTime ?? ""} onChange={(e) => setForm((f) => ({ ...f, estimatedFinishTime: e.target.value }))} placeholder="e.g. 2:05" />
+              </Field>
+            )}
             <Field htmlFor="mr-en" label="Emergency Contact Name" required>
-              <TextInput
-                id="mr-en"
-                value={form.emergencyName}
-                onChange={(e) => setForm((f) => ({ ...f, emergencyName: e.target.value }))}
-                required
-              />
+              <TextInput id="mr-en" value={form.emergencyName} onChange={(e) => setForm((f) => ({ ...f, emergencyName: e.target.value }))} required />
+            </Field>
+            <Field htmlFor="mr-er" label="Emergency Relation" required>
+              <TextInput id="mr-er" value={form.emergencyRelation} onChange={(e) => setForm((f) => ({ ...f, emergencyRelation: e.target.value }))} required />
             </Field>
             <Field htmlFor="mr-ep" label="Emergency Phone" required>
-              <TextInput
-                id="mr-ep"
-                value={form.emergencyPhone}
-                onChange={(e) => setForm((f) => ({ ...f, emergencyPhone: e.target.value }))}
-                required
-              />
+              <TextInput id="mr-ep" type="tel" inputMode="numeric" value={form.emergencyPhone} onChange={(e) => setForm((f) => ({ ...f, emergencyPhone: e.target.value }))} required />
+            </Field>
+            <Field htmlFor="mr-med" label="Medical Notes (optional)">
+              <TextInput id="mr-med" value={form.medicalNotes ?? ""} onChange={(e) => setForm((f) => ({ ...f, medicalNotes: e.target.value }))} placeholder="Allergies, asthma, etc." />
+            </Field>
+            <Field htmlFor="mr-city" label="City" required>
+              <TextInput id="mr-city" value={form.city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} required />
+            </Field>
+            <Field htmlFor="mr-state" label="State" required>
+              <TextInput id="mr-state" value={form.state} onChange={(e) => setForm((f) => ({ ...f, state: e.target.value }))} required />
+            </Field>
+            <Field htmlFor="mr-pin" label="Pincode" required>
+              <TextInput id="mr-pin" inputMode="numeric" maxLength={6} value={form.pincode} onChange={(e) => setForm((f) => ({ ...f, pincode: e.target.value }))} required />
             </Field>
           </div>
           <div className="flex justify-end gap-3 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setManualOpen(false)}>
-              Cancel
-            </Button>
+            <Button type="button" variant="secondary" onClick={() => setManualOpen(false)}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={manualPending}>
               {manualPending ? "Registering..." : `Register ${memberLabel}`}
             </Button>
@@ -505,13 +776,69 @@ export function GroupRosterManager({
         </form>
       </Modal>
 
-      {/* Modal 2: CSV / Excel Bulk Import */}
+      {/* Modal 2: Edit Runner */}
+      <Modal open={Boolean(editTarget)} onClose={() => setEditTarget(null)} title={`Edit ${memberLabel} — ${editTarget?.fullName ?? ""}`}>
+        <form onSubmit={handleEditSubmit} className="space-y-4">
+          {editError && <Notice tone="error">{editError}</Notice>}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field htmlFor="ed-fn" label="First Name" required>
+              <TextInput id="ed-fn" value={editForm.firstName ?? ""} onChange={(e) => setEditForm((f) => ({ ...f, firstName: e.target.value }))} required />
+            </Field>
+            <Field htmlFor="ed-ln" label="Last Name" required>
+              <TextInput id="ed-ln" value={editForm.lastName ?? ""} onChange={(e) => setEditForm((f) => ({ ...f, lastName: e.target.value }))} required />
+            </Field>
+            <Field htmlFor="ed-phone" label="Mobile (10 digits)" required>
+              <TextInput id="ed-phone" type="tel" inputMode="numeric" value={editForm.phone ?? ""} onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))} required />
+            </Field>
+            <Field htmlFor="ed-dist" label="Race Category" required>
+              <Select
+                id="ed-dist"
+                value={editForm.categoryDistance ?? "5 KM"}
+                disabled={Boolean(editTarget?.bibNumber || editTarget?.kitCollectedAt)}
+                onChange={(e) => setEditForm((f) => ({ ...f, categoryDistance: e.target.value }))}
+              >
+                {DISTANCES.map((d) => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field htmlFor="ed-bib" label="Name on Bib" required>
+              <TextInput id="ed-bib" value={editForm.bibName ?? ""} onChange={(e) => setEditForm((f) => ({ ...f, bibName: e.target.value.toUpperCase() }))} required />
+            </Field>
+            <Field htmlFor="ed-tee" label="T-Shirt Size" required>
+              <Select id="ed-tee" value={editForm.tshirtSize ?? "M"} onChange={(e) => setEditForm((f) => ({ ...f, tshirtSize: e.target.value }))}>
+                {TSHIRT_SIZES.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field htmlFor="ed-en" label="Emergency Contact" required>
+              <TextInput id="ed-en" value={editForm.emergencyName ?? ""} onChange={(e) => setEditForm((f) => ({ ...f, emergencyName: e.target.value }))} required />
+            </Field>
+            <Field htmlFor="ed-ep" label="Emergency Phone" required>
+              <TextInput id="ed-ep" type="tel" inputMode="numeric" value={editForm.emergencyPhone ?? ""} onChange={(e) => setEditForm((f) => ({ ...f, emergencyPhone: e.target.value }))} required />
+            </Field>
+            <Field htmlFor="ed-city" label="City" required>
+              <TextInput id="ed-city" value={editForm.city ?? ""} onChange={(e) => setEditForm((f) => ({ ...f, city: e.target.value }))} required />
+            </Field>
+            <Field htmlFor="ed-pin" label="Pincode" required>
+              <TextInput id="ed-pin" inputMode="numeric" value={editForm.pincode ?? ""} onChange={(e) => setEditForm((f) => ({ ...f, pincode: e.target.value }))} required />
+            </Field>
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setEditTarget(null)}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={editPending}>{editPending ? "Saving..." : "Save Changes"}</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal 3: CSV / Excel Bulk Import */}
       <Modal open={importOpen} onClose={() => setImportOpen(false)} title={`Bulk Import ${memberLabel}s (CSV / Excel)`}>
         <div className="space-y-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-btn bg-charcoal-50 p-3 text-xs text-charcoal-700">
             <span className="flex items-center gap-2">
               <LuFileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-600" />
-              Use our template to avoid column mismatches.
+              Use our updated template (includes login email, phone, password &amp; full runner fields).
             </span>
             <Button type="button" variant="secondary" size="sm" icon={LuDownload} onClick={handleDownloadTemplate}>
               Download Template
@@ -533,29 +860,39 @@ export function GroupRosterManager({
           />
 
           {parsedRows.length > 0 && (
-            <div className="max-h-56 overflow-x-auto overflow-y-auto rounded-btn border border-charcoal-200">
-              <table className="min-w-[460px] w-full text-left text-xs">
-                <thead className="bg-charcoal-50 font-bold text-charcoal-600">
-                  <tr>
-                    <th className="px-3 py-2">#</th>
-                    <th className="px-3 py-2">Name</th>
-                    <th className="px-3 py-2">Distance</th>
-                    <th className="px-3 py-2">DOB</th>
-                    <th className="px-3 py-2">Emergency</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-charcoal-100">
-                  {parsedRows.map((r, i) => (
-                    <tr key={i}>
-                      <td className="px-3 py-1.5">{i + 1}</td>
-                      <td className="px-3 py-1.5 font-semibold">{r.firstName} {r.lastName}</td>
-                      <td className="px-3 py-1.5">{r.categoryDistance}</td>
-                      <td className="px-3 py-1.5">{r.dateOfBirth}</td>
-                      <td className="px-3 py-1.5">{r.emergencyName} ({r.emergencyPhone})</td>
+            <div className="space-y-2">
+              {emptyPwdCount > 0 && (
+                <div className="flex items-center justify-between gap-2 rounded-btn bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
+                  <span>{emptyPwdCount} row(s) have missing/short passwords.</span>
+                  <Button type="button" size="sm" variant="secondary" icon={LuWandSparkles} onClick={handleAutoFillBulkPasswords}>
+                    Auto-fill empty passwords
+                  </Button>
+                </div>
+              )}
+              <div className="max-h-56 overflow-x-auto overflow-y-auto rounded-btn border border-charcoal-200">
+                <table className="min-w-[540px] w-full text-left text-xs">
+                  <thead className="bg-charcoal-50 font-bold text-charcoal-600">
+                    <tr>
+                      <th className="px-3 py-2">#</th>
+                      <th className="px-3 py-2">Name</th>
+                      <th className="px-3 py-2">Email</th>
+                      <th className="px-3 py-2">Distance</th>
+                      <th className="px-3 py-2">Password</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-charcoal-100">
+                    {parsedRows.map((r, i) => (
+                      <tr key={i}>
+                        <td className="px-3 py-1.5">{i + 1}</td>
+                        <td className="px-3 py-1.5 font-semibold">{r.firstName} {r.lastName}</td>
+                        <td className="px-3 py-1.5">{r.email || "—"}</td>
+                        <td className="px-3 py-1.5">{r.categoryDistance}</td>
+                        <td className="px-3 py-1.5 font-mono">{r.password ? r.password : <span className="text-brand-red">Missing</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 
@@ -564,15 +901,8 @@ export function GroupRosterManager({
               {fileName ? `${fileName} (${parsedRows.length} rows ready)` : "No file selected"}
             </span>
             <div className="flex flex-wrap justify-end gap-3">
-              <Button type="button" variant="secondary" onClick={() => setImportOpen(false)}>
-                Close
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                disabled={parsedRows.length === 0 || importPending}
-                onClick={handleBulkSubmit}
-              >
+              <Button type="button" variant="secondary" onClick={() => setImportOpen(false)}>Close</Button>
+              <Button type="button" variant="primary" disabled={parsedRows.length === 0 || importPending} onClick={handleBulkSubmit}>
                 {importPending ? "Importing..." : `Import ${parsedRows.length} Runner(s)`}
               </Button>
             </div>
@@ -580,7 +910,7 @@ export function GroupRosterManager({
         </div>
       </Modal>
 
-      {/* Modal 3: Quota Appeal (50+ Runners) */}
+      {/* Modal 4: Quota Appeal (50+ Runners) */}
       <Modal open={appealOpen} onClose={() => setAppealOpen(false)} title="Request Higher Runner Quota (50+)">
         <form onSubmit={handleAppealSubmit} className="space-y-4">
           <p className="text-sm text-charcoal-600">
@@ -609,14 +939,51 @@ export function GroupRosterManager({
             />
           </Field>
           <div className="flex justify-end gap-3">
-            <Button type="button" variant="secondary" onClick={() => setAppealOpen(false)}>
-              Cancel
-            </Button>
+            <Button type="button" variant="secondary" onClick={() => setAppealOpen(false)}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={appealPending}>
               {appealPending ? "Submitting..." : "Submit Appeal"}
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Modal 5: Delete Runner Confirmation */}
+      <Modal
+        open={Boolean(deleteTarget)}
+        onClose={() => !deletePending && setDeleteTarget(null)}
+        title={`Remove ${memberLabel}?`}
+      >
+        <div className="space-y-4">
+          {deleteError && <Notice tone="error">{deleteError}</Notice>}
+          <p className="text-sm text-charcoal-700">
+            Are you sure you want to remove{" "}
+            <strong className="text-charcoal-900">{deleteTarget?.fullName}</strong>{" "}
+            (<span className="font-mono text-xs">{deleteTarget?.registrationNumber}</span>) from your roster?
+          </p>
+          <p className="text-xs text-charcoal-500">
+            This permanently deletes their runner registration and login account, and frees 1 slot in your{" "}
+            {quota.maxRunnerQuota}-runner quota.
+          </p>
+          <div className="flex justify-end gap-3 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={deletePending}
+              onClick={() => setDeleteTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              icon={LuTrash2}
+              disabled={deletePending}
+              onClick={confirmDeleteRunner}
+            >
+              {deletePending ? "Removing..." : `Delete ${memberLabel}`}
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

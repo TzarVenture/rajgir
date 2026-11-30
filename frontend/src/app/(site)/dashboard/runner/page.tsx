@@ -156,6 +156,16 @@ export default async function RunnerDashboard() {
 
   return (
     <div className="space-y-6 lg:space-y-8">
+      {user.mustChangePassword ? (
+        <Notice tone="warning" title="Update your temporary password">
+          Your account was created with an initial password from your organization. Please{" "}
+          <Link href="/dashboard/runner/profile" className="font-bold underline">
+            update your password in Profile &amp; Account
+          </Link>{" "}
+          so your login stays private.
+        </Notice>
+      ) : null}
+
       {/* ---------- Athletic Profile Hero ---------- */}
       <Card padded={false} className="overflow-hidden">
         <div className="h-2" style={{ backgroundColor: ops.bibColor }} aria-hidden />

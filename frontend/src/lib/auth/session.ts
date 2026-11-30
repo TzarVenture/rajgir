@@ -35,6 +35,7 @@ export interface AppUser {
   role?: string | null;
   status: "PENDING_ONBOARDING" | "PENDING_APPROVAL" | "ACTIVE" | "SUSPENDED" | string;
   emailVerified: boolean;
+  mustChangePassword?: boolean;
   isPending?: boolean;
 }
 
@@ -121,6 +122,7 @@ function toAppUser(user: ApiUser): AppUser {
     role: user.role,
     status: user.status,
     emailVerified: user.emailVerified,
+    mustChangePassword: user.mustChangePassword,
   };
 }
 

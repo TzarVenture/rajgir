@@ -13,6 +13,7 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 
@@ -29,17 +30,23 @@ export class AddManagedRunnerDto {
   @MaxLength(64)
   lastName: string;
 
-  @ApiPropertyOptional({ example: 'aarav.kumar@example.com' })
-  @IsOptional()
+  @ApiProperty({ example: 'aarav.kumar@example.com' })
   @IsEmail()
+  @IsNotEmpty()
   @MaxLength(128)
-  email?: string;
+  email: string;
 
-  @ApiPropertyOptional({ example: '9876543210' })
-  @IsOptional()
+  @ApiProperty({ example: '9876543210' })
   @IsString()
+  @IsNotEmpty()
   @MaxLength(20)
-  phone?: string;
+  phone: string;
+
+  @ApiProperty({ example: 'Rjg@8492Km' })
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  password: string;
 
   @ApiProperty({ example: '10 KM' })
   @IsString()
@@ -70,11 +77,11 @@ export class AddManagedRunnerDto {
   @MaxLength(8)
   tshirtSize: string;
 
-  @ApiPropertyOptional({ example: 'AARAV K' })
-  @IsOptional()
+  @ApiProperty({ example: 'AARAV K' })
   @IsString()
+  @IsNotEmpty()
   @MaxLength(20)
-  bibName?: string;
+  bibName: string;
 
   @ApiProperty({ example: 'Sunita Devi' })
   @IsString()
@@ -82,11 +89,11 @@ export class AddManagedRunnerDto {
   @MaxLength(64)
   emergencyName: string;
 
-  @ApiPropertyOptional({ example: 'Parent / Guardian' })
-  @IsOptional()
+  @ApiProperty({ example: 'Parent / Guardian' })
   @IsString()
+  @IsNotEmpty()
   @MaxLength(32)
-  emergencyRelation?: string;
+  emergencyRelation: string;
 
   @ApiProperty({ example: '9876543211' })
   @IsString()
@@ -99,23 +106,49 @@ export class AddManagedRunnerDto {
   @IsString()
   medicalNotes?: string;
 
-  @ApiPropertyOptional({ example: 'Rajgir' })
-  @IsOptional()
+  @ApiProperty({ example: 'Rajgir' })
   @IsString()
+  @IsNotEmpty()
   @MaxLength(64)
-  city?: string;
+  city: string;
 
-  @ApiPropertyOptional({ example: 'Bihar' })
-  @IsOptional()
+  @ApiProperty({ example: 'Bihar' })
   @IsString()
+  @IsNotEmpty()
   @MaxLength(64)
-  state?: string;
+  state: string;
 
-  @ApiPropertyOptional({ example: '803116' })
-  @IsOptional()
+  @ApiProperty({ example: '803116' })
   @IsString()
+  @IsNotEmpty()
   @MaxLength(10)
-  pincode?: string;
+  pincode: string;
+
+  @ApiPropertyOptional({ example: '0:58' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(8)
+  estimatedFinishTime?: string;
+}
+
+export class UpdateManagedRunnerDto {
+  @IsOptional() @IsString() @MaxLength(64) firstName?: string;
+  @IsOptional() @IsString() @MaxLength(64) lastName?: string;
+  @IsOptional() @IsString() @MaxLength(20) phone?: string;
+  @IsOptional() @IsString() @MaxLength(16) categoryDistance?: string;
+  @IsOptional() @IsString() dateOfBirth?: string;
+  @IsOptional() @IsString() @MaxLength(16) gender?: string;
+  @IsOptional() @IsString() @MaxLength(8) bloodGroup?: string;
+  @IsOptional() @IsString() @MaxLength(8) tshirtSize?: string;
+  @IsOptional() @IsString() @MaxLength(20) bibName?: string;
+  @IsOptional() @IsString() @MaxLength(64) emergencyName?: string;
+  @IsOptional() @IsString() @MaxLength(32) emergencyRelation?: string;
+  @IsOptional() @IsString() @MaxLength(15) emergencyPhone?: string;
+  @IsOptional() @IsString() medicalNotes?: string;
+  @IsOptional() @IsString() @MaxLength(64) city?: string;
+  @IsOptional() @IsString() @MaxLength(64) state?: string;
+  @IsOptional() @IsString() @MaxLength(10) pincode?: string;
+  @IsOptional() @IsString() @MaxLength(8) estimatedFinishTime?: string;
 }
 
 export class BulkAddManagedRunnersDto {

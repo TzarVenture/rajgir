@@ -53,6 +53,37 @@ export async function bulkAddManagedRunnersAction(
   return { success: true, data: res.data };
 }
 
+export async function updateManagedRunnerAction(
+  runnerUserId: string,
+  payload: Partial<ApiManagedRunnerInput>
+): Promise<ActionResult<{ runner: ApiManagedRunner }>> {
+  const ctx = await authContext();
+  if (!ctx) return { success: false, error: SIGNED_OUT };
+
+  const res = await api.groups.updateRunner(runnerUserId, payload, ctx);
+  if (!res.success || !res.data) {
+    return { success: false, error: res.error ?? "Could not update runner." };
+  }
+
+  revalidateGroupPaths();
+  return { success: true, data: { runner: res.data.runner } };
+}
+
+export async function deleteManagedRunnerAction(
+  runnerUserId: string
+): Promise<ActionResult<{ deletedUserId: string }>> {
+  const ctx = await authContext();
+  if (!ctx) return { success: false, error: SIGNED_OUT };
+
+  const res = await api.groups.deleteRunner(runnerUserId, ctx);
+  if (!res.success || !res.data) {
+    return { success: false, error: res.error ?? "Could not delete runner." };
+  }
+
+  revalidateGroupPaths();
+  return { success: true, data: { deletedUserId: res.data.deletedUserId } };
+}
+
 export async function submitQuotaAppealAction(input: {
   requestedQuota: number;
   reason: string;
@@ -90,5 +121,3 @@ export async function updatePartnerProfileAction(payload: Record<string, unknown
   revalidatePartnerPaths();
   return { success: true };
 }
-
-// Admin reviews of quota appeals and applications live in app/actions/adminOps.ts.
