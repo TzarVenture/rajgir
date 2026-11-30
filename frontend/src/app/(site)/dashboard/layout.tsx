@@ -1,15 +1,13 @@
 import React from "react";
-import { LuLogOut } from "react-icons/lu";
-import { logout } from "@/app/actions/auth";
-import { roleLabel as getRoleLabel, registerPathForRole } from "@/lib/auth/roles";
+import { registerPathForRole } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
-import { Button } from "@/components/ui";
-import { DashboardShell, type DashboardNavItem } from "@/components/dashboard/DashboardShell";
+import SiteHeader from "@/components/layout/SiteHeader";
+import { PortalShell } from "@/components/dashboard/PortalShell";
+import type { DashboardNavItem } from "@/components/dashboard/DashboardShell";
 import { DashboardSupportDrawer } from "@/components/dashboard/support/DashboardSupportDrawer";
 
 export default async function DashboardLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const user = await requireUser("/dashboard");
-  const roleLabel = getRoleLabel(user.role);
 
   const isRunner = user.role === "RUNNER";
   const isVolunteer = user.role === "VOLUNTEER";
@@ -115,40 +113,32 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
                     ];
 
   return (
-    <DashboardShell
-      items={items}
-      userName={user.name}
-      roleLabel={roleLabel}
-      logoutForm={
-        <form action={logout}>
-          <Button type="submit" variant="secondary" size="md" icon={LuLogOut}>
-            Log out
-          </Button>
-        </form>
-      }
-    >
-      {children}
-      <DashboardSupportDrawer
-        context={{
-          athleteName: user.name,
-          email: user.email,
-          phone: user.phone ?? undefined,
-          roleLabel: isVolunteer
-            ? "Volunteer Crew"
-            : isInfluencer
-              ? "Media Creator"
-              : isRunner
-                ? "Registered Runner"
-                : undefined,
-        }}
-        helpdeskHref={
-          isVolunteer
-            ? "/dashboard/volunteer/support"
-            : isInfluencer
-              ? "/dashboard/influencer/support"
-              : "/dashboard/runner/support"
-        }
-      />
-    </DashboardShell>
+    <div className="flex min-h-screen w-full flex-col bg-white font-manrope text-charcoal-900">
+      <SiteHeader />
+      <PortalShell items={items}>
+        {children}
+        <DashboardSupportDrawer
+          context={{
+            athleteName: user.name,
+            email: user.email,
+            phone: user.phone ?? undefined,
+            roleLabel: isVolunteer
+              ? "Volunteer Crew"
+              : isInfluencer
+                ? "Media Creator"
+                : isRunner
+                  ? "Registered Runner"
+                  : undefined,
+          }}
+          helpdeskHref={
+            isVolunteer
+              ? "/dashboard/volunteer/support"
+              : isInfluencer
+                ? "/dashboard/influencer/support"
+                : "/dashboard/runner/support"
+          }
+        />
+      </PortalShell>
+    </div>
   );
 }

@@ -48,33 +48,33 @@ export function UtilityBar({ user }: { user: HeaderUser | null }) {
   };
 
   return (
-    <div className="hidden border-b border-[#E5E7EB] bg-[#F8F8F6] xl:block">
-      <div className="mx-auto flex h-10 max-w-7xl items-center justify-between gap-4 px-4 text-xs sm:px-6 lg:px-8">
-        <div className="flex items-center gap-4 text-[#4B5563]">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-[#111827]">
-            <LuCalendarDays className="h-4 w-4 text-[#C78A12]" aria-hidden />
+    <div className="hidden bg-[#212121] text-white xl:block">
+      <div className="mx-auto flex h-8 max-w-7xl items-center justify-between gap-4 px-4 text-[11.5px] sm:px-6 lg:px-8">
+        <div className="flex items-center gap-4 text-white">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+            <LuCalendarDays className="h-4 w-4 text-[#F5C451]" aria-hidden />
             {days !== null && days > 0 ? `${days} days to race day` : days === 0 ? "Race day is today" : "21 Nov 2027"}
           </span>
-          <span className="hidden text-[#D1D5DB] 2xl:inline">|</span>
+          <span className="hidden text-white/30 2xl:inline">|</span>
           <span className="hidden 2xl:inline">Rajgir, Nalanda, Bihar</span>
-          <a href={`mailto:${EVENT.contacts.helpEmail}`} className="hidden items-center gap-1.5 hover:text-[#E31B23] 2xl:inline-flex">
+          <a href={`mailto:${EVENT.contacts.helpEmail}`} className="hidden items-center gap-1.5 hover:text-[#F5C451] 2xl:inline-flex">
             <LuMail className="h-4 w-4" aria-hidden />
             {EVENT.contacts.helpEmail}
           </a>
         </div>
 
         <div className="flex items-center gap-4">
-          <nav aria-label="Quick links" className="flex items-center gap-4 font-semibold text-[#4B5563]">
+          <nav aria-label="Quick links" className="flex items-center gap-4 font-semibold text-white">
             {UTILITY_LINKS.map((l) => (
-              <Link key={l.href} href={l.href} className="hover:text-[#E31B23]">
+              <Link key={l.href} href={l.href} className="hover:text-[#F5C451]">
                 {l.title}
               </Link>
             ))}
           </nav>
 
-          <div className="inline-flex items-center gap-1 rounded-full border border-[#E5E7EB] bg-white p-0.5" role="group" aria-label="Language">
-            <LuLanguages className="ml-1.5 h-3.5 w-3.5 text-[#6B7280]" aria-hidden />
-            <button type="button" onClick={() => pick("en")} aria-pressed={lang === "en"} className={`rounded-full px-2 py-0.5 font-bold ${lang === "en" ? "bg-[#111827] text-white" : "text-[#4B5563]"}`}>
+          <div className="inline-flex items-center gap-0.5 rounded-full border border-white/25 p-px" role="group" aria-label="Language">
+            <LuLanguages className="ml-1.5 h-3.5 w-3.5 text-white/70" aria-hidden />
+            <button type="button" onClick={() => pick("en")} aria-pressed={lang === "en"} className={`rounded-full px-2 py-0.5 font-bold ${lang === "en" ? "bg-white text-[#212121]" : "text-white/80"}`}>
               EN
             </button>
             <button
@@ -82,7 +82,7 @@ export function UtilityBar({ user }: { user: HeaderUser | null }) {
               onClick={() => pick("hi")}
               aria-pressed={lang === "hi"}
               title="Hindi content is coming soon"
-              className={`rounded-full px-2 py-0.5 font-bold ${lang === "hi" ? "bg-[#111827] text-white" : "text-[#4B5563]"}`}
+              className={`rounded-full px-2 py-0.5 font-bold ${lang === "hi" ? "bg-white text-[#212121]" : "text-white/80"}`}
             >
               हिं
             </button>
@@ -90,7 +90,7 @@ export function UtilityBar({ user }: { user: HeaderUser | null }) {
 
           {user ? (
             <div className="flex items-center gap-1">
-              <NotificationBell role={user.role} />
+              <NotificationBell role={user.role} onDark />
               <AvatarMenu name={user.name} role={user.role} status={user.status} />
             </div>
           ) : null}

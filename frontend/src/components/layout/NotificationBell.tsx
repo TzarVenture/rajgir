@@ -12,7 +12,7 @@ const TABS = ["All", "Race", "Payments", "System"] as const;
  * Notification dropdown. UI shell only: there is no notification service yet, so it always shows the
  * empty state and links to the role's Notifications page. Wire `items` to the API when it exists.
  */
-export function NotificationBell({ role, align = "right" }: { role?: string | null; align?: "left" | "right" }) {
+export function NotificationBell({ role, align = "right", onDark = false }: { role?: string | null; align?: "left" | "right"; /** Light icon for dark bars (the top utility row). */ onDark?: boolean }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<(typeof TABS)[number]>("All");
   const ref = useRef<HTMLDivElement>(null);
@@ -32,10 +32,12 @@ export function NotificationBell({ role, align = "right" }: { role?: string | nu
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={items.length ? `Notifications, ${items.length} new` : "Notifications"}
-        className="relative flex h-10 w-10 items-center justify-center rounded-full text-charcoal-600 hover:bg-charcoal-100 hover:text-charcoal-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red"
+        className={`relative flex h-10 w-10 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red ${
+          onDark ? "text-white/85 hover:bg-white/10 hover:text-white" : "text-charcoal-600 hover:bg-charcoal-100 hover:text-charcoal-900"
+        }`}
       >
         <LuBell className="h-5 w-5" aria-hidden />
-        {items.length > 0 ? <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-brand-red ring-2 ring-white" aria-hidden /> : null}
+        {items.length > 0 ? <span className={`absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-brand-red ring-2 ${onDark ? "ring-[#212121]" : "ring-white"}`} aria-hidden /> : null}
       </button>
 
       {open ? (

@@ -22,9 +22,13 @@ function menuIsActive(menu: MegaMenuData, pathname: string): boolean {
 }
 
 /** Desktop main navigation (header row 2): one mega menu per journey stage, driven by lib/navigation/megaMenu.ts. */
-export function MegaNav() {
+export function MegaNav({ onOpenChange }: { /** Tells the header when a menu panel is open (it keeps the menu row visible meanwhile). */ onOpenChange?: (open: boolean) => void } = {}) {
   const pathname = usePathname();
   const [openId, setOpenId] = useState<string | null>(null);
+
+  useEffect(() => {
+    onOpenChange?.(openId !== null);
+  }, [openId, onOpenChange]);
   const wrapRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const close = useCallback(() => setOpenId(null), []);
@@ -52,7 +56,7 @@ export function MegaNav() {
 
   return (
     <div ref={wrapRef} onMouseLeave={scheduleClose} onMouseEnter={cancelClose} className="static">
-      <nav aria-label="Main" className="flex items-center gap-0.5 2xl:gap-1.5">
+      <nav aria-label="Main" className="flex items-center justify-center gap-1 2xl:gap-3">
         {MEGA_MENUS.map((menu) => {
           const active = menuIsActive(menu, pathname);
           const isOpen = openId === menu.id;
@@ -73,9 +77,9 @@ export function MegaNav() {
                   requestAnimationFrame(() => document.querySelector<HTMLElement>(`#mega-panel-${menu.id} a`)?.focus());
                 }
               }}
-              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-2 text-[11px] font-bold uppercase tracking-wide font-manrope transition-colors 2xl:px-2.5 2xl:text-xs 2xl:tracking-wider ${
-                isOpen || active ? "text-[#E31B23]" : "text-[#4B5563] hover:text-[#111827]"
-              } ${isOpen ? "bg-red-50" : ""}`}
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg relative px-3 py-2 text-xs font-bold uppercase tracking-wide font-manrope transition-colors after:absolute after:inset-x-3 after:-bottom-px after:h-[2px] after:origin-center after:rounded-full after:bg-[#C78A12] after:transition-transform after:duration-200 2xl:px-4 2xl:text-[12.5px] 2xl:tracking-wider ${
+                isOpen || active ? "text-[#8A5A06] after:scale-x-100" : "text-[#3D3526] after:scale-x-0 hover:text-[#8A5A06] hover:after:scale-x-100"
+              }`}
             >
               {menu.label}
               <LuChevronDown className={`h-3.5 w-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden />
@@ -89,7 +93,7 @@ export function MegaNav() {
           id={`mega-panel-${current.id}`}
           role="region"
           aria-labelledby={`mega-trigger-${current.id}`}
-          className="absolute inset-x-0 top-full z-40 border-b border-t border-[#E5E7EB] bg-white shadow-[0_18px_40px_rgba(17,24,39,0.12)]"
+          className="absolute inset-x-0 top-full z-40 border-b border-t border-[#E5E7EB] bg-white shadow-[0_8px_18px_rgba(17,24,39,0.06)]"
         >
           <div className="mx-auto grid max-w-7xl grid-cols-12 gap-8 px-4 py-7 sm:px-6 lg:px-8">
             <div className="col-span-3 flex flex-col">
