@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
 import {
@@ -6,6 +6,7 @@ import {
   BulkAddManagedRunnersDto,
   SubmitQuotaAppealDto,
   UpdateGroupProfileDto,
+  UpdateManagedRunnerDto,
   UpdatePartnerProfileDto,
 } from './dto/group-ops.dto';
 import { GroupOpsService } from './group-ops.service';
@@ -31,9 +32,27 @@ export class GroupOpsController {
 
   @Post('groups/runners/bulk')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Bulk add managed runners from CSV/Excel (skips auth, enforces quota)' })
+  @ApiOperation({ summary: 'Bulk add managed runners from CSV/Excel (creates auth logins, enforces quota)' })
   addBulkRunners(@CurrentUser() auth: AuthContext, @Body() dto: BulkAddManagedRunnersDto) {
     return this.groupOps.addManagedRunners(auth.dbUser.id, dto.runners);
+  }
+
+  @Patch('groups/runners/:runnerUserId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Update a managed runner owned by this organization' })
+  updateOneRunner(
+    @CurrentUser() auth: AuthContext,
+    @Param('runnerUserId') runnerUserId: string,
+    @Body() dto: UpdateManagedRunnerDto,
+  ) {
+    return this.groupOps.updateManagedRunner(auth.dbUser.id, runnerUserId, dto);
+  }
+
+  @Delete('groups/runners/:runnerUserId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Delete a managed runner owned by this organization (blocked after bib/kit issue)' })
+  deleteOneRunner(@CurrentUser() auth: AuthContext, @Param('runnerUserId') runnerUserId: string) {
+    return this.groupOps.deleteManagedRunner(auth.dbUser.id, runnerUserId);
   }
 
   @Post('groups/quota-appeal')

@@ -233,6 +233,14 @@ export class AuthService {
       throw new BadRequestException('We could not update your password. Please try again.');
     }
 
+    // Clear any organization-assigned temp password now that the runner chose their own password.
+    await this.prisma.user
+      .updateMany({
+        where: { supabaseAuthId: data.user.id },
+        data: { initialTempPassword: null, passwordChangedAt: new Date() },
+      })
+      .catch(() => undefined);
+
     // Sign out everywhere so an old (possibly stolen) session cannot keep access.
     await this.supabase.revokeSession(data.session.access_token, 'global');
     return { success: true };
@@ -265,6 +273,14 @@ export class AuthService {
       this.logger.error(`changePassword update failed: ${updateError.code ?? updateError.message}`);
       throw new BadRequestException('We could not update your password. Please try again.');
     }
+
+    // Clear any organization-assigned temp password now that the runner chose their own password.
+    await this.prisma.user
+      .update({
+        where: { id: user.id },
+        data: { initialTempPassword: null, passwordChangedAt: new Date() },
+      })
+      .catch(() => undefined);
 
     // Sign out every other device; the session that made the change stays signed in.
     await this.supabase.revokeSession(accessToken, 'others');

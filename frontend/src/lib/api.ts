@@ -44,6 +44,7 @@ export interface ApiUser {
   role: ApiRole | null;
   status: "PENDING_ONBOARDING" | "PENDING_APPROVAL" | "ACTIVE" | "SUSPENDED";
   emailVerified: boolean;
+  mustChangePassword?: boolean;
 }
 
 /** The signed-in user's registration, or { registered: false }. */
@@ -510,6 +511,14 @@ export const api = {
       post<{ success: boolean; count: number; runners: ApiManagedRunner[] }>("groups/runners", payload, ctx),
     bulkAddRunners: (runners: ApiManagedRunnerInput[], ctx: CallContext) =>
       post<{ success: boolean; count: number; runners: ApiManagedRunner[] }>("groups/runners/bulk", { runners }, ctx),
+    updateRunner: (runnerUserId: string, payload: Partial<ApiManagedRunnerInput>, ctx: CallContext) =>
+      send<{ success: boolean; runner: ApiManagedRunner }>("PATCH", `groups/runners/${runnerUserId}`, payload, ctx),
+    deleteRunner: (runnerUserId: string, ctx: CallContext) =>
+      request<{ success: boolean; deletedUserId: string }>(`groups/runners/${runnerUserId}`, {
+        method: "DELETE",
+        headers: contextHeaders(ctx),
+        cache: "no-store",
+      }),
     submitQuotaAppeal: (payload: { requestedQuota: number; reason: string }, ctx: CallContext) =>
       post<{ success: boolean; appealStatus: string; appealRequestedQuota: number }>("groups/quota-appeal", payload, ctx),
     updateProfile: (payload: Record<string, unknown>, ctx: CallContext) =>
@@ -762,21 +771,23 @@ export interface ApiAdminUser {
 export interface ApiManagedRunnerInput {
   firstName: string;
   lastName: string;
-  email?: string;
-  phone?: string;
+  email: string;
+  phone: string;
+  password: string;
   categoryDistance: string;
   dateOfBirth: string;
   gender: string;
   bloodGroup: string;
   tshirtSize: string;
-  bibName?: string;
+  bibName: string;
   emergencyName: string;
-  emergencyRelation?: string;
+  emergencyRelation: string;
   emergencyPhone: string;
   medicalNotes?: string;
-  city?: string;
-  state?: string;
-  pincode?: string;
+  city: string;
+  state: string;
+  pincode: string;
+  estimatedFinishTime?: string;
 }
 
 export interface ApiManagedRunner {
@@ -787,6 +798,8 @@ export interface ApiManagedRunner {
   fullName: string;
   email: string;
   phone: string | null;
+  initialTempPassword: string | null;
+  passwordChangedAt: string | null;
   registrationSource: "SELF_REGISTERED" | "SCHOOL_REGISTERED" | "CORPORATE_REGISTERED" | "TEAM_REGISTERED";
   registrationNumber: string;
   distance: string;
@@ -801,6 +814,12 @@ export interface ApiManagedRunner {
   emergencyName: string;
   emergencyRelation: string;
   emergencyPhone: string;
+  medicalNotes?: string | null;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  estimatedFinishTime?: string | null;
+  kitCollectedAt?: string | null;
   paymentStatus: string | null;
   qrCodeToken: string | null;
   createdAt: string;
