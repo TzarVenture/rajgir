@@ -81,7 +81,7 @@ class FakeSupportPrisma {
 
 const user = (over: Partial<User> = {}): User =>
   ({ id: 'user-1', firstName: 'Asha', lastName: 'Runner', email: 'Asha@Example.com', phone: '9876543210', role: 'RUNNER', status: 'ACTIVE', ...over }) as User;
-const dto = { topic: 'BIB_EXPO' as const, subject: 'Bib name is wrong', message: 'Please change the name printed on my bib.' };
+const dto = { topic: 'BIB_EXPO', subject: 'Bib name is wrong', message: 'Please change the name printed on my bib.' };
 
 describe('SupportService', () => {
   let prisma: FakeSupportPrisma;
@@ -181,13 +181,23 @@ describe('support HTTP layer', () => {
     assert.equal(seen.length, 0);
   });
 
-  it('rejects an unknown topic, a too-short message and a bad priority', async () => {
-    for (const body of [
-      { ...valid, topic: 'NOT_A_TOPIC' },
-      { ...valid, message: 'too short' },
-      { ...valid, subject: 'x' },
-      { ...valid, priority: 'LOW' },
-    ]) {
+  it('rejects a topic that is not a well-formed id', async () => {
+    for (const topic of ['not a topic', 'lowercase_topic', 'A'.repeat(41), '']) {
+      assert.equal((await call(app, 'POST', '/support/tickets', { token, body: { ...valid, topic } })).status, 400, JSON.stringify(topic));
+    }
+    assert.equal(seen.length, 0);
+  });
+
+  it('accepts the topic ids every dashboard offers, including the partner portals', async () => {
+    // Five requests: the per-minute limit for creating tickets.
+    for (const topic of ['BIB_EXPO', 'OTHER', 'ROSTER_UPLOAD', 'GST_BILLING', 'POWER_SETUP']) {
+      assert.equal((await call(app, 'POST', '/support/tickets', { token, body: { ...valid, topic } })).status, 201, topic);
+    }
+    assert.equal(seen.length, 5);
+  });
+
+  it('rejects a too-short message or subject and a bad priority', async () => {
+    for (const body of [{ ...valid, message: 'too short' }, { ...valid, subject: 'x' }, { ...valid, priority: 'LOW' }]) {
       assert.equal((await call(app, 'POST', '/support/tickets', { token, body })).status, 400, JSON.stringify(body));
     }
     assert.equal(seen.length, 0);

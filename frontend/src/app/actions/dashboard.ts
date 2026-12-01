@@ -194,26 +194,8 @@ export async function reportIncident(input: IncidentInput): Promise<ActionResult
 // ---------- Support & Helpdesk ----------
 
 const supportTicketSchema = z.object({
-  topic: z.enum([
-    "BIB_EXPO",
-    "CATEGORY_CHANGE",
-    "MEDICAL_UPDATE",
-    "BILLING_GST",
-    "RACE_DAY_LOGISTICS",
-    "SHIFT_ALLOCATION",
-    "KIT_UNIFORM",
-    "MEALS_TRANSPORT",
-    "CERTIFICATE_ATTENDANCE",
-    "INCIDENT_ESCALATION",
-    "PRESS_PASS",
-    "DRONE_EQUIPMENT",
-    "DELIVERABLES_CONTENT",
-    "PROMO_AFFILIATE",
-    "ATHLETE_INTERVIEWS",
-    "OTHER",
-  ], {
-    errorMap: () => ({ message: "Select an inquiry topic" }),
-  }),
+  // Each dashboard offers its own topics (runner, volunteer, influencer and the partner portals); the API checks the same format.
+  topic: z.string().trim().regex(/^[A-Z][A-Z0-9_]{1,39}$/, "Select an inquiry topic"),
   priority: z.enum(["NORMAL", "URGENT"]).default("NORMAL"),
   subject: z.string().trim().min(3, "Subject must be at least 3 characters").max(100),
   message: z.string().trim().min(10, "Describe your question in at least 10 characters").max(1500),

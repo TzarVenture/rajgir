@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui";
 import { SectionCard } from "@/components/dashboard/DashboardParts";
 import { SupportFaqAccordion } from "@/components/dashboard/support/SupportFaqAccordion";
 import { SupportTicketForm } from "@/components/dashboard/support/SupportTicketForm";
+import { MyTickets } from "@/components/dashboard/support/MyTickets";
 import type { PortalSupportConfig } from "@/lib/portalSupportConfig";
 
 export function PortalSupportView({
@@ -76,6 +77,8 @@ export function PortalSupportView({
           <SupportFaqAccordion faqs={config.faqs} categories={config.categories} />
         </SectionCard>
       </div>
+
+      <MyTickets />
     </div>
   );
 }
