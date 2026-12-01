@@ -68,6 +68,7 @@ export interface PublicUser {
   role: Role | null;
   status: User['status'];
   emailVerified: boolean;
+  mustChangePassword?: boolean;
 }
 
 /** Identity fields every role profile is read together with. Name, email and mobile live only on User. */
@@ -129,6 +130,7 @@ export function toPublicUser(user: User, emailVerified: boolean): PublicUser {
     status: user.status,
     // When verification is not required, nobody is held back by it.
     emailVerified: emailVerified || !requireEmailVerification(),
+    mustChangePassword: Boolean(user.initialTempPassword && !user.passwordChangedAt),
   };
 }
 

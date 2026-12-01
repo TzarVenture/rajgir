@@ -54,8 +54,10 @@ model User {
   phone              String?            @unique @db.VarChar(20)
   role               Role?
   status             AccountStatus      @default(PENDING_ONBOARDING)
-  supabaseAuthId     String?            @unique @map("supabase_auth_id") @db.VarChar(64)
-  registrationSource RegistrationSource @default(SELF_REGISTERED) @map("registration_source")
+  supabaseAuthId      String?            @unique @map("supabase_auth_id") @db.VarChar(64)
+  initialTempPassword String?            @map("initial_temp_password") @db.VarChar(128)
+  passwordChangedAt   DateTime?          @map("password_changed_at") @db.Timestamptz(6)
+  registrationSource  RegistrationSource @default(SELF_REGISTERED) @map("registration_source")
   registeredByUserId String?            @map("registered_by_user_id") @db.Uuid
   registeredBy       User?              @relation("ManagedRegistrations", fields: [registeredByUserId], references: [id], onDelete: SetNull)
   managedUsers       User[]             @relation("ManagedRegistrations")
