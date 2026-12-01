@@ -20,6 +20,7 @@ import { SectionCard } from "@/components/dashboard/DashboardParts";
 import { VolunteerSubpageHeader } from "@/components/dashboard/volunteer/VolunteerSubpageHeader";
 import { SupportFaqAccordion } from "@/components/dashboard/support/SupportFaqAccordion";
 import { SupportTicketForm } from "@/components/dashboard/support/SupportTicketForm";
+import { MyTickets } from "@/components/dashboard/support/MyTickets";
 import {
   VOLUNTEER_CATEGORIES,
   VOLUNTEER_FAQS,
@@ -131,6 +132,8 @@ export default async function VolunteerSupportPage() {
               topics={VOLUNTEER_SUPPORT_TOPICS}
             />
           </SectionCard>
+
+          <MyTickets />
 
           {/* Official Crew Helplines & Supervisor Contacts */}
           <SectionCard

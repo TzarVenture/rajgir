@@ -405,6 +405,14 @@ export const api = {
       ),
   },
 
+  support: {
+    /** Raises a ticket for the signed-in user. Sender details come from the account, not from this payload. */
+    createMyTicket: (payload: { topic: string; priority: "NORMAL" | "URGENT"; subject: string; message: string }, ctx: CallContext) =>
+      post<ApiCreatedTicket>("support/tickets", payload, ctx),
+    /** The signed-in user's own tickets, newest first. */
+    listMine: (ctx: CallContext) => get<ApiMyTicket[]>("support/tickets/me", ctx),
+  },
+
   payments: {
     /** Creates (or reuses) the gateway order for the signed-in runner's own registration. */
     createRunnerOrder: (ctx: CallContext) => post<ApiPaymentOrder>("payments/runner/order", {}, ctx),
@@ -713,6 +721,30 @@ export interface ApiNotificationCampaign {
   createdAt: string;
 }
 
+/** A ticket as the person who raised it sees it (GET support/tickets/me). */
+export interface ApiMyTicket {
+  id: string;
+  ticketNumber: string;
+  category: string;
+  subject: string;
+  message: string;
+  priority: string;
+  status: string;
+  resolutionNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** What the sender gets back right after raising a ticket (POST support/tickets). */
+export interface ApiCreatedTicket {
+  ticketNumber: string;
+  status: string;
+  priority: string;
+  subject: string;
+  createdAt: string;
+  expectedResolution: string;
+}
+
 export interface ApiSupportTicket {
   id: string;
   ticketNumber: string;
@@ -725,6 +757,9 @@ export interface ApiSupportTicket {
   status: string;
   assignedTo: string | null;
   resolutionNote: string | null;
+  /** Set for tickets raised from a dashboard (the sender's role and registration number at the time). */
+  requesterRole?: string | null;
+  registrationNumber?: string | null;
   createdAt: string;
 }
 

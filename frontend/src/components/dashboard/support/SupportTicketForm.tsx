@@ -102,8 +102,8 @@ export function SupportTicketForm({
             <span className="font-semibold text-emerald-800">{ticketResult.expectedResolution}</span>
           </p>
           <p className="flex justify-between">
-            <span className="text-charcoal-500">Updates Sent To:</span>
-            <span className="font-semibold text-charcoal-800 truncate max-w-[180px]">{context.email}</span>
+            <span className="text-charcoal-500">Track Updates:</span>
+            <span className="font-semibold text-charcoal-800">My tickets, on the Support page</span>
           </p>
         </div>
 

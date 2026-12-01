@@ -21,6 +21,7 @@ import { SectionCard } from "@/components/dashboard/DashboardParts";
 import { InfluencerSubpageHeader } from "@/components/dashboard/influencer/InfluencerSubpageHeader";
 import { SupportFaqAccordion } from "@/components/dashboard/support/SupportFaqAccordion";
 import { SupportTicketForm } from "@/components/dashboard/support/SupportTicketForm";
+import { MyTickets } from "@/components/dashboard/support/MyTickets";
 import {
   INFLUENCER_CATEGORIES,
   INFLUENCER_FAQS,
@@ -126,6 +127,8 @@ export default async function InfluencerSupportPage() {
               topics={INFLUENCER_SUPPORT_TOPICS}
             />
           </SectionCard>
+
+          <MyTickets />
 
           {/* Official PR Helplines & Expo Media Lounge */}
           <SectionCard

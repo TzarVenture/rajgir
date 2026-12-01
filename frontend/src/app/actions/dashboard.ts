@@ -237,11 +237,20 @@ export async function submitSupportTicket(input: SupportTicketInput): Promise<Ac
     return { success: false, error: "Please fix the highlighted fields.", fieldErrors: fieldErrorsOf(parsed.error) };
   }
 
-  const ticketId = `TICK-2027-${Math.floor(100000 + Math.random() * 900000)}`;
-  const submittedAt = new Date().toISOString();
-  const isUrgent = parsed.data.priority === "URGENT";
-  const expectedResolution = isUrgent ? "Within 2 - 4 hours (Priority Race Operations)" : "Within 24 hours (Helpdesk SLA)";
+  // The ticket is saved by the API (sender name, email, role and registration number come from the account).
+  const ctx = await authContext();
+  if (!ctx) return { success: false, error: SIGNED_OUT };
+  const { topic, priority, subject, message } = parsed.data;
+  const saved = await api.support.createMyTicket({ topic, priority, subject, message }, ctx);
+  if (!saved.success || !saved.data) {
+    return { success: false, error: saved.error ?? "We could not save your ticket. Please try again." };
+  }
+  const ticketId = saved.data.ticketNumber;
+  const submittedAt = saved.data.createdAt;
+  const expectedResolution = saved.data.expectedResolution;
+  revalidatePath("/dashboard", "layout");
 
+  // Quiet copy to the team's sheet (as before), only after the ticket is safely saved.
   const webhookUrl = process.env.SUPPORT_WEBHOOK_URL || process.env.NEXT_PUBLIC_GOOGLE_SHEET_WEBHOOK_URL;
   if (webhookUrl) {
     try {
