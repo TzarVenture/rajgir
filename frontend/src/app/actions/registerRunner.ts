@@ -7,6 +7,8 @@ import { runnerRegistrationSchema } from "@/lib/schemas/runnerRegistration";
 export interface RegisterRunnerResult {
   success: boolean;
   registrationNumber?: string;
+  /** PENDING until the payment is confirmed. */
+  paymentStatus?: string;
   qrToken?: string;
   error?: string;
   fieldErrors?: Record<string, string>;
@@ -88,6 +90,7 @@ export async function submitRunnerRegistration(rawData: unknown): Promise<Regist
   return {
     success: true,
     registrationNumber: res.data.registrationNumber,
+    paymentStatus: res.data.paymentStatus ?? undefined,
     qrToken: res.data.qrToken ?? undefined,
   };
 }
@@ -104,6 +107,7 @@ export async function getRegistrationDetails(regNo: string) {
   // The confirmation page reads snake_case names.
   return {
     registration_number: String(r.registrationNumber),
+    payment_status: String(r.paymentStatus ?? ""),
     qr_code_token: String(r.qrCodeToken ?? ""),
     first_name: String(r.firstName),
     last_name: String(r.lastName),

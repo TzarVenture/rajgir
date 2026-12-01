@@ -22,6 +22,8 @@ import { Badge, Notice } from "@/components/ui";
 import { SectionCard } from "@/components/dashboard/DashboardParts";
 import { CertificateModal } from "@/components/dashboard/CertificateModal";
 import { PrintSectionButton } from "@/components/dashboard/PrintSectionButton";
+import { PaymentPending } from "@/components/payments/PaymentPending";
+import { isPaid } from "@/lib/payments";
 
 export const metadata = {
   title: "Registration Invoice & Finisher Certificate | Rajgir Marathon 2027",
@@ -47,6 +49,7 @@ export default async function RunnerInvoicePage() {
   }
 
   const r: ApiRunnerRegistration = load.data;
+  if (!isPaid(r.paymentStatus)) return <PaymentPending what="invoice" />;
   const ops = categoryOps(r.distance);
   const fullName = `${r.firstName} ${r.lastName}`.trim();
   const age = ageOnRaceDay(r.dateOfBirth);

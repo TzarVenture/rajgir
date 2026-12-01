@@ -1,0 +1,40 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { api, type ApiPaymentOrder } from "@/lib/api";
+import { authContext } from "@/lib/auth/session";
+import { isCheckoutResponse } from "@/lib/payments";
+
+export type StartPaymentResult =
+  | { ok: true; order: ApiPaymentOrder }
+  | { ok: false; error: string; alreadyPaid?: boolean };
+
+/** Asks the API for the Razorpay order of the signed-in runner's registration (the amount is decided there). */
+export async function startRunnerPayment(): Promise<StartPaymentResult> {
+  const ctx = await authContext();
+  if (!ctx) return { ok: false, error: "Your session has expired. Please sign in again." };
+
+  const res = await api.payments.createRunnerOrder(ctx);
+  if (res.success && res.data) return { ok: true, order: res.data };
+  if (res.statusCode === 409) return { ok: false, error: "This registration is already paid.", alreadyPaid: true };
+  return { ok: false, error: res.error ?? "We could not start the payment. Please try again." };
+}
+
+export type ConfirmPaymentResult = { ok: true; registrationNumber: string } | { ok: false; error: string };
+
+/** Sends what Checkout returned; the API verifies the signature before anything is confirmed. */
+export async function confirmRunnerPayment(raw: unknown): Promise<ConfirmPaymentResult> {
+  if (!isCheckoutResponse(raw)) return { ok: false, error: "The payment details were incomplete." };
+  const ctx = await authContext();
+  if (!ctx) return { ok: false, error: "Your session has expired. Please sign in again." };
+
+  const res = await api.payments.verifyRunnerPayment(
+    { razorpay_order_id: raw.razorpay_order_id, razorpay_payment_id: raw.razorpay_payment_id, razorpay_signature: raw.razorpay_signature },
+    ctx,
+  );
+  if (!res.success || !res.data) return { ok: false, error: res.error ?? "We could not confirm your payment yet." };
+
+  // The dashboard, bib pass and invoice all depend on the payment status.
+  revalidatePath("/dashboard", "layout");
+  return { ok: true, registrationNumber: res.data.registrationNumber };
+}

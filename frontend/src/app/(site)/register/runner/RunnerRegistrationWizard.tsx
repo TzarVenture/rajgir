@@ -20,6 +20,7 @@ import TShirtSizeModal from "./TShirtSizeModal";
 import OrderSummaryCard from "./OrderSummaryCard";
 import { submitRunnerRegistration } from "@/app/actions/registerRunner";
 import { AppUser } from "@/lib/auth/session";
+import { PAY_PAGE } from "@/lib/payments";
 import {
   Badge,
   Button,
@@ -287,7 +288,8 @@ export default function RunnerRegistrationWizard({ user }: RunnerRegistrationWiz
       const result = await submitRunnerRegistration(payload);
 
       if (result.success && result.registrationNumber) {
-        router.push(`/register/runner/success?reg_no=${result.registrationNumber}`);
+        // The registration is saved as pending; the next step is paying for it.
+        router.push(PAY_PAGE);
       } else {
         setGlobalError(result.error || "Failed to submit registration. Please try again.");
         if (result.fieldErrors) {
@@ -807,7 +809,7 @@ export default function RunnerRegistrationWizard({ user }: RunnerRegistrationWiz
               loading={isSubmitting}
               iconRight={currentStep < 5 ? LuArrowRight : LuCircleCheck}
             >
-              {isSubmitting ? "Registering" : currentStep < 5 ? `Next: ${STEPS[currentStep]?.label || "Next"}` : "Confirm and register"}
+              {isSubmitting ? "Saving your registration" : currentStep < 5 ? `Next: ${STEPS[currentStep]?.label || "Next"}` : "Continue to payment"}
             </Button>
           </div>
         </Card>

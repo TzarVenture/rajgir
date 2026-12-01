@@ -19,6 +19,8 @@ import { Badge, Notice } from "@/components/ui";
 import { DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
 import { BibFlipCard } from "@/components/dashboard/runner/BibFlipCard";
 import { PrintSectionButton } from "@/components/dashboard/PrintSectionButton";
+import { PaymentPending } from "@/components/payments/PaymentPending";
+import { isPaid } from "@/lib/payments";
 
 export const metadata = {
   title: "Digital Bib Pass & Kit Pickup | Rajgir Marathon 2027",
@@ -44,6 +46,7 @@ export default async function RunnerBibPage() {
   }
 
   const r: ApiRunnerRegistration = load.data;
+  if (!isPaid(r.paymentStatus)) return <PaymentPending what="bib pass and QR code" />;
   const ops = categoryOps(r.distance);
   const category = raceCategories.find((c) => c.distance === r.distance);
   const fullName = `${r.firstName} ${r.lastName}`.trim();

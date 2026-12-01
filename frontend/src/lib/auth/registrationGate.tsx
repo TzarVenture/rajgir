@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { AlreadyRegisteredNotice, OtherRegistrationNotice } from "@/components/registration/RegistrationNotice";
 import { getRoleOption, registerPathForRole, type RoleValue } from "@/lib/auth/roles";
 import { authContext, getPendingRegistration, getSession, requireUser, type AppUser } from "@/lib/auth/session";
+import { PAY_PAGE, isPaid } from "@/lib/payments";
 
 /**
  * Shared check for every registration page (/register/runner, /register/volunteer, ...).
@@ -32,6 +33,8 @@ export async function guardRegistration(role: RoleValue): Promise<{ user: AppUse
 
     if (mine?.success && mine.data?.registered) {
       const { role: currentRole, status } = mine.data;
+      // A runner whose payment is still pending is sent to pay (their registration is already saved).
+      if (role === "RUNNER" && currentRole === "RUNNER" && !isPaid(status)) redirect(PAY_PAGE);
       if (currentRole === role) {
         return { user, notice: <AlreadyRegisteredNotice name={user.name} role={currentRole} status={status} /> };
       }
