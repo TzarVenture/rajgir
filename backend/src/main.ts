@@ -7,7 +7,10 @@ import { configureApp } from './app.setup';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    // The payment webhook signature is checked against the exact raw request body.
+    rawBody: true,
+  });
 
   configureApp(app);
 

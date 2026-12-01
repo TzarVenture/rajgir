@@ -125,7 +125,10 @@ model RunnerRegistration {
   couponCode         String?  @map("coupon_code") @db.VarChar(32)
   
   // Lifecycle
-  paymentStatus      String?  @default("CONFIRMED") @map("payment_status") @db.VarChar(24)
+  /// PENDING until the gateway confirms the payment, then CONFIRMED (rows from before payments existed are CONFIRMED).
+  paymentStatus      String?  @default("PENDING") @map("payment_status") @db.VarChar(24)
+  /// When the payment was confirmed.
+  paidAt             DateTime? @map("paid_at") @db.Timestamptz(6)
   qrCodeToken        String?  @default(dbgenerated("gen_random_uuid()")) @map("qr_code_token") @db.Uuid
   waiverAgreed       Boolean  @default(true) @map("waiver_agreed")
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -142,6 +145,7 @@ model RunnerRegistration {
   medicalUpdatedAt    DateTime? @map("medical_updated_at") @db.Timestamptz(6)
 
   result              RaceResult?
+  paymentOrders       PaymentOrder[]
 
   @@index([registrationNumber])
   @@index([distance])
@@ -560,4 +564,45 @@ model PlatformSetting {
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("platform_settings")
+}
+
+// ---------------------------------------------------------------------------
+// 12. PAYMENTS (Razorpay): one order per checkout attempt group, plus a webhook event log
+// ---------------------------------------------------------------------------
+
+model PaymentOrder {
+  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  registrationId    String             @map("registration_id") @db.Uuid
+  registration      RunnerRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+
+  provider          String             @default("RAZORPAY") @db.VarChar(16)
+  /// The gateway's order id (order_xxx). Unique: it is how verify and webhook find the order.
+  providerOrderId   String             @unique @map("provider_order_id") @db.VarChar(64)
+  receipt           String             @unique @db.VarChar(64)
+  /// Amount in paise (1 INR = 100 paise), always taken from the registration's net amount.
+  amountPaise       Int                @map("amount_paise")
+  currency          String             @default("INR") @db.VarChar(3)
+  /// CREATED until paid, then PAID. A failed attempt leaves the order CREATED (the runner can retry).
+  status            String             @default("CREATED") @db.VarChar(16)
+  providerPaymentId String?            @unique @map("provider_payment_id") @db.VarChar(64)
+  method            String?            @db.VarChar(32)
+  failureReason     String?            @map("failure_reason") @db.VarChar(300)
+  paidAt            DateTime?          @map("paid_at") @db.Timestamptz(6)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([registrationId])
+  @@map("payment_orders")
+}
+
+/// Every webhook the gateway sent. The unique event id makes redelivery harmless.
+model PaymentEvent {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  providerEventId String    @unique @map("provider_event_id") @db.VarChar(80)
+  type            String    @db.VarChar(64)
+  payload         Json
+  receivedAt      DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt     DateTime? @map("processed_at") @db.Timestamptz(6)
+
+  @@map("payment_events")
 }

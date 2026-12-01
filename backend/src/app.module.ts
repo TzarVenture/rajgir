@@ -12,6 +12,7 @@ import { UsersModule } from './modules/users/users.module';
 import { RegistrationsModule } from './modules/registrations/registrations.module';
 import { SupabaseModule } from './modules/supabase/supabase.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { PaymentsModule } from './modules/payments/payments.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { AuthModule } from './modules/auth/auth.module';
     AuthModule,
     RegistrationsModule,
     RunnersModule,
+    PaymentsModule,
     VolunteersModule,
     InfluencersModule,
     AdminModule,

@@ -10,6 +10,7 @@ import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { STAFF_ROLES } from '../../common/constants/roles';
 import { ageOnRaceDay, isTimedDistance } from '../../common/constants/event';
+import { PAYMENT_PENDING, isPaid } from '../../common/constants/payments';
 import { IDENTITY_SELECT, UsersService, displayName, withIdentity } from '../users/users.service';
 import { CreateRunnerDto, RegisterRunnerWithAccountDto } from './dto/create-runner.dto';
 import { AllotBibDto, AutoAllotBibsDto, BulkAllotBibsDto, KitCollectedDto, UpdateMedicalDto, UpdateRunnerProfileDto, UpsertResultDto } from './dto/runner-ops.dto';
@@ -17,6 +18,11 @@ import { quotePrice } from './pricing';
 
 /** What runner self-service reads return: the published result and the identity from users. */
 const RUNNER_READ_INCLUDE = { result: true, user: { select: IDENTITY_SELECT } } satisfies Prisma.RunnerRegistrationInclude;
+
+/** The QR / check-in token is only handed out once the registration is paid. */
+function hideQrUntilPaid<T extends { paymentStatus: string | null; qrCodeToken: string | null }>(row: T): T {
+  return isPaid(row.paymentStatus) ? row : { ...row, qrCodeToken: null };
+}
 
 @Injectable()
 export class RunnersService {
@@ -85,7 +91,7 @@ export class RunnersService {
                 netAmount: quote.net,
                 couponCode: quote.coupon,
                 waiverAgreed: true,
-                paymentStatus: 'CONFIRMED',
+                paymentStatus: PAYMENT_PENDING,
               },
             }),
         );
@@ -100,7 +106,7 @@ export class RunnersService {
           raceTitle: record.raceTitle,
           email: user.email,
           paymentStatus: record.paymentStatus,
-          qrToken: record.qrCodeToken,
+          qrToken: isPaid(record.paymentStatus) ? record.qrCodeToken : null,
           createdAt: record.createdAt,
           session,
         };
@@ -164,8 +170,8 @@ export class RunnersService {
               netAmount: quote.net,
               couponCode: quote.coupon,
               waiverAgreed: true,
-              // Payments are not live yet: registrations are confirmed straight away before launch.
-              paymentStatus: 'CONFIRMED',
+              // Confirmed only after the gateway reports the payment (see PaymentsService.markOrderPaid).
+              paymentStatus: PAYMENT_PENDING,
             },
           }),
         );
@@ -180,7 +186,7 @@ export class RunnersService {
           raceTitle: record.raceTitle,
           email: user.email,
           paymentStatus: record.paymentStatus,
-          qrToken: record.qrCodeToken,
+          qrToken: isPaid(record.paymentStatus) ? record.qrCodeToken : null,
           createdAt: record.createdAt,
         };
       } catch (error) {
@@ -210,14 +216,14 @@ export class RunnersService {
     const isOwner = record.userId === requester.id;
     const isStaff = requester.role ? STAFF_ROLES.includes(requester.role) : false;
     if (!isOwner && !isStaff) throw new ForbiddenException('You do not have access to this registration.');
-    return withIdentity(record);
+    return withIdentity(hideQrUntilPaid(record));
   }
 
   /** The signed-in runner's own registration with its result (if published) and identity. */
   async getMine(userId: string) {
     const record = await this.prisma.runnerRegistration.findUnique({ where: { userId }, include: RUNNER_READ_INCLUDE });
     if (!record) throw new NotFoundException('You do not have a runner registration.');
-    return withIdentity(record);
+    return withIdentity(hideQrUntilPaid(record));
   }
 
   /** Runner updates their emergency contact and medical details (shown to race medical staff). */
@@ -238,7 +244,7 @@ export class RunnersService {
       include: RUNNER_READ_INCLUDE,
     });
     this.logger.log(`Medical profile updated: ${updated.registrationNumber}`);
-    return withIdentity(updated);
+    return withIdentity(hideQrUntilPaid(updated));
   }
 
   /**
@@ -268,7 +274,7 @@ export class RunnersService {
     });
 
     this.logger.log(`Runner profile updated: ${updated.registrationNumber}`);
-    return withIdentity(updated);
+    return withIdentity(hideQrUntilPaid(updated));
   }
 
   // ---------- Staff operations ----------
@@ -279,8 +285,13 @@ export class RunnersService {
     return record;
   }
 
+  /** Bibs and kits only go to registrations whose payment is confirmed. */
+  private assertPaid(record: { paymentStatus: string | null }) {
+    if (!isPaid(record.paymentStatus)) throw new BadRequestException('Payment is pending for this registration.');
+  }
+
   async allotBib(registrationNumber: string, dto: AllotBibDto) {
-    await this.findByNumberOrThrow(registrationNumber);
+    this.assertPaid(await this.findByNumberOrThrow(registrationNumber));
     try {
       return await this.prisma.runnerRegistration.update({
         where: { registrationNumber },
@@ -309,6 +320,7 @@ export class RunnersService {
     const unassigned = await this.prisma.runnerRegistration.findMany({
       where: {
         bibNumber: null,
+        paymentStatus: 'CONFIRMED',
         ...(distanceFilter ? { distance: distanceFilter } : {}),
       },
       orderBy: { createdAt: 'asc' },
@@ -376,7 +388,7 @@ export class RunnersService {
     const regNumbers = normalized.map((i) => i.registrationNumber);
     const matchingRunners = await this.prisma.runnerRegistration.findMany({
       where: { registrationNumber: { in: regNumbers } },
-      select: { id: true, registrationNumber: true, bibNumber: true },
+      select: { id: true, registrationNumber: true, bibNumber: true, paymentStatus: true },
     });
     const byReg = new Map(matchingRunners.map((r) => [r.registrationNumber, r]));
 
@@ -394,6 +406,10 @@ export class RunnersService {
       const runner = byReg.get(item.registrationNumber);
       if (!runner) {
         skipped.push({ registrationNumber: item.registrationNumber, reason: 'Registration not found' });
+        continue;
+      }
+      if (!isPaid(runner.paymentStatus)) {
+        skipped.push({ registrationNumber: item.registrationNumber, reason: 'Payment pending' });
         continue;
       }
       if (payloadBibSeen.has(item.bibNumber)) {
@@ -438,6 +454,7 @@ export class RunnersService {
 
   async markKitCollected(registrationNumber: string, dto: KitCollectedDto) {
     const record = await this.findByNumberOrThrow(registrationNumber);
+    this.assertPaid(record);
     if (record.kitCollectedAt) throw new ConflictException('Kit was already collected for this registration.');
     return this.prisma.runnerRegistration.update({
       where: { registrationNumber },
