@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
@@ -21,13 +21,6 @@ export class RegistrationsController {
   @ApiOperation({ summary: 'My registration (if any) and its status' })
   mine(@CurrentUser() auth: AuthContext) {
     return this.registrationsService.getMine(auth.dbUser.id);
-  }
-
-  @Delete('me')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Withdraw my registration while it is still pending review' })
-  withdraw(@CurrentUser() auth: AuthContext) {
-    return this.registrationsService.withdrawMine(auth.dbUser.id);
   }
 
   @Public()

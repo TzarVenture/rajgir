@@ -374,14 +374,6 @@ export const api = {
     me: (ctx: CallContext) =>
       request<MyRegistration>("registrations/me", { headers: contextHeaders(ctx), cache: "no-store" }),
 
-    /** Withdraw a registration that is still pending review. */
-    withdraw: (ctx: CallContext) =>
-      request<{ success: boolean }>("registrations/me", {
-        method: "DELETE",
-        headers: contextHeaders(ctx),
-        cache: "no-store",
-      }),
-
     team: (payload: unknown, ctx: CallContext) =>
       post<{ success: boolean; profile: unknown; teamJoinCode: string }>("registrations/team", payload, ctx),
     corporate: (payload: unknown, ctx: CallContext) =>

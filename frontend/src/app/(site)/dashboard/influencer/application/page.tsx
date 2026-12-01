@@ -13,14 +13,12 @@ import {
   LuMegaphone,
   LuPhone,
   LuSparkles,
-  LuTrash2,
   LuUser,
 } from "react-icons/lu";
 import { getInfluencerDashboardContext } from "@/lib/influencerDashboard";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
-import { Badge, Button, Card, Notice } from "@/components/ui";
+import { Badge, Card, Notice } from "@/components/ui";
 import { DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
-import { withdrawRegistration } from "@/app/actions/registerPeople";
 import { EVENT, formatDate, formatDateTime } from "@/lib/event";
 
 export const metadata = {
@@ -274,20 +272,6 @@ export default async function InfluencerApplicationPage() {
             { label: "Submitted Timestamp", value: formatDateTime(inf.submittedAt) },
           ]}
         />
-
-        {/* Withdrawal Notice if still pending */}
-        {isPending ? (
-          <div className="pt-4 border-t border-charcoal-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-charcoal-500">
-            <p>
-              Need to withdraw your proposal or register under a different account category?
-            </p>
-            <form action={withdrawRegistration}>
-              <Button type="submit" variant="secondary" size="sm" icon={LuTrash2}>
-                Withdraw Proposal
-              </Button>
-            </form>
-          </div>
-        ) : null}
       </Card>
     </div>
   );

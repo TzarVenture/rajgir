@@ -32,30 +32,6 @@ const PROFILE_FOR_ROLE: Record<string, ProfileKey> = {
   TOURISM_PARTNER: "tourismProfile",
 };
 
-/** Prisma delegate name for each relation (used when withdrawing). */
-const DELEGATE_FOR_KEY: Record<ProfileKey, string> = {
-  runnerRegistration: "runnerRegistration",
-  volunteer: "volunteer",
-  influencer: "influencer",
-  teamProfile: "teamProfile",
-  corporateProfile: "corporateProfile",
-  schoolProfile: "schoolProfile",
-  sponsorProfile: "sponsorProfile",
-  vendorProfile: "vendorProfile",
-  tourismProfile: "tourismProfile",
-};
-
-/** Registrations that wait for organizer review and can be withdrawn while pending. */
-const WITHDRAWABLE_ROLES: Role[] = [
-  Role.VOLUNTEER,
-  Role.INFLUENCER,
-  Role.CORPORATE_MANAGER,
-  Role.SCHOOL_COORDINATOR,
-  Role.SPONSOR,
-  Role.VENDOR,
-  Role.TOURISM_PARTNER,
-];
-
 /** Safe user shape returned to the frontend. */
 export interface PublicUser {
   id: string;
@@ -388,31 +364,5 @@ export class UsersService {
     }
 
     return user;
-  }
-
-  /**
-   * Withdraw a registration that is still waiting for review so the person can register as something else.
-   * Not allowed once it is active (runners are confirmed immediately; contact support for changes).
-   */
-  async withdrawRegistration(userId: string) {
-    const registration = await this.getRegistration(userId);
-    if (!registration) throw new NotFoundException("You do not have a registration to withdraw.");
-
-    if (!WITHDRAWABLE_ROLES.includes(registration.role) || registration.status !== "pending") {
-      throw new ConflictException(
-        "This registration can no longer be withdrawn online. Please contact the organizers for changes.",
-      );
-    }
-
-    const key = PROFILE_FOR_ROLE[registration.role];
-    await this.prisma.$transaction(async (tx) => {
-      // Every profile delegate exposes the same deleteMany({ where: { userId } }) shape.
-      const delegates = tx as unknown as Record<string, { deleteMany(args: { where: { userId: string } }): Promise<unknown> }>;
-      await delegates[DELEGATE_FOR_KEY[key]].deleteMany({ where: { userId } });
-      await tx.user.update({ where: { id: userId }, data: { role: null, status: "PENDING_ONBOARDING" } });
-    });
-
-    this.logger.log(`User ${userId} withdrew their ${registration.role} registration`);
-    return { success: true };
   }
 }

@@ -105,13 +105,3 @@ export async function submitInfluencerRegistration(form: Record<string, unknown>
   if (!res.success) return { success: false, error: res.error ?? "We could not submit your proposal." };
   return { success: true };
 }
-
-/** Withdraw a registration that is still pending review so the person can register as something else. */
-export async function withdrawRegistration(): Promise<void> {
-  const ctx = await authContext();
-  if (!ctx) redirect("/login");
-
-  await api.registrations.withdraw(ctx);
-  revalidatePath("/", "layout");
-  redirect("/register");
-}
