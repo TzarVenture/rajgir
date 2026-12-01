@@ -80,7 +80,8 @@ export class AdminService {
       this.prisma.teamProfile.count({ where: { appealStatus: 'PENDING' } }),
       this.prisma.corporateProfile.count({ where: { appealStatus: 'PENDING' } }),
       this.prisma.schoolProfile.count({ where: { appealStatus: 'PENDING' } }),
-      this.prisma.runnerRegistration.aggregate({ _sum: { netAmount: true } }),
+      // Revenue counts only registrations whose payment is confirmed.
+      this.prisma.runnerRegistration.aggregate({ where: { paymentStatus: 'CONFIRMED' }, _sum: { netAmount: true } }),
       this.prisma.runnerRegistration.groupBy({ by: ['distance'], _count: { id: true } }),
       this.prisma.runnerRegistration.groupBy({ by: ['tshirtSize'], _count: { id: true } }),
     ]);

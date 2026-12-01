@@ -305,7 +305,9 @@ export class UsersService {
       const profile = user[key] as Record<string, unknown> | null;
       if (profile) {
         const profileStatus = (profile.status ?? profile.paymentStatus ?? "submitted") as string;
-        return { role, status: String(profileStatus), profile: { ...profile, ...identity }, user: identity };
+        // A runner's QR / check-in token is only handed out once the payment is confirmed.
+        const shown = key === "runnerRegistration" && profile.paymentStatus !== "CONFIRMED" ? { ...profile, qrCodeToken: null } : profile;
+        return { role, status: String(profileStatus), profile: { ...shown, ...identity }, user: identity };
       }
     }
     return null;

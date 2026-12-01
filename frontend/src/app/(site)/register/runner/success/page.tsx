@@ -8,6 +8,8 @@ import SuccessContent from "./SuccessContent";
 import { getRegistrationDetails } from "@/app/actions/registerRunner";
 import { qrDataUrl, runnerQrPayload } from "@/lib/qr";
 import { EVENT, formatDate } from "@/lib/event";
+import { PaymentPending } from "@/components/payments/PaymentPending";
+import { isPaid } from "@/lib/payments";
 
 export const metadata: Metadata = {
   title: "Registration Confirmed | Rajgir Marathon 2027",
@@ -21,7 +23,8 @@ export default async function RegisterSuccessPage({
 }) {
   const { reg_no } = await searchParams;
   const registration = reg_no ? await getRegistrationDetails(reg_no) : null;
-  const qr = registration
+  const paid = registration ? isPaid(registration.payment_status) : false;
+  const qr = registration && paid
     ? await qrDataUrl(runnerQrPayload(registration.registration_number, registration.qr_code_token))
     : "";
 
@@ -30,7 +33,9 @@ export default async function RegisterSuccessPage({
       <SiteHeader />
 
       <main className="flex-1 bg-surface-soft px-4 py-10 sm:px-6">
-        {registration ? (
+        {registration && !paid ? (
+          <PaymentPending what="confirmation pass and QR code" />
+        ) : registration ? (
           <SuccessContent registration={registration} qrDataUrl={qr} raceDateLabel={formatDate(EVENT.raceDate)} />
         ) : (
           <Card className="mx-auto max-w-md" padded={false}>

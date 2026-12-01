@@ -22,6 +22,8 @@ const EXPECTED_PUBLIC = [
   'POST /auth/reset-password',
   'POST /auth/signup',
   'POST /auth/verify-email',
+  // Razorpay calls this without a session; it is authenticated by the HMAC signature over the raw body.
+  'POST /payments/webhook',
 ];
 
 /** Every controller class compiled under src/modules. Discovered from disk so new controllers are covered automatically. */

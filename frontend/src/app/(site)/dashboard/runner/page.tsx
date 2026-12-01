@@ -35,6 +35,7 @@ import {
 import { trainingPlan } from "@/lib/training";
 import { hhmmToSeconds, addMinutes, computeCertificate } from "@/lib/runnerDashboardHelpers";
 import { Badge, Card, Notice } from "@/components/ui";
+import { PAY_PAGE, isPaid } from "@/lib/payments";
 import { DetailList } from "@/components/dashboard/DashboardParts";
 
 export const metadata = {
@@ -95,19 +96,19 @@ export default async function RunnerDashboard() {
   const { certificate, lockedReason } = computeCertificate(r, fullName, ageGroup, ops, raceOver);
 
   // Runner To-Do List with direct navigation to dedicated subroutes
-  const paid = !r.paymentStatus || r.paymentStatus.toUpperCase() === "CONFIRMED";
+  const paid = isPaid(r.paymentStatus);
   const expoStart = new Date(`${EVENT.expo.days[0].date}T00:00:00+05:30`).getTime();
   const expoOpenSoon = nowMs() >= expoStart - 14 * 86_400_000;
 
   const todo: ActionItem[] = [
     {
       id: "entry",
-      title: "Race entry confirmed",
+      title: paid ? "Race entry confirmed" : "Complete your payment",
       detail: paid
         ? `Registration ${r.registrationNumber} for the ${r.distance} ${r.raceTitle}.`
-        : `Payment status: ${r.paymentStatus}. Complete payment to confirm your entry.`,
+        : "Your registration is saved but not confirmed until the payment is complete.",
       state: paid ? "done" : "todo",
-      action: paid ? undefined : { label: "Contact help desk", href: "/dashboard/runner/support" },
+      action: paid ? undefined : { label: "Pay now", href: PAY_PAGE },
     },
     {
       id: "medical",
@@ -183,8 +184,8 @@ export default async function RunnerDashboard() {
                 <div className="mb-1 flex flex-wrap items-center gap-2">
                   <Badge tone="brand">{r.distance} {r.raceTitle}</Badge>
                   <Badge tone={ops.timed ? "info" : "neutral"}>{ops.timed ? "Chip Timed" : "Non-Timed"}</Badge>
-                  <Badge tone="success">
-                    <LuCircleCheck className="h-3 w-3" aria-hidden /> Entry {String(r.paymentStatus ?? "confirmed").toLowerCase()}
+                  <Badge tone={paid ? "success" : "warning"}>
+                    <LuCircleCheck className="h-3 w-3" aria-hidden /> {paid ? "Entry confirmed" : "Payment pending"}
                   </Badge>
                 </div>
                 <h1 className="font-barlow text-[28px] font-bold leading-tight text-charcoal-900 sm:text-[34px] break-words">

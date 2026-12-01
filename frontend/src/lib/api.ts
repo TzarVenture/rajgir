@@ -79,6 +79,17 @@ export interface ApiRaceResult {
   publishedAt: string;
 }
 
+/** What the browser needs to open Razorpay Checkout (POST payments/runner/order). */
+export interface ApiPaymentOrder {
+  orderId: string;
+  amountPaise: number;
+  currency: string;
+  /** Public key id; the secret never leaves the API. */
+  keyId: string;
+  registrationNumber: string;
+  prefill: { name: string; email: string; contact: string };
+}
+
 /** The signed-in runner's full registration (GET runners/me). */
 export interface ApiRunnerRegistration {
   id: string;
@@ -392,6 +403,16 @@ export const api = {
         `registrations/${type}/register-with-account`,
         payload
       ),
+  },
+
+  payments: {
+    /** Creates (or reuses) the gateway order for the signed-in runner's own registration. */
+    createRunnerOrder: (ctx: CallContext) => post<ApiPaymentOrder>("payments/runner/order", {}, ctx),
+    /** Sends what Checkout returned; the API verifies the signature and confirms the registration. */
+    verifyRunnerPayment: (
+      payload: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string },
+      ctx: CallContext,
+    ) => post<{ paymentStatus: string; registrationNumber: string }>("payments/runner/verify", payload, ctx),
   },
 
   runners: {

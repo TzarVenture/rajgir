@@ -60,7 +60,7 @@ export async function startTestApp(extra: { controllers?: Type[]; providers?: Pr
   })
   class TestModule {}
 
-  const app = await NestFactory.create<NestExpressApplication>(TestModule, { logger: false });
+  const app = await NestFactory.create<NestExpressApplication>(TestModule, { logger: false, rawBody: true });
   configureApp(app);
   await app.listen(0, '127.0.0.1');
   const { port } = app.getHttpServer().address() as AddressInfo;

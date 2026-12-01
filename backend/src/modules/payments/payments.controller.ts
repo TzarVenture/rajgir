@@ -1,0 +1,49 @@
+import { Body, Controller, Headers, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
+import { Role } from '@prisma/client';
+import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Public } from '../../common/decorators/public.decorator';
+import { Roles } from '../../common/guards/roles.guard';
+import { VerifyPaymentDto } from './dto/payments.dto';
+import { PaymentsService } from './payments.service';
+
+@ApiTags('Payments')
+@ApiBearerAuth()
+@Controller('payments')
+export class PaymentsController {
+  constructor(private readonly payments: PaymentsService) {}
+
+  @Post('runner/order')
+  @Roles(Role.RUNNER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Create (or reuse) the payment order for my runner registration' })
+  createRunnerOrder(@CurrentUser() auth: AuthContext) {
+    return this.payments.createRunnerOrder(auth.dbUser.id);
+  }
+
+  @Post('runner/verify')
+  @Roles(Role.RUNNER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify the payment Checkout reported and confirm my registration' })
+  verifyRunnerPayment(@CurrentUser() auth: AuthContext, @Body() dto: VerifyPaymentDto) {
+    return this.payments.verifyRunnerPayment(auth.dbUser.id, dto);
+  }
+
+  /**
+   * Called by Razorpay, not by a signed-in user: no session, so it is the one public payments route.
+   * Authenticity comes from the HMAC signature over the raw body. Not rate limited (the gateway retries).
+   */
+  @Public()
+  @SkipThrottle()
+  @Post('webhook')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Razorpay webhook (signature verified)' })
+  webhook(
+    @Req() req: { rawBody?: Buffer },
+    @Headers('x-razorpay-signature') signature: string | undefined,
+    @Headers('x-razorpay-event-id') eventId: string | undefined,
+  ) {
+    return this.payments.handleWebhook(req.rawBody, signature, eventId);
+  }
+}
