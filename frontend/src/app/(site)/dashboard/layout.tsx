@@ -60,7 +60,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
             { href: "/dashboard/team", label: "Overview Hub", icon: "overview" },
             { href: "/dashboard/team/roster", label: "Squad Roster & Add Runners", icon: "users" },
             { href: "/dashboard/team/profile", label: "Club Profile & Settings", icon: "profile" },
-            { href: "/contact", label: "Organizer Helpdesk", icon: "help" },
+            { href: "/dashboard/team/support", label: "Organizer Helpdesk", icon: "help" },
             { href: "/", label: "Marathon Home", icon: "home" },
           ]
           : isCorporate
@@ -69,7 +69,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
               { href: "/dashboard/corporate/roster", label: "Employee Roster & Upload", icon: "users" },
               { href: "/dashboard/corporate/billing", label: "GST & Billing", icon: "invoice" },
               { href: "/dashboard/corporate/profile", label: "Company Profile & Settings", icon: "building" },
-              { href: "/contact", label: "Corporate Helpdesk", icon: "help" },
+              { href: "/dashboard/corporate/support", label: "Corporate Helpdesk", icon: "help" },
               { href: "/", label: "Marathon Home", icon: "home" },
             ]
             : isSchool
@@ -78,7 +78,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
                 { href: "/dashboard/school/roster", label: "Student Roster & Upload", icon: "users" },
                 { href: "/dashboard/school/compliance", label: "Consent & Compliance", icon: "checklist" },
                 { href: "/dashboard/school/profile", label: "School Profile & Settings", icon: "school" },
-                { href: "/contact", label: "School Helpdesk", icon: "help" },
+                { href: "/dashboard/school/support", label: "School Helpdesk", icon: "help" },
                 { href: "/", label: "Marathon Home", icon: "home" },
               ]
               : isSponsor
@@ -86,7 +86,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
                   { href: "/dashboard/sponsor", label: "Overview Hub", icon: "overview" },
                   { href: "/dashboard/sponsor/deliverables", label: "Brand Deliverables & Passes", icon: "brand" },
                   { href: "/dashboard/sponsor/profile", label: "Brand Profile & Settings", icon: "profile" },
-                  { href: "/contact", label: "Sponsorship Desk", icon: "help" },
+                  { href: "/dashboard/sponsor/support", label: "Sponsorship Desk", icon: "help" },
                   { href: "/", label: "Marathon Home", icon: "home" },
                 ]
                 : isVendor
@@ -94,7 +94,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
                     { href: "/dashboard/vendor", label: "Overview Hub", icon: "overview" },
                     { href: "/dashboard/vendor/stall", label: "Stall & Compliance", icon: "stall" },
                     { href: "/dashboard/vendor/profile", label: "Business Profile & Settings", icon: "profile" },
-                    { href: "/contact", label: "Expo Desk", icon: "help" },
+                    { href: "/dashboard/vendor/support", label: "Expo Desk", icon: "help" },
                     { href: "/", label: "Marathon Home", icon: "home" },
                   ]
                   : isTourism
@@ -102,7 +102,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
                       { href: "/dashboard/tourism", label: "Overview Hub", icon: "overview" },
                       { href: "/dashboard/tourism/offers", label: "Listing & Runner Offers", icon: "hotel" },
                       { href: "/dashboard/tourism/profile", label: "Partner Profile & Settings", icon: "profile" },
-                      { href: "/contact", label: "Hospitality Desk", icon: "help" },
+                      { href: "/dashboard/tourism/support", label: "Hospitality Desk", icon: "help" },
                       { href: "/", label: "Marathon Home", icon: "home" },
                     ]
                     : [

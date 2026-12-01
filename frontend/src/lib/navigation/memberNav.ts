@@ -14,10 +14,10 @@ export interface MemberRoute {
 
 /** Centre navigation of the signed-in header. Races is the default landing page. */
 export const MEMBER_ROUTES: MemberRoute[] = [
+  { href: "/races", label: "Races", icon: "flag" },
+  { href: "/training", label: "Training", icon: "training" },
   { href: "/chat", label: "Chat", icon: "chat" },
   { href: "/community", label: "Community", icon: "community" },
-  { href: "/training", label: "Training", icon: "training" },
-  { href: "/races", label: "Races", icon: "flag" },
   { href: "/results", label: "Results", icon: "trophy" },
 ];
 
