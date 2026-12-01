@@ -77,6 +77,7 @@ model User {
   adminProfile       AdminProfile?
   superAdminProfile  SuperAdminProfile?
   createdAdmins      AdminProfile[]      @relation("AdminCreatedBy")
+  supportTickets     SupportTicket[]
 
   @@index([email])
   @@index([phone])
@@ -537,10 +538,17 @@ model SupportTicket {
   status         String   @default("OPEN") @db.VarChar(24) // OPEN, IN_PROGRESS, RESOLVED
   assignedTo     String?  @map("assigned_to") @db.VarChar(120)
   resolutionNote String?  @map("resolution_note") @db.VarChar(500)
+  /// Who raised it from their dashboard (null for tickets staff created by hand). Kept as null if the account is deleted.
+  userId             String? @map("user_id") @db.Uuid
+  user               User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// Role and registration number of the sender at the time, so staff know who they are helping.
+  requesterRole      String? @map("requester_role") @db.VarChar(32)
+  registrationNumber String? @map("registration_number") @db.VarChar(64)
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([status])
+  @@index([userId])
   @@map("support_tickets")
 }
 

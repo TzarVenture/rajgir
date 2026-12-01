@@ -194,26 +194,8 @@ export async function reportIncident(input: IncidentInput): Promise<ActionResult
 // ---------- Support & Helpdesk ----------
 
 const supportTicketSchema = z.object({
-  topic: z.enum([
-    "BIB_EXPO",
-    "CATEGORY_CHANGE",
-    "MEDICAL_UPDATE",
-    "BILLING_GST",
-    "RACE_DAY_LOGISTICS",
-    "SHIFT_ALLOCATION",
-    "KIT_UNIFORM",
-    "MEALS_TRANSPORT",
-    "CERTIFICATE_ATTENDANCE",
-    "INCIDENT_ESCALATION",
-    "PRESS_PASS",
-    "DRONE_EQUIPMENT",
-    "DELIVERABLES_CONTENT",
-    "PROMO_AFFILIATE",
-    "ATHLETE_INTERVIEWS",
-    "OTHER",
-  ], {
-    errorMap: () => ({ message: "Select an inquiry topic" }),
-  }),
+  // Each dashboard offers its own topics (runner, volunteer, influencer and the partner portals); the API checks the same format.
+  topic: z.string().trim().regex(/^[A-Z][A-Z0-9_]{1,39}$/, "Select an inquiry topic"),
   priority: z.enum(["NORMAL", "URGENT"]).default("NORMAL"),
   subject: z.string().trim().min(3, "Subject must be at least 3 characters").max(100),
   message: z.string().trim().min(10, "Describe your question in at least 10 characters").max(1500),
@@ -237,11 +219,20 @@ export async function submitSupportTicket(input: SupportTicketInput): Promise<Ac
     return { success: false, error: "Please fix the highlighted fields.", fieldErrors: fieldErrorsOf(parsed.error) };
   }
 
-  const ticketId = `TICK-2027-${Math.floor(100000 + Math.random() * 900000)}`;
-  const submittedAt = new Date().toISOString();
-  const isUrgent = parsed.data.priority === "URGENT";
-  const expectedResolution = isUrgent ? "Within 2 - 4 hours (Priority Race Operations)" : "Within 24 hours (Helpdesk SLA)";
+  // The ticket is saved by the API (sender name, email, role and registration number come from the account).
+  const ctx = await authContext();
+  if (!ctx) return { success: false, error: SIGNED_OUT };
+  const { topic, priority, subject, message } = parsed.data;
+  const saved = await api.support.createMyTicket({ topic, priority, subject, message }, ctx);
+  if (!saved.success || !saved.data) {
+    return { success: false, error: saved.error ?? "We could not save your ticket. Please try again." };
+  }
+  const ticketId = saved.data.ticketNumber;
+  const submittedAt = saved.data.createdAt;
+  const expectedResolution = saved.data.expectedResolution;
+  revalidatePath("/dashboard", "layout");
 
+  // Quiet copy to the team's sheet (as before), only after the ticket is safely saved.
   const webhookUrl = process.env.SUPPORT_WEBHOOK_URL || process.env.NEXT_PUBLIC_GOOGLE_SHEET_WEBHOOK_URL;
   if (webhookUrl) {
     try {

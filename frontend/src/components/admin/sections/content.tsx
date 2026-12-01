@@ -370,7 +370,7 @@ export function SupportSection({ support }: { support: ApiSupportTicket[] }) {
 
   const openCount = support.filter((t) => t.status !== "RESOLVED").length;
   const rows = support.filter(
-    (t) => (showResolved || t.status !== "RESOLVED") && matches(search, t.ticketNumber, t.subject, t.requesterName, t.requesterEmail, t.category),
+    (t) => (showResolved || t.status !== "RESOLVED") && matches(search, t.ticketNumber, t.subject, t.requesterName, t.requesterEmail, t.category, t.registrationNumber, t.requesterRole),
   );
 
   return (
@@ -404,12 +404,12 @@ export function SupportSection({ support }: { support: ApiSupportTicket[] }) {
                     <span className="font-mono text-xs font-bold">{t.ticketNumber}</span>
                     <StatusBadge status={t.status} />
                     <Badge tone={t.priority === "URGENT" || t.priority === "HIGH" ? "error" : "neutral"}>{t.priority.toLowerCase()}</Badge>
-                    <Badge tone="neutral">{t.category.toLowerCase()}</Badge>
+                    <Badge tone="neutral">{t.category.replace(/_/g, " ").toLowerCase()}</Badge>
                     <span className="font-bold text-charcoal-900">{t.subject}</span>
                   </div>
                   <p className="mt-1 whitespace-pre-line break-words text-sm text-charcoal-700">{t.message}</p>
                   <p className="mt-1 text-xs text-charcoal-500">
-                    {t.requesterName} ({t.requesterEmail}) | {formatDateTime(t.createdAt)}
+                    {t.requesterName} ({t.requesterEmail}){t.requesterRole ? ` | ${t.requesterRole.replace(/_/g, " ").toLowerCase()}` : ""}{t.registrationNumber ? ` | ${t.registrationNumber}` : ""} | {formatDateTime(t.createdAt)}
                   </p>
                   {t.resolutionNote ? <p className="mt-1 text-xs italic text-charcoal-600">Resolution: {t.resolutionNote}</p> : null}
                 </div>

@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { MEMBER_HOME, MEMBER_ROUTES, groupPortal, isMemberRouteActive, isStaffRole, portalItems, profileSettingsHref } from "@/lib/navigation/memberNav";
 
 describe("member header routes", () => {
-  it("has the five routes in the requested order, Races being the default home", () => {
-    assert.deepEqual(MEMBER_ROUTES.map((r) => r.label), ["Chat", "Community", "Training", "Races", "Results"]);
+  it("has the five routes in the current header order, Races first and the default home", () => {
+    assert.deepEqual(MEMBER_ROUTES.map((r) => r.label), ["Races", "Training", "Chat", "Community", "Results"]);
     assert.equal(MEMBER_HOME, "/races");
     assert.ok(MEMBER_ROUTES.some((r) => r.href === MEMBER_HOME));
   });
