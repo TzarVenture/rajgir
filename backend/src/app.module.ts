@@ -13,6 +13,7 @@ import { RegistrationsModule } from './modules/registrations/registrations.modul
 import { SupabaseModule } from './modules/supabase/supabase.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { PaymentsModule } from './modules/payments/payments.module';
+import { SupportModule } from './modules/support/support.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { PaymentsModule } from './modules/payments/payments.module';
     RegistrationsModule,
     RunnersModule,
     PaymentsModule,
+    SupportModule,
     VolunteersModule,
     InfluencersModule,
     AdminModule,
