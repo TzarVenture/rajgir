@@ -30,10 +30,15 @@ rajgir/
 ### 1. Backend Service (NestJS API)
 ```bash
 cd backend
-npm install
-npx prisma generate
-npm run start:dev
+npm install          # also generates the Prisma client
+npm run start:dev    # applies pending database migrations, then starts the API
 ```
+
+**Changing the database schema** (never run `prisma db push`):
+1. Edit `backend/prisma/schema.prisma`.
+2. `npm run db:migration -- short_name` writes the SQL to `backend/prisma/migrations/`. Review it and commit it with the code.
+3. Nothing else: `npm run start:dev` and every deploy apply it automatically. `npm run db:check` reports any drift between the database and the schema.
+
 - **API Base:** `http://localhost:4000/api/v1`
 - **Swagger Documentation:** `http://localhost:4000/api/docs`
 - **Health Check:** `http://localhost:4000/api/v1/health`
