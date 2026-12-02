@@ -50,12 +50,47 @@ export class SupabaseService {
     this.admin = createClient(this.url, serviceKey, CLIENT_OPTIONS);
   }
 
-  /** Client acting as one signed-in user (for updating their own password etc.). */
-  userClient(accessToken: string): SupabaseClient {
-    return createClient(this.url, this.anonKey, {
-      ...CLIENT_OPTIONS,
-      global: { headers: { Authorization: `Bearer ${accessToken}` } },
-    });
+  /**
+   * Update the signed-in user's password using their access token directly via GoTrue's REST API.
+   * (`supabase.auth.updateUser` requires an in-memory GoTrue session, which stateless server clients lack.)
+   */
+  async updatePassword(
+    accessToken: string,
+    password: string,
+  ): Promise<{ error: { code?: string; message: string; status?: number } | null }> {
+    try {
+      const res = await fetch(`${this.url}/auth/v1/user`, {
+        method: 'PUT',
+        headers: {
+          apikey: this.anonKey,
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ password }),
+      });
+      if (res.ok) return { error: null };
+
+      const body = (await res.json().catch(() => null)) as {
+        error_code?: string;
+        code?: string | number;
+        msg?: string;
+        message?: string;
+      } | null;
+      return {
+        error: {
+          code: body?.error_code ?? (typeof body?.code === 'string' ? body.code : undefined),
+          message: body?.msg ?? body?.message ?? `Password update failed (${res.status})`,
+          status: res.status,
+        },
+      };
+    } catch (err) {
+      return {
+        error: {
+          message: err instanceof Error ? err.message : 'Network error updating password',
+          status: 0,
+        },
+      };
+    }
   }
 
   /**

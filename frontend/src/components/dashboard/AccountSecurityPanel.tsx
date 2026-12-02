@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { LuCheck, LuKey, LuLock, LuTrash2, LuTriangleAlert } from "react-icons/lu";
 import { changeAccountPassword, deleteAccountAction, type PasswordChangeInput } from "@/app/actions/dashboard";
-import { Button, Field, Modal, Notice, TextInput } from "@/components/ui";
+import { Button, Field, Modal, Notice, PasswordInput, TextInput } from "@/components/ui";
 
 export function AccountSecurityPanel({ email }: { email: string }) {
   const router = useRouter();
@@ -80,18 +80,16 @@ export function AccountSecurityPanel({ email }: { email: string }) {
 
         <form onSubmit={handlePasswordChange} className="grid gap-4 md:grid-cols-3">
           <Field htmlFor="sec-cur" label="Current Password" required>
-            <TextInput
+            <PasswordInput
               id="sec-cur"
-              type="password"
               value={passwordDraft.currentPassword}
               onChange={(e) => setPasswordDraft((d) => ({ ...d, currentPassword: e.target.value }))}
               required
             />
           </Field>
           <Field htmlFor="sec-new" label="New Password" required>
-            <TextInput
+            <PasswordInput
               id="sec-new"
-              type="password"
               value={passwordDraft.newPassword}
               onChange={(e) => setPasswordDraft((d) => ({ ...d, newPassword: e.target.value }))}
               minLength={8}
@@ -99,9 +97,8 @@ export function AccountSecurityPanel({ email }: { email: string }) {
             />
           </Field>
           <Field htmlFor="sec-confirm" label="Confirm New Password" required>
-            <TextInput
+            <PasswordInput
               id="sec-confirm"
-              type="password"
               value={passwordDraft.confirmPassword}
               onChange={(e) => setPasswordDraft((d) => ({ ...d, confirmPassword: e.target.value }))}
               minLength={8}

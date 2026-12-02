@@ -15,7 +15,7 @@ import {
   deleteAccountAction,
   type PasswordChangeInput,
 } from "@/app/actions/dashboard";
-import { Badge, Button, Field, Modal, Notice, TextInput } from "@/components/ui";
+import { Badge, Button, Field, Modal, Notice, PasswordInput, TextInput } from "@/components/ui";
 import { DetailList } from "@/components/dashboard/DashboardParts";
 
 export interface VolunteerProfileData {
@@ -206,8 +206,7 @@ export function VolunteerProfileHub({
             hint="Enter your existing account password (optional if set via social or OTP)"
             error={passwordFieldErrors.currentPassword}
           >
-            <TextInput
-              type="password"
+            <PasswordInput
               value={passwordDraft.currentPassword ?? ""}
               onChange={(e) => setPasswordDraft((p) => ({ ...p, currentPassword: e.target.value }))}
               placeholder="••••••••"
@@ -222,8 +221,7 @@ export function VolunteerProfileHub({
               error={passwordFieldErrors.newPassword}
               required
             >
-              <TextInput
-                type="password"
+              <PasswordInput
                 value={passwordDraft.newPassword}
                 onChange={(e) => setPasswordDraft((p) => ({ ...p, newPassword: e.target.value }))}
                 placeholder="••••••••"
@@ -238,8 +236,7 @@ export function VolunteerProfileHub({
               error={passwordFieldErrors.confirmPassword}
               required
             >
-              <TextInput
-                type="password"
+              <PasswordInput
                 value={passwordDraft.confirmPassword}
                 onChange={(e) => setPasswordDraft((p) => ({ ...p, confirmPassword: e.target.value }))}
                 placeholder="••••••••"
