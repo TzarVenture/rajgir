@@ -222,9 +222,7 @@ export class AuthService {
     if (error || !data.user || !data.session) throw new BadRequestException(LINK_ERROR);
 
     // Update the password as the user themselves (works without the service-role key).
-    const { error: updateError } = await this.supabase.userClient(data.session.access_token).auth.updateUser({
-      password: dto.password,
-    });
+    const { error: updateError } = await this.supabase.updatePassword(data.session.access_token, dto.password);
     if (updateError) {
       if (updateError.code === 'weak_password' || updateError.code === 'same_password') {
         throw new BadRequestException(updateError.message);
@@ -263,9 +261,7 @@ export class AuthService {
     // The check above opened a session of its own; close it straight away.
     await this.supabase.revokeSession(verified.session.access_token, 'local');
 
-    const { error: updateError } = await this.supabase.userClient(accessToken).auth.updateUser({
-      password: dto.newPassword,
-    });
+    const { error: updateError } = await this.supabase.updatePassword(accessToken, dto.newPassword);
     if (updateError) {
       if (updateError.code === 'weak_password' || updateError.code === 'same_password') {
         throw new BadRequestException(updateError.message);

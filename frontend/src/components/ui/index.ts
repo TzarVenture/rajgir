@@ -7,6 +7,7 @@ export type { BadgeTone } from "./Badge";
 export { Notice } from "./Notice";
 export type { NoticeTone } from "./Notice";
 export { TextInput, Select, Textarea, Label, Field, FieldMessage, Checkbox, ChoiceChip, ChoiceCard, controlBase } from "./form";
+export { PasswordInput } from "./PasswordInput";
 export { AccountSummary } from "./AccountSummary";
 export { StepProgress } from "./StepProgress";
 export { Modal } from "./Modal";

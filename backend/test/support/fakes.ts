@@ -99,18 +99,12 @@ export class FakeSupabase {
 
   readonly admin = { auth: { admin: { deleteUser: async (id: string) => (this.authUsers.delete(id), ok({})) } } };
 
-  userClient(accessToken: string) {
-    return {
-      auth: {
-        updateUser: async ({ password }: { password: string }) => {
-          const user = this.userForToken(accessToken);
-          if (!user) return fail('session_not_found');
-          user.password = password;
-          this.passwordUpdates.push({ userId: user.id, password });
-          return ok({ user: this.publicUser(user) });
-        },
-      },
-    };
+  async updatePassword(accessToken: string, password: string) {
+    const user = this.userForToken(accessToken);
+    if (!user) return { error: { code: 'session_not_found', message: 'session_not_found' } };
+    user.password = password;
+    this.passwordUpdates.push({ userId: user.id, password });
+    return { error: null };
   }
 
   async revokeSession(accessToken: string, scope: 'local' | 'others' | 'global' = 'local'): Promise<boolean> {
