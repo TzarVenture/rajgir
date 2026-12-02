@@ -1,0 +1,8 @@
+#!/bin/sh
+# Block a commit that changes the Prisma schema without a migration file.
+staged=$(git diff --cached --name-only)
+if echo "$staged" | grep -q '^backend/prisma/schema.prisma$' && ! echo "$staged" | grep -q '^backend/prisma/migrations/.*/migration.sql$'; then
+  echo "schema.prisma changed but no migration is staged."
+  echo "Run: cd backend && npm run db:migration -- short_name   (then git add backend/prisma/migrations)"
+  exit 1
+fi

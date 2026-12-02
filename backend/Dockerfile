@@ -8,6 +8,7 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 # postinstall runs "prisma generate", which needs the schema
 COPY prisma ./prisma
+COPY scripts ./scripts
 RUN npm ci || npm install
 
 # 2. Build the NestJS app
