@@ -35,8 +35,7 @@ export function buildSearchIndex(role?: string | null): SearchEntry[] {
   }
 
   for (const a of AUDIENCES) {
-    add({ title: `How it works: ${a.title}`, description: a.tagline, href: `/how-it-works/${a.id}`, group: "Guides & journeys", icon: a.icon, keywords: `journey steps flow ${a.prdRoles.join(" ")}` });
-    add({ title: a.startLabel, description: a.tagline, href: a.startHref, group: "Guides & journeys", icon: a.icon, keywords: `register sign up join ${a.title}` });
+    add({ title: `How it works: ${a.title}`, description: a.tagline, href: `/how-it-works/${a.id}`, group: "Guides & journeys", icon: a.icon, keywords: `journey steps flow register sign up join ${a.title} ${a.prdRoles.join(" ")}` });
   }
   for (const j of Object.values(JOURNEYS)) {
     for (const step of j.steps) {
@@ -98,11 +97,11 @@ export function stepIndex(current: number, step: 1 | -1, count: number): number 
 
 /** Shown when the search box is empty. */
 export const POPULAR_SEARCHES: { title: string; href: string; icon: NavIconKey }[] = [
-  { title: "Register as a runner", href: "/register/runner", icon: "activity" },
+  { title: "Register as a runner", href: "/how-it-works/runner", icon: "activity" },
   { title: "How it works", href: "/how-it-works", icon: "flow" },
   { title: "Race categories & fees", href: "/#categories", icon: "flag" },
   { title: "Hotels & travel", href: "/tourism", icon: "hotel" },
-  { title: "Volunteer", href: "/register/volunteer", icon: "heart" },
+  { title: "Volunteer", href: "/how-it-works/volunteer", icon: "heart" },
   { title: "Training plans", href: "/training", icon: "training" },
   { title: "Results", href: "/results", icon: "trophy" },
   { title: "Support", href: "/contact", icon: "help" },

@@ -38,14 +38,14 @@ export default function PasswordField({
           required
           aria-invalid={error ? true : undefined}
           aria-describedby={error || hint ? messageId : undefined}
-          className={`${inputClass} pr-12`}
+          className={`${inputClass} pr-10`}
         />
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? "Hide password" : "Show password"}
           aria-pressed={visible}
-          className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-[#6B7280] hover:text-[#111827]"
+          className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[#6B7280] hover:text-[#111827]"
         >
           {visible ? <FaEyeSlash /> : <FaEye />}
         </button>

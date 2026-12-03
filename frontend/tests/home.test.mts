@@ -88,3 +88,30 @@ describe("race countdown", () => {
     assert.equal(d.toISOString(), "2027-11-20T23:30:00.000Z");
   });
 });
+
+import { daysToRace } from "@/lib/event";
+describe("daysToRace", () => {
+  it("counts whole days to race day and goes to 0 on the day", () => {
+    const race = new Date("2027-11-21T00:00:00+05:30").getTime();
+    assert.equal(daysToRace(race - 3 * 86_400_000), 3);
+    assert.equal(daysToRace(race), 0);
+    assert.ok(daysToRace(race + 86_400_000) < 0);
+  });
+});
+
+import { arrivalClock, cutoffPace, formatDuration, formatPace, timeAt } from "@/lib/home/course";
+describe("pace planner helpers", () => {
+  it("formats pace and duration", () => {
+    assert.equal(formatPace(375), "6:15");
+    assert.equal(formatPace(300), "5:00");
+    assert.equal(formatDuration(12780), "3:33:00");
+    assert.equal(formatDuration(59), "0:00:59");
+  });
+  it("computes splits, arrival clock and cut-off pace", () => {
+    assert.equal(timeAt(10, 360), 3600);
+    assert.equal(arrivalClock("05:00", 12780), "8:33 AM");
+    assert.equal(arrivalClock("06:45", 3600), "7:45 AM");
+    assert.equal(arrivalClock("11:30", 3600), "12:30 PM");
+    assert.equal(Math.round(cutoffPace(42.195, 360)), 512);
+  });
+});

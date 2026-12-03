@@ -40,7 +40,7 @@ export function CountUp({
         observer.disconnect();
         const start = performance.now();
         const tick = (now: number) => {
-          const t = Math.min(1, (now - start) / duration);
+          const t = Math.max(0, Math.min(1, (now - start) / duration));
           setShown(value * easeOutCubic(t));
           if (t < 1) raf = requestAnimationFrame(tick);
         };

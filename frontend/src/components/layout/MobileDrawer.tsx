@@ -2,22 +2,37 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { LuArrowRight, LuChevronDown, LuLogOut, LuSearch, LuUserRound, LuX } from "react-icons/lu";
+import { LuArrowRight, LuChevronDown, LuLogOut } from "react-icons/lu";
 import { logout } from "@/app/actions/auth";
 import { roleLabel } from "@/lib/auth/roles";
 import { AUDIENCES, MEGA_MENUS, UTILITY_LINKS } from "@/lib/navigation";
 import { NAV_ICONS } from "@/lib/navigation/icons";
 import type { HeaderUser } from "./HeaderAuth";
 
+const LANG_KEY = "rajgir_lang";
+/** Participate (the role menu) first, then the other journey stages in their usual order. */
+const MENUS = [...MEGA_MENUS.filter((m) => m.audiences), ...MEGA_MENUS.filter((m) => !m.audiences)];
+
 /**
- * Mobile navigation drawer (slides from the top under the header, like KaamMilega's): account, search,
- * "I am a..." first, then each journey stage as an accordion, then help links and the register button.
+ * Mobile navigation drawer (below the xl breakpoint). A full-height sheet that slides in under the header bar:
+ * the race countdown, the "I am a..." role grid, one accordion row per
+ * journey stage, then help links and the language switch. The header bar's menu button is also its close button.
  */
-export function MobileDrawer({ open, onClose, user, onSearch }: { open: boolean; onClose: () => void; user: HeaderUser | null; onSearch: () => void }) {
-  const [section, setSection] = useState<string | null>("participate");
+export function MobileDrawer({ open, onClose, user }: { open: boolean; onClose: () => void; user: HeaderUser | null }) {
+  const [section, setSection] = useState<string | null>(null);
+  const [lang, setLang] = useState<"en" | "hi">("en");
 
   useEffect(() => {
     if (!open) return;
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setSection(null);
+    try {
+      const saved = localStorage.getItem(LANG_KEY);
+      if (saved === "hi" || saved === "en") setLang(saved);
+    } catch {
+      /* storage unavailable */
+    }
+    /* eslint-enable react-hooks/set-state-in-effect */
     const original = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
@@ -33,122 +48,124 @@ export function MobileDrawer({ open, onClose, user, onSearch }: { open: boolean;
   if (!open) return null;
 
   const toggle = (id: string) => setSection((s) => (s === id ? null : id));
-  const row = "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-[#374151] hover:bg-[#F3F4F6]";
+  const pickLang = (next: "en" | "hi") => {
+    setLang(next);
+    try {
+      localStorage.setItem(LANG_KEY, next);
+    } catch {
+      /* ignore */
+    }
+  };
+  const heading = "px-1 pb-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#6B7280]";
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-16 z-50 xl:hidden" role="dialog" aria-modal="true" aria-label="Site menu">
-      <button type="button" aria-label="Close menu" className="absolute inset-0 h-full w-full cursor-default bg-[#111827]/40 backdrop-blur-[2px]" onClick={onClose} />
-      <div className="absolute inset-x-0 top-0 max-h-full overflow-y-auto overscroll-contain border-b border-[#E5E7EB] bg-white px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 shadow-xl">
-        {user ? (
-          <div className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-[#F8F8F6] p-3">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-[#111827]">{user.name}</p>
-              <p className="text-xs text-[#6B7280]">{roleLabel(user.role)}</p>
-            </div>
-            <Link href={user.role === "ORGANIZER" || user.role === "SUPER_ADMIN" ? "/admin/dashboard" : "/dashboard"} onClick={onClose} className="rounded-lg bg-white px-3 py-2 text-xs font-extrabold uppercase tracking-wider text-[#111827] shadow-sm">
-              Dashboard
-            </Link>
-          </div>
-        ) : (
-          <Link
-            href="/login"
-            onClick={onClose}
-            className="mb-3 flex h-11 w-full items-center justify-center gap-2.5 rounded-full bg-gradient-to-b from-[#F0343C] to-[#CF1018] text-[13px] font-bold text-white transition-colors hover:from-[#E6252D] hover:to-[#B80E15]"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white">
-              <LuUserRound className="h-[17px] w-[17px]" aria-hidden />
-            </span>
-            Log in
-          </Link>
-        )}
-
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            onSearch();
-          }}
-          className="mb-3 flex h-11 w-full items-center gap-3 rounded-full border border-[#E5E7EB] bg-white px-4 text-sm text-[#6B7280]"
-        >
-          <LuSearch className="h-4 w-4" aria-hidden />
-          Search the site
-        </button>
-
-        <div className="space-y-1">
-          {MEGA_MENUS.map((menu) => {
-            const MenuIcon = NAV_ICONS[menu.icon];
-            const isOpen = section === menu.id;
-            return (
-              <div key={menu.id} className="rounded-lg">
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  onClick={() => toggle(menu.id)}
-                  className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs font-extrabold uppercase tracking-wider ${isOpen ? "bg-red-50 text-[#E31B23]" : "text-[#374151] hover:bg-[#F3F4F6]"}`}
-                >
-                  <span className="flex items-center gap-3">
-                    <MenuIcon className="h-5 w-5" aria-hidden />
-                    {menu.audiences ? "I am a… (Participate)" : menu.label}
-                  </span>
-                  <LuChevronDown className={`h-4 w-4 transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden />
-                </button>
-                {isOpen ? (
-                  <div className="mb-2 ml-3 border-l border-[#E5E7EB] pl-2">
-                    {menu.audiences
-                      ? AUDIENCES.map((a) => {
-                          const Icon = NAV_ICONS[a.icon];
-                          return (
-                            <Link key={a.id} href={`/how-it-works/${a.id}`} onClick={onClose} className={row}>
-                              <Icon className="h-5 w-5 shrink-0 text-[#E31B23]" aria-hidden />
-                              <span className="min-w-0">
-                                <span className="block">{a.title}</span>
-                                <span className="block text-xs font-normal text-[#6B7280]">{a.tagline}</span>
-                              </span>
-                            </Link>
-                          );
-                        })
-                      : menu.columns.flatMap((c) => c.links).map((l) => {
-                          const Icon = NAV_ICONS[l.icon];
-                          return (
-                            <Link key={`${l.href}|${l.title}`} href={l.href} onClick={onClose} className={row}>
-                              <Icon className="h-5 w-5 shrink-0 text-[#6B7280]" aria-hidden />
-                              {l.title}
-                            </Link>
-                          );
-                        })}
-                    <Link href={menu.featured.href} onClick={onClose} className="mt-1 flex min-h-11 items-center gap-2 px-3 text-xs font-extrabold uppercase tracking-wider text-[#E31B23]">
-                      {menu.featured.cta}
-                      <LuArrowRight className="h-4 w-4" aria-hidden />
-                    </Link>
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#E5E7EB] pt-3">
-          {UTILITY_LINKS.map((l) => (
-            <Link key={l.href} href={l.href} onClick={onClose} className="rounded-lg bg-[#F9FAFB] py-2.5 text-center text-xs font-bold text-[#4B5563]">
-              {l.title}
-            </Link>
-          ))}
-        </div>
-
-        <div className="mt-3 flex flex-col gap-2">
+    <div className="fixed inset-x-0 bottom-0 top-[58px] z-50 sm:top-[66px] xl:hidden" role="dialog" aria-modal="true" aria-label="Site menu">
+      <button type="button" aria-label="Close menu" className="absolute inset-0 h-full w-full cursor-default bg-[#111827]/45" onClick={onClose} />
+      <div className="rj-drawer-in absolute inset-y-0 right-0 flex w-full flex-col bg-white shadow-2xl sm:max-w-[420px]">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-4">
           {user ? (
-            <form action={logout}>
-              <button type="submit" className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] bg-white py-2.5 text-xs font-bold uppercase tracking-wider text-[#4B5563]">
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-[#F8F8F6] p-3">
+              <div className="min-w-0">
+                <p className="truncate text-[15px] font-semibold text-[#111827]">{user.name}</p>
+                <p className="text-[13px] text-[#6B7280]">{roleLabel(user.role)}</p>
+              </div>
+              <Link href={user.role === "ORGANIZER" || user.role === "SUPER_ADMIN" ? "/admin/dashboard" : "/dashboard"} onClick={onClose} className="rounded-lg bg-white px-3 py-2 text-[13px] font-semibold text-[#111827] shadow-sm">
+                Dashboard
+              </Link>
+            </div>
+          ) : null}
+
+          <div className="mb-5 divide-y divide-[#F0F0F0] rounded-xl border border-[#E5E7EB]">
+            {MENUS.map((menu) => {
+              const MenuIcon = NAV_ICONS[menu.icon];
+              const isOpen = section === menu.id;
+              return (
+                <div key={menu.id}>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => toggle(menu.id)}
+                    className={`flex min-h-12 w-full items-center justify-between gap-3 px-3 py-2 text-left text-[15px] font-semibold ${isOpen ? "text-[#E31B23]" : "text-[#111827]"}`}
+                  >
+                    <span className="flex items-center gap-3">
+                      <MenuIcon className="h-5 w-5" aria-hidden />
+                      {menu.label}
+                    </span>
+                    <LuChevronDown className={`h-4 w-4 text-[#6B7280] transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden />
+                  </button>
+                  {isOpen ? (
+                    <div className="bg-[#FAFAF8] px-2 pb-2">
+                      {menu.audiences
+                        ? AUDIENCES.map((a) => {
+                            const Icon = NAV_ICONS[a.icon];
+                            return (
+                              <Link key={a.id} href={`/how-it-works/${a.id}`} onClick={onClose} className="flex min-h-12 items-start gap-3 rounded-lg px-2 py-2.5 hover:bg-white">
+                                <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[#E31B23]" aria-hidden />
+                                <span className="min-w-0">
+                                  <span className="block text-[14px] font-semibold leading-5 text-[#111827]">{a.title}</span>
+                                  <span className="block text-[13px] leading-[18px] text-[#6B7280]">{a.tagline}</span>
+                                </span>
+                              </Link>
+                            );
+                          })
+                        : menu.columns.flatMap((c) => c.links).map((l) => {
+                        const Icon = NAV_ICONS[l.icon];
+                        return (
+                          <Link key={`${l.href}|${l.title}`} href={l.href} onClick={onClose} className="flex min-h-12 items-start gap-3 rounded-lg px-2 py-2.5 hover:bg-white">
+                            <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[#6B7280]" aria-hidden />
+                            <span className="min-w-0">
+                              <span className="block text-[14px] font-semibold leading-5 text-[#111827]">{l.title}</span>
+                              <span className="block text-[13px] leading-[18px] text-[#6B7280]">{l.description}</span>
+                            </span>
+                          </Link>
+                        );
+                      })}
+                      <Link href={menu.featured.href} onClick={onClose} className="mt-1 flex min-h-11 items-center gap-2 px-2 text-[14px] font-semibold text-[#E31B23]">
+                        {menu.featured.cta}
+                        <LuArrowRight className="h-4 w-4" aria-hidden />
+                      </Link>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+
+          <h2 className={heading}>Help</h2>
+          <div className="mb-5 grid grid-cols-3 gap-2">
+            {UTILITY_LINKS.map((l) => (
+              <Link key={l.href} href={l.href} onClick={onClose} className="flex min-h-11 items-center justify-center rounded-xl bg-[#F5F5F3] px-2 text-center text-[13px] font-semibold text-[#374151] hover:bg-[#EDEDEA]">
+                {l.title}
+              </Link>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] px-3 py-2.5">
+            <span className="text-[14px] font-semibold text-[#111827]">Language</span>
+            <div className="flex rounded-full bg-[#F3F4F6] p-0.5" role="group" aria-label="Language">
+              {(["en", "hi"] as const).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => pickLang(code)}
+                  aria-pressed={lang === code}
+                  className={`h-8 min-w-12 rounded-full px-3 text-[13px] font-semibold ${lang === code ? "bg-white text-[#111827] shadow-sm" : "text-[#6B7280]"}`}
+                >
+                  {code === "en" ? "English" : "हिन्दी"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {user ? (
+            <form action={logout} className="mt-3">
+              <button type="submit" className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E5E7EB] bg-white text-[14px] font-semibold text-[#4B5563]">
                 <LuLogOut className="h-4 w-4" aria-hidden />
                 Log out
               </button>
             </form>
           ) : null}
         </div>
-
-        <button type="button" onClick={onClose} aria-label="Close menu" className="mx-auto mt-4 flex h-10 w-10 items-center justify-center rounded-full bg-[#F3F4F6] text-[#4B5563]">
-          <LuX className="h-5 w-5" aria-hidden />
-        </button>
       </div>
     </div>
   );

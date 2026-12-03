@@ -1,9 +1,12 @@
+"use client";
+
 import Link from "next/link";
-import type { CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { LuArrowRight, LuCheck } from "react-icons/lu";
+
 import { CATEGORY_OPS, formatClock, formatCutoff, formatINR } from "@/lib/event";
 import { raceCategories as registrationCategories } from "@/lib/schemas/runnerRegistration";
 import { Reveal } from "./Reveal";
-import { SiteIcon } from "./art/SiteIcons";
 import { SectionHeading } from "./SectionHeading";
 
 interface Card {
@@ -66,83 +69,150 @@ const CARDS: Card[] = [
   },
 ];
 
-/** Race categories: five cards with distance, fee, minimum age, start time and cut-off pulled from the event data. */
+/** Shortest to longest reads left to right along the track (indexes into CARDS). */
+const order = [4, 3, 2, 1, 0];
+const SHORT = ["Marathon", "Half", "Hill challenge", "Dream run", "Kids run"];
+
+/** Time each race stays on screen while the section plays by itself. */
+const AUTOPLAY_MS = 4500;
+/** After the visitor picks a race themselves, autoplay waits this long before carrying on. */
+const HOLD_MS = 12000;
+
+/** Race categories: a distance track (pick a stop, the runner dot moves there) and one detail card with a distance ring. */
 export function RaceCategories() {
+  const [active, setActive] = useState(order[0]);
+  const sectionRef = useRef<HTMLElement>(null);
+  const hover = useRef(false);
+  const focused = useRef(false);
+  const visible = useRef(false);
+  const holdUntil = useRef(0);
+
+  // Autoplay: step to the next distance every few seconds. It stands still while the visitor hovers or focuses the
+  // card, for a while after they pick one, when the section is off screen, when the tab is hidden, and under reduced motion.
+  useEffect(() => {
+    const node = sectionRef.current;
+    if (!node || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const io = new IntersectionObserver(([entry]) => {
+      visible.current = entry.isIntersecting;
+    }, { threshold: 0.35 });
+    io.observe(node);
+    const id = window.setInterval(() => {
+      if (!visible.current || hover.current || focused.current || document.hidden || Date.now() < holdUntil.current) return;
+      setActive((a) => order[(order.indexOf(a) + 1) % order.length]);
+    }, AUTOPLAY_MS);
+    return () => {
+      io.disconnect();
+      window.clearInterval(id);
+    };
+  }, []);
+
+  const choose = useCallback((n: number) => {
+    holdUntil.current = Date.now() + HOLD_MS;
+    setActive(n);
+  }, []);
+  const c = CARDS[active];
+  const ops = CATEGORY_OPS.find((o) => o.distance === c.distance);
+  const reg = registrationCategories.find((r) => r.distance === c.distance);
+  const accent = ops?.bibColor ?? "#E31B23";
+  const pos = order.indexOf(active);
+  const km = ops?.distanceKm ?? 0;
+  const pct = Math.min(100, (km / 42.195) * 100);
+
+  const onKey = (e: React.KeyboardEvent, p: number) => {
+    const dir = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!dir) return;
+    e.preventDefault();
+    const n = order[(p + dir + order.length) % order.length];
+    choose(n);
+    document.getElementById(`cat-tab-${n}`)?.focus();
+  };
+
   return (
-    <section id="categories" className="w-full border-t border-[#E5E7EB] bg-[#F8F8F6] py-20" aria-labelledby="categories-heading">
-      <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
+    <section ref={sectionRef} id="categories" className="rd-section scroll-mt-24" aria-labelledby="categories-heading">
+      <div className="rd-wrap">
         <div id="categories-heading">
-          <SectionHeading eyebrow="Find your distance" title="Official race categories" subtitle="Course routes certified to international standards. Choose your challenge across professional and community distances." />
+          <SectionHeading eyebrow="Find your distance" title="Five races, one weekend" subtitle="Pick a stop on the course. From a family 3K to the full marathon." />
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          {CARDS.map((c, i) => {
-            const ops = CATEGORY_OPS.find((o) => o.distance === c.distance);
-            const reg = registrationCategories.find((r) => r.distance === c.distance);
-            const accent = ops?.bibColor ?? "#E31B23";
-            return (
-              <Reveal key={c.distance} index={i}>
-                <article
-                  className={`group relative flex h-full flex-col overflow-hidden rounded-2xl border bg-white transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_20px_44px_rgba(17,24,39,0.14)] ${c.featured ? "border-[#F5A623] shadow-[0_12px_32px_rgba(245,166,35,0.22)]" : "border-[#E5E7EB]"}`}
-                >
-                  <span className="h-1.5 w-full" style={{ background: accent }} aria-hidden />
-                  <div className="flex flex-1 flex-col p-5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider ${c.badgeClass}`}>{c.badge}</span>
-                      {reg ? <span className="text-xs font-extrabold text-[#111827]">{formatINR(reg.fee)}</span> : null}
-                    </div>
 
-                    <p className="mt-4 font-barlow text-6xl font-black leading-none tracking-tight text-[#111827] transition-colors duration-300 group-hover:text-[var(--accent)]" style={{ "--accent": accent } as CSSProperties}>
-                      {c.distance.replace(" KM", "")}
-                      <span className="ml-1 text-2xl text-[#9CA3AF]">KM</span>
-                    </p>
-                    <h3 className="mt-1 text-lg font-extrabold text-[#111827]">{c.name}</h3>
-                    <p className="mt-2 text-[13px] leading-relaxed text-[#4B5563]">{c.description}</p>
-
-                    <dl className="mt-4 grid grid-cols-2 gap-2 text-[11px]">
-                      <div className="rounded-lg bg-[#F8F8F6] p-2.5">
-                        <dt className="flex items-center gap-1 font-bold uppercase tracking-wider text-[#9CA3AF]">
-                          <SiteIcon name="flag" className="h-3.5 w-3.5" /> Start
-                        </dt>
-                        <dd className="mt-0.5 text-sm font-extrabold text-[#111827]">{ops ? formatClock(ops.startTime) : "-"}</dd>
-                      </div>
-                      <div className="rounded-lg bg-[#F8F8F6] p-2.5">
-                        <dt className="flex items-center gap-1 font-bold uppercase tracking-wider text-[#9CA3AF]">
-                          <SiteIcon name="stopwatch" className="h-3.5 w-3.5" /> Cut-off
-                        </dt>
-                        <dd className="mt-0.5 text-sm font-extrabold text-[#111827]">{ops ? formatCutoff(ops.cutoffMinutes) : "-"}</dd>
-                      </div>
-                    </dl>
-                    <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-[#6B7280]">
-                      <span>{c.terrain}</span>
-                      {reg ? (
-                        <span className="inline-flex items-center gap-1">
-                          <SiteIcon name="person" className="h-3.5 w-3.5" /> Age {reg.minAge}+
+        <Reveal>
+          <div
+            className="rounded-[16px] border border-[var(--rd-line)] bg-white px-4 pb-6 pt-8 sm:px-10"
+            onMouseEnter={() => { hover.current = true; }}
+            onMouseLeave={() => { hover.current = false; }}
+            onFocus={() => { focused.current = true; }}
+            onBlur={() => { focused.current = false; }}
+          >
+            <div role="tablist" aria-label="Race distance" className="relative mx-auto max-w-[760px]">
+              <span className="absolute left-[10%] right-[10%] top-6 h-[3px] -translate-y-1/2 rounded-full bg-[var(--rd-line)]" aria-hidden />
+              <span className="absolute left-[10%] top-6 h-[3px] -translate-y-1/2 rounded-full transition-all duration-700 ease-out" style={{ width: `${(pos / (order.length - 1)) * 80}%`, background: accent }} aria-hidden />
+              <div className="relative grid grid-cols-5">
+                {order.map((n, p) => {
+                  const k = CARDS[n];
+                  const on = n === active;
+                  const done = p <= pos;
+                  const col = CATEGORY_OPS.find((o) => o.distance === k.distance)?.bibColor ?? "#E31B23";
+                  return (
+                    <button key={k.distance} id={`cat-tab-${n}`} role="tab" type="button" aria-selected={on} aria-controls="cat-panel" tabIndex={on ? 0 : -1} onClick={() => choose(n)} onKeyDown={(e) => onKey(e, p)} className="group flex flex-col items-center gap-2">
+                      <span className="relative flex h-12 w-12 items-center justify-center">
+                        {on ? <span className="rda-ripple absolute inset-0 rounded-full" style={{ background: col }} aria-hidden /> : null}
+                        <span className="relative flex items-center justify-center rounded-full border-2 text-[13px] font-semibold transition-all duration-300 group-hover:scale-105" style={{ width: on ? 48 : 36, height: on ? 48 : 36, borderColor: done ? col : "var(--rd-line)", background: on ? col : "#fff", color: on ? "#fff" : "var(--rd-ink)" }}>
+                          {k.distance.replace(" KM", "")}
                         </span>
-                      ) : null}
-                    </p>
+                      </span>
+                      <span className={`text-[11.5px] font-medium leading-4 sm:text-[12.5px] ${on ? "text-[var(--rd-ink)]" : "text-[var(--rd-mute)]"}`}>{SHORT[n]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-                    <ul className="mt-4 flex-1 space-y-2 border-t border-[#F3F4F6] pt-4">
-                      {c.perks.map((p) => (
-                        <li key={p} className="flex items-start gap-2 text-xs text-[#374151]">
-                          <SiteIcon name="check" className="mt-0.5 h-3 w-3 shrink-0" accent={accent} />
-                          {p}
-                        </li>
-                      ))}
-                    </ul>
+            <div id="cat-panel" role="tabpanel" aria-labelledby={`cat-tab-${active}`} className="mt-8 grid gap-6 border-t border-[var(--rd-line)] pt-6 md:grid-cols-[auto_1fr_1fr] md:items-center md:gap-8">
+              <div key={`r-${c.distance}`} className="relative mx-auto h-36 w-36">
+                <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" aria-hidden>
+                  <circle cx="50" cy="50" r="42" fill="none" stroke="var(--rd-line)" strokeWidth="8" />
+                  <circle cx="50" cy="50" r="42" fill="none" stroke={accent} strokeWidth="8" strokeLinecap="round" pathLength={100} strokeDasharray="100" className="rda-ringdraw" style={{ ["--len" as string]: 100, ["--off" as string]: 100 - pct } as React.CSSProperties} />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-[34px] font-semibold leading-9 tracking-tight text-[var(--rd-ink)]">{c.distance.replace(" KM", "")}</span>
+                  <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--rd-mute)]">km</span>
+                </div>
+              </div>
 
-                    <Link
-                      href={`/register/runner?distance=${encodeURIComponent(c.distance)}`}
-                      className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#111827] text-xs font-extrabold uppercase tracking-wider text-white transition-colors hover:bg-[#E31B23] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E31B23]"
-                    >
-                      Register {c.distance.replace(" KM", "K")}
-                      <SiteIcon name="arrow" className="h-3 w-3" />
-                    </Link>
-                  </div>
-                </article>
-              </Reveal>
-            );
-          })}
-        </div>
+              <div key={`t-${c.distance}`} className="rda-slide" style={{ "--i": 0 } as React.CSSProperties}>
+                <span className="rounded-full px-2.5 py-0.5 text-[12px] font-medium" style={{ background: `${accent}1a`, color: accent }}>{c.badge}</span>
+                <h3 className="mt-2 text-[22px] font-semibold leading-7 tracking-tight text-[var(--rd-ink)]">{c.name}</h3>
+                <p className="mt-1 text-[14px] leading-6">{c.description}</p>
+                <dl className="mt-4 grid grid-cols-4 gap-3">
+                  {[
+                    ["Start", ops ? formatClock(ops.startTime) : "-"],
+                    ["Cut-off", ops ? formatCutoff(ops.cutoffMinutes) : "-"],
+                    ["Age", reg ? `${reg.minAge}+` : "-"],
+                    ["Fee", reg ? formatINR(reg.fee) : "-"],
+                  ].map(([k, v]) => (
+                    <div key={k}>
+                      <dt className="rd-label">{k}</dt>
+                      <dd className="text-[15px] font-semibold text-[var(--rd-ink)]">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+
+              <div key={`p-${c.distance}`} className="rda-slide" style={{ "--i": 1 } as React.CSSProperties}>
+                <ul className="space-y-2">
+                  {c.perks.map((p) => (
+                    <li key={p} className="flex items-start gap-2.5 text-[13.5px] leading-5">
+                      <LuCheck className="mt-0.5 h-4 w-4 shrink-0" style={{ color: accent }} aria-hidden />
+                      {p}
+                    </li>
+                  ))}
+                </ul>
+                <Link href="/how-it-works/runner" className="rd-btn rd-btn-primary mt-5" style={{ background: accent }}>
+                  How to register for {c.distance.replace(" KM", "K")} <LuArrowRight aria-hidden />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </Reveal>
       </div>
     </section>
   );

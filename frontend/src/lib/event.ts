@@ -247,3 +247,9 @@ export function formatCutoff(minutes: number): string {
 export function formatINR(amount: number, fractionDigits = 0): string {
   return `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits })}`;
 }
+
+/** Whole days from `now` until race day (IST midnight). Negative once the day has passed; 0 on race day. */
+export function daysToRace(now: number = Date.now()): number {
+  const race = new Date(`${EVENT.raceDate}T00:00:00${IST_OFFSET}`).getTime();
+  return Math.ceil((race - now) / 86_400_000);
+}

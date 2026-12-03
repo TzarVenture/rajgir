@@ -114,3 +114,38 @@ export const LANDMARKS: { label: string; sub: string; f: number }[] = [
   { label: "Cyclopean Wall", sub: "2,500-year-old fortification", f: 0.4 },
   { label: "Ratnagiri Hills", sub: "The climb", f: 0.7 },
 ];
+
+/* ---- Pace planner (pure helpers for the course section; tested in tests/home.test.mts) ---- */
+
+/** "m:ss" for a pace in seconds per km (e.g. 375 -> "6:15"). */
+export function formatPace(secPerKm: number): string {
+  const s = Math.max(0, Math.round(secPerKm));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** "h:mm:ss" for a duration in seconds (e.g. 12780 -> "3:33:00"). */
+export function formatDuration(totalSeconds: number): string {
+  const s = Math.max(0, Math.round(totalSeconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return `${h}:${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** Time to cover `km` at `secPerKm`, in seconds. */
+export function timeAt(km: number, secPerKm: number): number {
+  return Math.max(0, km) * secPerKm;
+}
+
+/** Clock time (12-hour, e.g. "8:33 AM") reached `seconds` after a gun time such as "05:00". */
+export function arrivalClock(startTime: string, seconds: number): string {
+  const [h, m] = startTime.split(":").map(Number);
+  const total = (h * 3600 + m * 60 + Math.round(seconds)) % 86400;
+  const hh = Math.floor(total / 3600);
+  const mm = Math.floor((total % 3600) / 60);
+  return `${hh % 12 === 0 ? 12 : hh % 12}:${String(mm).padStart(2, "0")} ${hh < 12 ? "AM" : "PM"}`;
+}
+
+/** Slowest pace (seconds per km) that still finishes inside the cut-off. */
+export function cutoffPace(distanceKm: number, cutoffMinutes: number): number {
+  return distanceKm > 0 ? (cutoffMinutes * 60) / distanceKm : 0;
+}

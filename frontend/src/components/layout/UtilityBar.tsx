@@ -3,19 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { LuCalendarDays, LuLanguages, LuMail } from "react-icons/lu";
-import { EVENT, IST_OFFSET } from "@/lib/event";
+import { EVENT, daysToRace } from "@/lib/event";
 import { UTILITY_LINKS } from "@/lib/navigation";
 import { AvatarMenu } from "./AvatarMenu";
 import { NotificationBell } from "./NotificationBell";
 import type { HeaderUser } from "./HeaderAuth";
 
 const LANG_KEY = "rajgir_lang";
-
-function daysToRace(): number | null {
-  const race = new Date(`${EVENT.raceDate}T00:00:00${IST_OFFSET}`).getTime();
-  const days = Math.ceil((race - Date.now()) / 86_400_000);
-  return days;
-}
 
 /**
  * Header row 1 (desktop): countdown, help, quick links, language and the account area. Search lives in the main bar.

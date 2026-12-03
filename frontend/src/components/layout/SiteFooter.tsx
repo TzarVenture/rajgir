@@ -1,230 +1,164 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import {
-  FaMapMarkerAlt,
-  FaEnvelope,
-  FaCalendarAlt,
-  FaInstagram,
-  FaFacebookF,
-  FaYoutube,
-  FaLinkedinIn,
-  FaRunning,
-  FaShieldAlt,
-  FaHeartbeat,
-} from "react-icons/fa";
+import { usePathname } from "next/navigation";
+import { FaFacebookF, FaInstagram, FaYoutube } from "react-icons/fa";
 import { FaXTwitter } from "react-icons/fa6";
+import { LuArrowRight, LuCalendarDays, LuChevronDown, LuMail, LuMapPin } from "react-icons/lu";
+import { EVENT } from "@/lib/event";
 import { FOOTER_GROUPS } from "@/lib/navigation";
 
+const SOCIALS = [
+  { label: "Instagram", href: "https://www.instagram.com/rajgirmarathon", Icon: FaInstagram },
+  { label: "Facebook", href: "https://facebook.com", Icon: FaFacebookF },
+  { label: "X (Twitter)", href: "https://twitter.com", Icon: FaXTwitter },
+  { label: "YouTube", href: "https://youtube.com", Icon: FaYoutube },
+];
+
+const LINK = "text-[14px] leading-6 text-white/70 transition-colors hover:text-white focus-visible:text-white";
+
+/**
+ * The footer of every real-site page: an optional call-to-action band (not on the homepage, which ends with its own),
+ * the brand with contact and social links next to the five site-map groups (accordions on phones), and a bottom bar.
+ * Colours are explicit so it looks the same inside and outside the homepage's `.rd` scope. Links come from
+ * lib/navigation/publicNav (FOOTER_GROUPS).
+ */
 export default function SiteFooter() {
-  const currentYear = new Date().getFullYear();
-
-  const raceDistances = [
-    { label: "Full Marathon (42.2 KM)", distance: "42.2 KM", tag: "Flagship" },
-    { label: "Half Marathon (21.1 KM)", distance: "21.1 KM", tag: "Popular" },
-    { label: "Rajgir Hill Challenge (10 KM)", distance: "10 KM", tag: "Timed" },
-    { label: "Heritage Dream Run (5 KM)", distance: "5 KM", tag: "Non-Timed" },
-    { label: "Junior & Fun Run (3 KM)", distance: "3 KM", tag: "Family" },
-  ];
-
+  const pathname = usePathname();
+  const [open, setOpen] = useState<string | null>(null);
+  const year = new Date().getFullYear();
+  const showCta = pathname !== "/";
 
   return (
-    <footer className="w-full bg-[#F8F8F6] border-t border-[#E5E7EB] text-[#4B5563] text-xs font-manrope">
+    <footer className="w-full bg-[#111111] text-white">
+      {showCta ? (
+        <div className="border-b border-white/10">
+          <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-5 px-6 py-10 md:flex-row md:items-center">
+            <div>
+              <h2 className="text-[24px] font-semibold leading-8 tracking-tight text-white sm:text-[28px] sm:leading-9">Ready to run through 2,500 years of history?</h2>
+              <p className="mt-1 text-[15px] leading-6 text-white/65">Register as a runner, or find your role as a partner, volunteer or visitor.</p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/how-it-works/runner" className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#E31B23] px-5 text-[15px] font-semibold text-white transition-colors hover:bg-[#C8141C]">
+                Register now <LuArrowRight aria-hidden />
+              </Link>
+              <Link href="/how-it-works" className="inline-flex h-11 items-center rounded-lg border border-white/30 px-5 text-[15px] font-semibold text-white transition-colors hover:bg-white/10">
+                How it works
+              </Link>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
-
-      {/* 2. BRAND, RACE LINKS AND HELPDESK (the full site map follows below) */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10">
-
-          {/* COLUMN 1: BRAND & HERITAGE (Cols 1-4) */}
-          <div className="lg:col-span-5 flex flex-col items-start space-y-4">
-            <Link href="/" className="flex items-center gap-3 group">
-              <img
-                src="/images/mainLogo.png"
-                alt="Rajgir Marathon Logo"
-                className="h-12 w-auto object-contain"
-              />
-              <div className="flex flex-col text-left">
-                <span className="font-extrabold text-base tracking-wider text-[#111827] font-graduate">
-                  RAJGIR MARATHON
-                </span>
-                <span className="text-[10px] tracking-widest uppercase text-[#C78A12] font-bold">
-                  Run Through History • 2027
-                </span>
-              </div>
+      <div className="mx-auto max-w-[1280px] px-6 py-12 lg:py-14">
+        <div className="grid gap-10 lg:grid-cols-12">
+          {/* Brand, contact, socials */}
+          <div className="lg:col-span-4">
+            <Link href="/" aria-label="Rajgir Marathon home" className="inline-flex">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/images/rajgir_new_logo.png" alt="Rajgir Marathon" className="h-20 w-auto object-contain sm:h-24" />
             </Link>
+            <p className="mt-4 max-w-sm text-[14px] leading-6 text-white/65">India&rsquo;s heritage marathon through the ancient capital of Magadha. Run the hills, valleys and sacred monuments of Rajgir, Bihar.</p>
 
-            <p className="text-[#4B5563] leading-relaxed text-xs max-w-sm">
-              India’s premier cultural and heritage marathon through the ancient capital of Magadha.
-              Traverse rolling valley roads, forested hill trails, and timeless sacred monuments in Nalanda, Bihar.
-            </p>
-
-            <div className="pt-2 flex items-center gap-2 text-[11px] text-[#374151]">
-              <FaShieldAlt className="text-[#C78A12] text-sm shrink-0" />
-              <span>Athletics Federation & International Course Standards</span>
-            </div>
-          </div>
-
-          {/* COLUMN 2: RACE CATEGORIES */}
-          <div className="lg:col-span-4 space-y-3">
-            <h4 className="text-xs font-black uppercase tracking-wider text-[#111827] font-barlow text-sm">
-              Race Categories
-            </h4>
-            <div className="w-8 h-[2px] bg-[#E31B23]" />
-
-            <ul className="space-y-2 pt-1">
-              {raceDistances.map((race) => (
-                <li key={race.distance}>
-                  <Link
-                    href={`/register/runner?distance=${encodeURIComponent(race.distance)}`}
-                    className="group flex items-center justify-between text-[#4B5563] hover:text-[#E31B23] transition-colors"
-                  >
-                    <span className="group-hover:translate-x-1 transition-transform">
-                      {race.label}
-                    </span>
-                    <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-gray-100 border border-gray-200 text-[#C78A12]">
-                      {race.tag}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* COLUMN 3: HOST CITY, SUPPORT AND APP */}
-          <div className="lg:col-span-3 space-y-3">
-            <h4 className="text-xs font-black uppercase tracking-wider text-[#111827] font-barlow text-sm">
-              Event Helpdesk
-            </h4>
-            <div className="w-8 h-[2px] bg-[#E31B23]" />
-
-            <div className="space-y-2.5 pt-1 text-xs">
-              <div className="flex items-start gap-2 text-[#4B5563]">
-                <FaMapMarkerAlt className="text-[#E31B23] text-sm shrink-0 mt-0.5" />
-                <span>Rajgir, Nalanda District, Bihar, India</span>
-              </div>
-
-              <div className="flex items-start gap-2 text-[#4B5563]">
-                <FaEnvelope className="text-[#C78A12] text-sm shrink-0 mt-0.5" />
-                <a
-                  href="mailto:rajgirmarathon@gmail.com"
-                  className="hover:text-[#E31B23] transition-colors break-all"
-                >
-                  rajgirmarathon@gmail.com
+            <ul className="mt-5 space-y-2.5 text-[14px] text-white/80">
+              <li className="flex items-start gap-2.5">
+                <LuCalendarDays className="mt-0.5 h-[18px] w-[18px] shrink-0 text-white/50" aria-hidden />
+                <span>21 Nov 2027</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <LuMapPin className="mt-0.5 h-[18px] w-[18px] shrink-0 text-white/50" aria-hidden />
+                <span>{EVENT.city}</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <LuMail className="mt-0.5 h-[18px] w-[18px] shrink-0 text-white/50" aria-hidden />
+                <a href={`mailto:${EVENT.contacts.helpEmail}`} className="break-all transition-colors hover:text-white">
+                  {EVENT.contacts.helpEmail}
                 </a>
-              </div>
+              </li>
+            </ul>
 
-              <div className="pt-2">
-                <Link
-                  href="/contact"
-                  className="inline-block px-3.5 py-1.5 rounded-lg border border-[#D1D5DB] bg-white hover:bg-gray-50 text-[#111827] font-bold text-[11px] uppercase tracking-wider transition-all shadow-sm"
+            <div className="mt-5 flex items-center gap-2.5">
+              {SOCIALS.map(({ label, href, Icon }) => (
+                <a
+                  key={label}
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={label}
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 text-[15px] text-white/80 transition-colors hover:border-[#E31B23] hover:bg-[#E31B23] hover:text-white"
                 >
-                  Contact Organizers
-                </Link>
-              </div>
-
-              <div className="pt-3">
-                <p className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#9CA3AF]">Mobile app</p>
-                <div className="flex flex-wrap gap-2 text-[11px] font-bold">
-                  <span className="rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[#6B7280]">Install as app (PWA) · soon</span>
-                  <span className="rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[#6B7280]">Android &amp; iOS · soon</span>
-                </div>
-              </div>
+                  <Icon />
+                </a>
+              ))}
             </div>
           </div>
 
+          {/* Site map */}
+          <nav aria-label="Footer" className="lg:col-span-8">
+            {/* Desktop and tablet: open columns */}
+            <div className="hidden grid-cols-3 gap-x-8 gap-y-10 md:grid xl:grid-cols-5">
+              {FOOTER_GROUPS.map((group) => (
+                <div key={group.title}>
+                  <h3 className="text-[12px] font-semibold uppercase tracking-[0.08em] text-white/50">{group.title}</h3>
+                  <ul className="mt-3 space-y-1.5">
+                    {group.links.map((l) => (
+                      <li key={l.href + l.title}>
+                        <Link href={l.href} className={LINK}>
+                          {l.title}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+
+            {/* Phone: accordions keep the footer short */}
+            <div className="divide-y divide-white/10 border-y border-white/10 md:hidden">
+              {FOOTER_GROUPS.map((group) => {
+                const isOpen = open === group.title;
+                return (
+                  <div key={group.title}>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpen(isOpen ? null : group.title)}
+                      className="flex min-h-12 w-full items-center justify-between gap-3 py-3 text-left text-[15px] font-semibold text-white"
+                    >
+                      {group.title}
+                      <LuChevronDown className={`h-4 w-4 text-white/60 transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden />
+                    </button>
+                    {isOpen ? (
+                      <ul className="pb-3">
+                        {group.links.map((l) => (
+                          <li key={l.href + l.title}>
+                            <Link href={l.href} className={`${LINK} flex min-h-10 items-center`}>
+                              {l.title}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </nav>
         </div>
       </div>
 
-      {/* 2b. SITE MAP: every PRD module, driven by lib/navigation/publicNav.ts */}
-      <nav aria-label="Site map" className="border-t border-[#E5E7EB] bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-2 gap-8 md:grid-cols-3 lg:grid-cols-5">
-          {FOOTER_GROUPS.map((group) => (
-            <div key={group.title} className="space-y-3">
-              <h4 className="text-xs font-black uppercase tracking-wider text-[#111827] font-barlow text-sm">{group.title}</h4>
-              <div className="w-8 h-[2px] bg-[#E31B23]" />
-              <ul className="space-y-2 pt-1">
-                {group.links.map((link) => (
-                  <li key={link.href + link.title}>
-                    <Link href={link.href} className="text-[#4B5563] hover:text-[#E31B23] transition-colors">
-                      {link.title}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </nav>
-
-      {/* 3. BOTTOM COPYRIGHT & SOCIAL STRIP */}
-      <div className="border-t border-[#E5E7EB] bg-white py-6 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px]">
-          <p className="text-[#6B7280] text-center sm:text-left">
-            © {currentYear} Rajgir Marathon Digital Platform. All rights reserved.
-          </p>
-
-          <div className="flex items-center gap-4 text-[#6B7280]">
-            <Link href="/contact" className="hover:text-[#111827] transition-colors">
-              Support
-            </Link>
-            <span>•</span>
-            <Link href="/register/runner" className="hover:text-[#111827] transition-colors">
-              Runner Registration
-            </Link>
-            <span>•</span>
-            <Link href="/wip" className="hover:text-[#111827] transition-colors">
-              Platform map
-            </Link>
-            <span>•</span>
-            <Link href="/coming-soon" className="text-[#C78A12] hover:underline">
-              Public Coming Soon
-            </Link>
-          </div>
-
-          {/* Social Icons */}
-          <div className="flex items-center gap-2.5">
-            <a
-              href="https://www.instagram.com/rajgirmarathon"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Instagram"
-              className="w-7 h-7 rounded-full bg-gray-100 hover:bg-[#E31B23] hover:text-white flex items-center justify-center text-[#4B5563] transition-all"
-            >
-              <FaInstagram />
-            </a>
-            <a
-              href="https://facebook.com"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Facebook"
-              className="w-7 h-7 rounded-full bg-gray-100 hover:bg-[#E31B23] hover:text-white flex items-center justify-center text-[#4B5563] transition-all"
-            >
-              <FaFacebookF />
-            </a>
-            <a
-              href="https://twitter.com"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="X (Twitter)"
-              className="w-7 h-7 rounded-full bg-gray-100 hover:bg-[#E31B23] hover:text-white flex items-center justify-center text-[#4B5563] transition-all"
-            >
-              <FaXTwitter />
-            </a>
-            <a
-              href="https://youtube.com"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="YouTube"
-              className="w-7 h-7 rounded-full bg-gray-100 hover:bg-[#E31B23] hover:text-white flex items-center justify-center text-[#4B5563] transition-all"
-            >
-              <FaYoutube />
-            </a>
+      <div className="border-t border-white/10">
+        <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-3 px-6 py-5 text-[13px] text-white/55 sm:flex-row sm:items-center">
+          <p>&copy; {year} Rajgir Marathon Digital Platform. All rights reserved.</p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <Link href="/contact" className="transition-colors hover:text-white">Support</Link>
+            <Link href="/support/faq" className="transition-colors hover:text-white">FAQ</Link>
+            <Link href="/how-it-works" className="transition-colors hover:text-white">How it works</Link>
+            <span>Mobile app: coming soon</span>
           </div>
         </div>
       </div>
     </footer>
   );
 }
-

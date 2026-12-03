@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useActionState, useState } from "react";
+import { Suspense, useActionState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { login, type FormState } from "@/app/actions/auth";
@@ -9,14 +9,6 @@ import SubmitButton from "@/components/auth/SubmitButton";
 import { AuthHeading, ContextBanner, Field, FormError, FormNotice, cardClass, linkClass } from "@/components/auth/ui";
 import { registrationTitleForPath } from "@/lib/auth/roles";
 
-function describeIdentifier(value: string): string {
-  const v = value.trim();
-  if (!v) return "Use the email or 10-digit mobile number you signed up with.";
-  if (v.includes("@")) return "Signing in with your email address.";
-  if (/^[\d\s+()-]+$/.test(v)) return "Signing in with your mobile number.";
-  return "Use the email or 10-digit mobile number you signed up with.";
-}
-
 function LoginFormInner() {
   const params = useSearchParams();
   // Protected pages send ?redirectTo=…, newer links use ?redirect=…
@@ -24,7 +16,6 @@ function LoginFormInner() {
   const justReset = params.get("reset") === "1";
 
   const [state, action] = useActionState<FormState, FormData>(login, undefined);
-  const [typed, setTyped] = useState(state?.values?.identifier ?? "");
 
   const query = redirectTo ? `?redirect=${encodeURIComponent(redirectTo)}` : "";
 
@@ -54,11 +45,9 @@ function LoginFormInner() {
           label="Email or mobile"
           name="identifier"
           autoComplete="username"
-          placeholder="you@example.com or 9876543210"
+          placeholder="Email or mobile number"
           defaultValue={state?.values?.identifier}
           error={state?.fieldErrors?.identifier}
-          hint={describeIdentifier(typed)}
-          onChange={(e) => setTyped(e.target.value)}
           autoFocus
         />
 
@@ -67,7 +56,7 @@ function LoginFormInner() {
             label="Password"
             name="password"
             autoComplete="current-password"
-            placeholder="Enter your password"
+            placeholder="Password"
             error={state?.fieldErrors?.password}
           />
           <div className="mt-2 text-right">
