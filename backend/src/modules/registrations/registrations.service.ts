@@ -48,10 +48,6 @@ export class RegistrationsService {
     return { registered: true as const, ...registration };
   }
 
-  withdrawMine(userId: string) {
-    return this.users.withdrawRegistration(userId);
-  }
-
   /** Atomically create account and group/partner profile in a single database transaction. */
   async registerGroupWithAccount(
     type: 'team' | 'corporate' | 'school' | 'sponsor' | 'vendor' | 'tourism',

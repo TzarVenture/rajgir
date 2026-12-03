@@ -12,14 +12,12 @@ import {
   LuMapPin,
   LuPhone,
   LuShirt,
-  LuTrash2,
   LuUser,
 } from "react-icons/lu";
 import { getVolunteerDashboardContext } from "@/lib/volunteerDashboard";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
-import { Badge, Button, Card, Notice } from "@/components/ui";
+import { Badge, Card, Notice } from "@/components/ui";
 import { DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
-import { withdrawRegistration } from "@/app/actions/registerPeople";
 import { EVENT, formatDate, formatDateTime } from "@/lib/event";
 
 export const metadata = {
@@ -337,32 +335,6 @@ export default async function VolunteerApplicationPage() {
                 with your reference ID <strong>{volunteerId}</strong> and the correction needed.
               </p>
             </div>
-          </div>
-        </SectionCard>
-
-        {/* Withdraw Application */}
-        <SectionCard
-          title="Cancel or Switch Roles"
-          description="Withdraw this volunteer application if you wish to run the marathon or can no longer attend."
-        >
-          <div className="space-y-3 text-xs sm:text-sm text-charcoal-600">
-            <p>
-              Decided you want to participate as a <strong>Runner</strong> (42.2K, 21.1K, 10K, or 5K) instead? You can withdraw your volunteer application to clear your slot.
-            </p>
-            <form action={withdrawRegistration} className="pt-1">
-              <Button
-                type="submit"
-                variant="secondary"
-                size="md"
-                icon={LuTrash2}
-                className="border-red-200 text-red-700 hover:bg-red-50 hover:border-red-300"
-              >
-                Withdraw Volunteer Application
-              </Button>
-              <p className="mt-2 text-[11px] text-charcoal-500">
-                Withdrawing releases your volunteer slot and unlocks the registration options for other roles.
-              </p>
-            </form>
           </div>
         </SectionCard>
       </div>
