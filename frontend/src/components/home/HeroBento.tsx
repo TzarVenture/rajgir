@@ -1,141 +1,104 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
+import { LuArrowRight } from "react-icons/lu";
 import { CATEGORY_OPS, EVENT, formatDate } from "@/lib/event";
-import { Countdown } from "./Countdown";
-import { SiteIcon } from "./art/SiteIcons";
+import { HeroCountdown } from "./HeroCountdown";
 
 const delay = (i: number) => ({ "--i": i }) as CSSProperties;
 
-/** Gateway tiles. Every tile carries a real photo; no dark overlay, the label sits on a frosted card instead. */
+/** The four ways into the event. Every card keeps its photo, label, title and action. */
 const TILES = [
-  { key: "volunteer", href: "/how-it-works/volunteer", image: "/images/volunteerCard.jpg", alt: "Volunteers in black crew T-shirts raising their hands in a high five", position: "50% 30%", label: "Community & Crew", title: "Volunteer", action: "Join the crew", icon: "highfive" },
-  { key: "sponsor", href: "/how-it-works/sponsor", image: "/images/home/tile-runners.jpg", alt: "A group of runners on a winding hill road at sunrise", position: "50% 50%", label: "Brand Partners", title: "Sponsor", action: "Partner with us", icon: "trophy" },
-  { key: "tourism", href: "/tourism", image: "/images/home/tile-heritage.jpg", alt: "The Vishwa Shanti Stupa above the Cyclopean Wall, an ancient gateway and a hot spring in Rajgir", position: "50% 40%", label: "Hospitality & Stay", title: "Tourism", action: "Plan your trip", icon: "pin" },
-  { key: "vendor", href: "/how-it-works/vendor", image: "/images/home/tile-valley.jpg", alt: "Misty green valleys of Rajgir in golden morning light with runners on the road", position: "50% 50%", label: "Expo & Stalls", title: "Vendor", action: "Book a stall", icon: "tee" },
+  { key: "volunteer", color: "#E31B23", href: "/how-it-works/volunteer", image: "/images/volunteerCard.jpg", alt: "Volunteers in black crew T-shirts raising their hands in a high five", position: "50% 30%", label: "Community & Crew", title: "I'm a volunteer", action: "Join the crew" },
+  { key: "sponsor", color: "#1D4ED8", href: "/how-it-works/sponsor", image: "/images/home/tile-runners.jpg", alt: "A group of runners on a winding hill road at sunrise", position: "50% 50%", label: "Brand Partners", title: "I'm a sponsor", action: "Back the marathon" },
+  { key: "tourism", color: "#0F766E", href: "/how-it-works/tourism", image: "/images/home/tile-heritage.jpg", alt: "The Vishwa Shanti Stupa above the Cyclopean Wall, an ancient gateway and a hot spring in Rajgir", position: "50% 40%", label: "Hospitality & Stay", title: "I'm in tourism", action: "List your stay or tours" },
+  { key: "vendor", color: "#B45309", href: "/how-it-works/vendor", image: "/images/home/tile-valley.jpg", alt: "Misty green valleys of Rajgir in golden morning light with runners on the road", position: "50% 50%", label: "Expo & Stalls", title: "I'm a vendor", action: "Book an expo stall" },
 ] as const;
 
 /**
- * Hero bento grid: one big feature tile (7 columns) and four gateway tiles (5 columns, 2x2). Real photography on every
- * tile with no dark overlay: text sits on frosted panels. Motion: slow zoom, staggered entrance, live countdown.
+ * Hero: one wide photo tile (headline, countdown, Register, distances, an animated course line) with the four role
+ * cards in a row that overlaps its lower edge. Same elements as before, flatter and tighter (design_final.md).
  */
 export function HeroBento() {
   const flagship = CATEGORY_OPS[0];
   return (
-    <section className="relative w-full bg-white pb-4 pt-3 sm:pt-4" aria-label="Rajgir Marathon 2027">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-12">
-          {/* Feature tile */}
-          <div className="relative isolate flex min-h-[660px] flex-col justify-between overflow-hidden rounded-[24px] bg-[#F5E9D3] shadow-[0_20px_50px_rgba(17,24,39,0.16)] lg:col-span-7 lg:min-h-[690px]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/home/hero-scene.jpg"
-              alt="Runners on a winding hill road at sunrise below the Vishwa Shanti Stupa and the ancient walls of Rajgir"
-              className="rj-kenburns absolute inset-0 -z-10 h-full w-full object-cover object-[62%_50%]"
-              fetchPriority="high"
-            />
-            {/* A light wash only behind the headline so dark text stays readable; the photo itself is not darkened. */}
-            <div className="absolute inset-x-0 top-0 -z-10 h-[62%] bg-gradient-to-b from-white/85 via-white/45 to-transparent" aria-hidden />
+    <section aria-label="Rajgir Marathon 2027">
+      <div className="relative isolate min-h-[480px] overflow-hidden border-b border-[var(--rd-line)] bg-[#F5E9D3] lg:min-h-[520px]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/images/home/hero-scene.jpg"
+          alt="Runners on a winding hill road at sunrise below the Vishwa Shanti Stupa and the ancient walls of Rajgir"
+          className="absolute inset-0 -z-20 h-full w-full object-cover object-[62%_50%]"
+          fetchPriority="high"
+        />
+        {/* Soft dark gradient behind the text so white copy stays readable and the photo keeps its colour. */}
+        <div className="absolute inset-0 -z-10 hidden md:block" style={{ background: "linear-gradient(90deg, rgba(17,17,17,0.74) 0%, rgba(17,17,17,0.55) 32%, rgba(17,17,17,0) 62%)" }} aria-hidden />
+        <div className="absolute inset-0 -z-10 md:hidden" style={{ background: "linear-gradient(180deg, rgba(17,17,17,0.72) 0%, rgba(17,17,17,0.6) 60%, rgba(17,17,17,0.35) 100%)" }} aria-hidden />
 
-            <div className="flex flex-col gap-4 p-6 sm:p-10">
-              <div className="rj-rise flex flex-wrap items-center gap-2.5" style={delay(0)}>
-                <span className="inline-flex items-center gap-2 rounded-full border border-black/5 bg-white/85 px-3.5 py-1.5 text-[11px] font-extrabold uppercase tracking-widest text-[#111827] shadow-sm backdrop-blur-md">
-                  Registrations open
-                </span>
-                <span className="inline-flex items-center gap-2 rounded-full bg-[#FFC928] px-3.5 py-1.5 text-[11px] font-extrabold uppercase tracking-widest text-[#111827] shadow-sm">
-                  <SiteIcon name="calendar" className="h-3.5 w-3.5" /> {formatDate(EVENT.raceDate, { day: "numeric", month: "short", year: "numeric" })}
-                </span>
-              </div>
-
-              <h1 className="font-barlow text-[50px] font-black uppercase leading-[0.92] tracking-tight text-[#111827] sm:text-7xl lg:text-[78px]">
-                <span className="rj-rise block" style={delay(1)}>
-                  Where every
-                </span>
-                <span className="rj-rise block" style={delay(2)}>
-                  step tells a
-                </span>
-                <span className="rj-rise block" style={delay(3)}>
-                  <span className="bg-gradient-to-r from-[#E31B23] via-[#F0652A] to-[#F5A623] bg-clip-text text-transparent">story.</span>
-                </span>
-              </h1>
-
-              <p className="rj-rise w-fit max-w-md rounded-2xl bg-white/75 px-4 py-2.5 text-[15px] font-semibold leading-relaxed text-[#1F2937] shadow-sm backdrop-blur-md sm:text-base" style={delay(4)}>
-                Experience the spirit of running through the heritage, hills and history of Rajgir, Bihar.
-              </p>
-            </div>
-
-            {/* Action panel (frosted, so the photo shows through) */}
-            <div className="rj-rise m-3 rounded-[20px] border border-white/60 bg-white/85 p-4 shadow-[0_12px_32px_rgba(17,24,39,0.18)] backdrop-blur-xl sm:m-5 sm:p-5" style={delay(5)}>
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <Countdown tone="light" />
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <Link
-                    href="/register/runner"
-                    className="rj-shine group inline-flex h-12 items-center gap-3 rounded-full bg-gradient-to-b from-[#F0343C] to-[#CF1018] pl-6 pr-1.5 font-manrope text-[13px] font-extrabold uppercase tracking-wider text-white transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E31B23]"
-                  >
-                    Register now
-                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 transition-transform group-hover:translate-x-0.5">
-                      <SiteIcon name="arrow" className="h-3.5 w-3.5" />
-                    </span>
-                  </Link>
-                  <Link
-                    href="/tourism"
-                    className="inline-flex h-12 items-center rounded-full border border-[#111827]/20 bg-white/70 px-5 font-manrope text-[13px] font-extrabold uppercase tracking-wider text-[#111827] transition-colors hover:bg-[#111827] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E31B23]"
-                  >
-                    Explore Rajgir
-                  </Link>
-                </div>
-              </div>
-              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-black/5 pt-3" aria-label="Race distances">
-                <span className="mr-1 text-[11px] font-extrabold uppercase tracking-widest text-[#6B7280]">Pick your distance</span>
-                {CATEGORY_OPS.map((c) => (
-                  <Link
-                    key={c.distance}
-                    href={`/register/runner?distance=${encodeURIComponent(c.distance)}`}
-                    className="rounded-full border border-[#111827]/15 bg-white px-3 py-1 text-xs font-extrabold text-[#111827] transition-colors hover:border-[#E31B23] hover:bg-[#E31B23] hover:text-white"
-                  >
-                    {c.distance.replace(" KM", "K")}
-                  </Link>
-                ))}
-              </div>
-              <p className="sr-only">Flagship start {flagship.startTime}</p>
-            </div>
+        <div className="mx-auto w-full max-w-[1280px] px-6">
+        <div className="flex max-w-[680px] flex-col items-start gap-4 pb-[216px] pt-10 sm:pb-28 sm:pt-14">
+          <div className="rj-rise flex flex-wrap items-center gap-2" style={delay(0)}>
+            <span className="inline-flex h-7 items-center rounded-full bg-[var(--rd-accent)] px-3 text-[13px] font-medium text-white">
+              Registrations open
+            </span>
+            <span className="inline-flex h-7 items-center rounded-full border border-white/40 bg-white/15 px-3 text-[13px] font-medium text-white backdrop-blur-sm">
+              {formatDate(EVENT.raceDate, { day: "numeric", month: "short", year: "numeric" })}
+            </span>
           </div>
 
-          {/* Gateway tiles */}
-          <div className="grid grid-cols-2 gap-3 lg:col-span-5 lg:grid-rows-2">
-            {TILES.map((t, i) => {
-              return (
-                <Link
-                  key={t.key}
-                  href={t.href}
-                  className="rj-rise group relative isolate flex min-h-[250px] flex-col justify-between overflow-hidden rounded-[20px] bg-[#F5E9D3] p-3 shadow-[0_10px_30px_rgba(17,24,39,0.14)] ring-1 ring-black/5 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(17,24,39,0.24)] hover:ring-2 hover:ring-[#FFC928] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E31B23] sm:min-h-[310px] sm:p-4"
-                  style={delay(i + 2)}
-                  aria-label={`${t.title}: ${t.action}`}
-                >
-                  <div className="absolute inset-0 -z-10 overflow-hidden transition-transform duration-700 group-hover:scale-110">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={t.image} alt={t.alt} className="h-full w-full object-cover" style={{ objectPosition: t.position }} loading="lazy" />
-                  </div>
+          <h1 className="rd-h1 rj-rise !text-white" style={delay(1)}>
+            Where every step tells a <span className="text-[#FF5A5F]">story.</span>
+          </h1>
+          <p className="rj-rise max-w-md text-[16px] leading-[26px] text-white/85" style={delay(2)}>
+            Run through the heritage, hills and history of Rajgir, Bihar.
+          </p>
 
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="rounded-full bg-white/85 px-2.5 py-1 text-[9.5px] font-extrabold uppercase tracking-widest text-[#111827] shadow-sm backdrop-blur-md sm:text-[10px]">{t.label}</span>
-                    <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/90 text-[#E31B23] shadow-sm backdrop-blur-md" aria-hidden>
-                      <SiteIcon name={t.icon} className="h-7 w-7" accent="#F5A623" />
-                    </span>
-                  </div>
-
-                  <div className="rounded-2xl border border-white/60 bg-white/85 p-3 shadow-[0_8px_20px_rgba(17,24,39,0.14)] backdrop-blur-lg">
-                    <h2 className="font-barlow text-[30px] font-black uppercase leading-none text-[#111827] sm:text-[34px]">{t.title}</h2>
-                    <span className="mt-2.5 inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#E31B23]">
-                      {t.action}
-                      <SiteIcon name="arrow" className="h-3 w-3" />
-                    </span>
-                  </div>
-                </Link>
-              );
-            })}
+          <div className="rj-rise flex flex-wrap items-center gap-3" style={delay(3)}>
+            <Link href="/how-it-works/runner" className="rd-btn rd-btn-primary">
+              Register now <LuArrowRight aria-hidden />
+            </Link>
+            <Link href="/tourism" className="rd-btn !border-white/60 !bg-transparent !text-white hover:!bg-white/15">
+              Explore Rajgir
+            </Link>
           </div>
+
+          <div className="rj-rise flex flex-wrap items-center gap-2" style={delay(4)} aria-label="Race distances">
+            {CATEGORY_OPS.map((c) => (
+              <Link key={c.distance} href="/how-it-works/runner" className="rd-chip !border-white/40 !bg-white/15 !text-white hover:!bg-white/25">
+                {c.distance.replace(" KM", "K")}
+              </Link>
+            ))}
+          </div>
+          <HeroCountdown className="rj-rise" light />
+          <p className="sr-only">Flagship start {flagship.startTime}</p>
         </div>
+        </div>
+
+      </div>
+
+      {/* Role cards overlap the tile's lower edge */}
+      <div className="relative z-10 mx-auto -mt-[194px] pb-3.5 sm:pb-0 w-full sm:-mt-16 max-w-[1280px] px-6">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        {TILES.map((t, i) => (
+          <Link
+            key={t.key}
+            href={t.href}
+            className="rj-rise group relative flex min-h-[84px] flex-col items-start justify-end gap-3 rounded-[12px] p-3.5 text-white sm:min-h-0 sm:flex-row sm:items-center sm:justify-start sm:p-3 transition-transform duration-200 hover:-translate-y-0.5"
+            style={{ ...delay(i + 3), background: t.color }}
+            aria-label={`${t.title}: ${t.action}`}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={t.image} alt={t.alt} className="hidden h-14 w-14 shrink-0 rounded-full border-2 sm:block border-white/70 object-cover" style={{ objectPosition: t.position }} loading="lazy" />
+            <div className="min-w-0 flex-1">
+              <p className="hidden truncate text-[11px] font-medium uppercase leading-4 tracking-[0.08em] text-white/75 sm:block">{t.label}</p>
+              <p className="pr-7 text-[16px] font-semibold leading-5 text-white sm:mt-0.5 sm:pr-0 sm:text-[16px] sm:leading-6">{t.title}</p>
+              <p className="text-[12.5px] font-medium leading-[18px] text-white/85 sm:text-[13px] sm:leading-5 sm:text-white/90">{t.action}</p>
+            </div>
+            <span className="absolute right-2.5 top-2.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full sm:static sm:h-8 sm:w-8 bg-white/20 transition-all group-hover:translate-x-0.5 group-hover:bg-white group-hover:text-[var(--rd-ink)]">
+              <LuArrowRight aria-hidden />
+            </span>
+          </Link>
+        ))}
+      </div>
       </div>
     </section>
   );

@@ -5,20 +5,20 @@ import SiteHeader from "@/components/layout/SiteHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
 import PreviewBanner from "@/components/layout/PreviewBanner";
 import { usePreviewMode } from "@/components/layout/PreviewContext";
-import { SearchField } from "@/components/search/SearchField";
 import { Amenities } from "@/components/home/Amenities";
 import { ClubsSpotlight } from "@/components/home/ClubsSpotlight";
 import { CourseMap } from "@/components/home/CourseMap";
 import { FactsMarquee } from "@/components/home/FactsMarquee";
 import { HeroBento } from "@/components/home/HeroBento";
-import { JourneyCards } from "@/components/home/JourneyCards";
+import { Faq } from "@/components/home/Faq";
+import { HowItWorks } from "@/components/home/HowItWorks";
+import { PlatformFeatures } from "@/components/home/PlatformFeatures";
+import { RolesHub } from "@/components/home/RolesHub";
 import { Newsletter } from "@/components/home/Newsletter";
 import { Partners } from "@/components/home/Partners";
 import { RaceCategories } from "@/components/home/RaceCategories";
-import { StatsStrip } from "@/components/home/StatsStrip";
-import { Stories } from "@/components/home/Stories";
-import { HillDivider } from "@/components/home/art/HillDivider";
-import { Reveal } from "@/components/home/Reveal";
+import { QuickBand } from "@/components/home/QuickBand";
+import { WhyRajgir } from "@/components/home/WhyRajgir";
 
 /**
  * Real-site homepage. The page only composes sections; each lives in components/home/.
@@ -29,7 +29,7 @@ export default function RealMarathonHomePage() {
   const isPreview = usePreviewMode();
 
   return (
-    <div className="flex min-h-screen flex-col bg-white font-manrope text-[#111827] selection:bg-[#E31B23] selection:text-white">
+    <div className="rd flex min-h-screen flex-col selection:bg-[var(--rd-accent)] selection:text-white">
       {/* Without JavaScript the scroll-reveal start state would hide content, so show everything. */}
       <noscript>
         <style>{`.rj-reveal{opacity:1!important;transform:none!important}.rj-underline{transform:scaleX(1)!important}`}</style>
@@ -42,22 +42,17 @@ export default function RealMarathonHomePage() {
         <HeroBento />
         <FactsMarquee />
 
-        <section aria-label="Find anything" className="relative z-20 w-full bg-white px-4 pb-4 pt-12 sm:pt-14">
-          <Reveal>
-            <h2 className="mb-5 text-center font-barlow text-3xl font-black uppercase tracking-tight text-[#111827] sm:text-4xl">Find anything</h2>
-            <SearchField />
-          </Reveal>
-        </section>
-        <HillDivider fill="#F8F8F6" />
-
-        <StatsStrip />
-        <JourneyCards />
+        <QuickBand />
         <RaceCategories />
+        <RolesHub />
+        <HowItWorks />
+        <PlatformFeatures />
         <CourseMap />
-        <ClubsSpotlight />
+        <WhyRajgir />
         <Amenities />
+        <ClubsSpotlight />
         <Partners />
-        <Stories />
+        <Faq />
         <Newsletter />
       </main>
 

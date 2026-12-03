@@ -10,21 +10,23 @@ const FACTS = [
   { icon: "heartpulse" as const, text: "Medical aid every 1.5 km" },
 ];
 
-/** Slim scrolling band under the hero with the event's headline facts (all taken from the existing page copy). */
+/** Dark ticker under the hero: bold white facts, each with its animated icon in a round badge, edges fading out. */
 export function FactsMarquee() {
   return (
-    <div className="border-y border-[#F3DFA8] bg-gradient-to-r from-[#FFF9EF] via-white to-[#FFF9EF] py-3" aria-label="Event highlights">
-      <Marquee speed={46}>
-        {FACTS.map((f) => {
-          return (
-            <span key={f.text} className="mx-6 inline-flex items-center gap-2.5 whitespace-nowrap text-xs font-extrabold uppercase tracking-[0.14em] text-[#374151]">
-              <SiteIcon name={f.icon} className="h-6 w-6 text-[#C78A12]" accent="#E31B23" />
+    <div className="mt-0 bg-[var(--rd-ink)] py-3 sm:mt-10" aria-label="Event highlights">
+      <div style={{ maskImage: "linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent)", WebkitMaskImage: "linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent)" }}>
+        <Marquee speed={55}>
+          {FACTS.map((f) => (
+            <span key={f.text} className="mx-5 inline-flex items-center gap-3 whitespace-nowrap text-[14px] font-medium text-white">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/15">
+                <SiteIcon name={f.icon} className="h-5 w-5" accent="#FF8A8F" />
+              </span>
               {f.text}
-              <span className="ml-6 h-1.5 w-1.5 rotate-45 bg-[#E31B23]" aria-hidden />
+              <span className="ml-5 h-1.5 w-1.5 rotate-45 bg-[var(--rd-accent)]" aria-hidden />
             </span>
-          );
-        })}
-      </Marquee>
+          ))}
+        </Marquee>
+      </div>
     </div>
   );
 }

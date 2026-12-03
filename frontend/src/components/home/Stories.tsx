@@ -9,38 +9,36 @@ const STORIES = [
   { icon: "highfive" as const, from: "#15803D", to: "#34D399", title: "Voices from the Trail: Meet the Rajgir Volunteer Crew", category: "Community", readTime: "3 Min Read", date: "September 2026", summary: "Over 400 local youth and college students undergo emergency logistics and sports event management training to power race day." },
 ];
 
-/** Editorial stories: three cards with a coloured header and a "coming soon" tag (the articles are not published yet). */
+/** Editorial stories: three light cards with a "coming soon" tag (the articles are not published yet). */
 export function Stories() {
   return (
-    <section className="w-full border-t border-[#E5E7EB] bg-[#F8F8F6] py-20" aria-labelledby="stories-heading">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+    <section className="rd-section" aria-labelledby="stories-heading">
+      <div className="rd-wrap">
         <div id="stories-heading">
           <SectionHeading eyebrow="Stories from Rajgir" title="Heritage, training & community" subtitle="Stories, training guides and updates from the road to race day." />
         </div>
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-          {STORIES.map((s, i) => {
-            return (
-              <Reveal key={s.title} index={i}>
-                <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_18px_42px_rgba(17,24,39,0.12)]">
-                  <div className="relative flex h-32 items-end justify-between overflow-hidden p-5" style={{ background: `linear-gradient(135deg, ${s.from}, ${s.to})` }}>
-                    <SiteIcon name={s.icon} className="absolute -right-4 -top-4 h-36 w-36 text-white/25 transition-transform duration-500 group-hover:rotate-6 group-hover:scale-110" accent="#FFFFFF" />
-                    <span className="relative rounded-full bg-white/90 px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-[#111827]">{s.category}</span>
-                    <span className="relative rounded-full bg-black/30 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-widest text-white backdrop-blur-sm">Coming soon</span>
-                  </div>
-                  <div className="flex flex-1 flex-col p-6">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#9CA3AF]">
-                      {s.date} · {s.readTime}
-                    </p>
-                    <h3 className="mt-2 text-lg font-extrabold leading-snug text-[#111827]">{s.title}</h3>
-                    <p className="mt-2 flex-1 text-sm leading-relaxed text-[#4B5563]">{s.summary}</p>
-                  </div>
-                </article>
-              </Reveal>
-            );
-          })}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          {STORIES.map((s, i) => (
+            <Reveal key={s.title} index={i}>
+              <article className="rd-card group flex h-full flex-col p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rd-icon !h-9 !w-9" aria-hidden>
+                    <SiteIcon name={s.icon} className="h-5 w-5" accent={s.from} />
+                  </span>
+                  <span className="rounded-full bg-[var(--rd-soft)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--rd-mute)]">Coming soon</span>
+                </div>
+                <p className="rd-label mt-4">{s.category}</p>
+                <h3 className="rd-h3 mt-1 leading-snug">{s.title}</h3>
+                <p className="mt-1.5 line-clamp-2 flex-1 text-[13px] leading-5">{s.summary}</p>
+                <p className="rd-small mt-3">
+                  {s.date} · {s.readTime}
+                </p>
+              </article>
+            </Reveal>
+          ))}
         </div>
-        <div className="mt-8 text-center">
-          <Link href="/contact" className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#E31B23] hover:text-[#B5121B]">
+        <div className="mt-6">
+          <Link href="/contact" className="rd-link">
             View all stories
             <SiteIcon name="arrow" className="h-3 w-3" />
           </Link>

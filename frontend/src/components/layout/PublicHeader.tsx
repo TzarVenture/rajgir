@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FaBars, FaTimes, FaUserCircle } from "react-icons/fa";
+import { FaBars, FaTimes } from "react-icons/fa";
 import { LuSearch } from "react-icons/lu";
 import { DEAD_ZONE, TOP_ZONE, nextMenuVisible } from "@/lib/headerScroll";
 import { useHeaderUser } from "@/components/layout/HeaderAuth";
@@ -12,7 +12,8 @@ import { MobileDrawer } from "./MobileDrawer";
 import { NotificationBell } from "./NotificationBell";
 import { AvatarMenu } from "./AvatarMenu";
 import { UtilityBar } from "./UtilityBar";
-import { useRegisterSearch, useSearch } from "@/components/search/SearchContext";
+import { useRegisterSearch } from "@/components/search/SearchContext";
+import { SearchDialog } from "@/components/search/SearchDialog";
 import { SearchBox } from "@/components/search/SearchBox";
 
 /** Auth buttons: same height and shape, text only. Log in is a fine ink outline that fills on hover; Sign up is solid brand red. */
@@ -46,13 +47,14 @@ export default function PublicHeader({ hasPreviewBanner = false }: PublicHeaderP
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [menuVisible, setMenuVisible] = useState(true);
-  const [phoneSearch, setPhoneSearch] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const lastY = useRef(0);
   const menuOpen = useRef(false);
   const menuShown = useRef(true);
 
-  const { open: openSearch } = useSearch();
   const closeMobile = useCallback(() => setMobileOpen(false), []);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
+  const openSearch = useCallback(() => setSearchOpen(true), []);
   const onMenuOpenChange = useCallback((open: boolean) => {
     menuOpen.current = open;
     if (open) {
@@ -85,17 +87,16 @@ export default function PublicHeader({ hasPreviewBanner = false }: PublicHeaderP
     };
   }, []);
 
-  // Close the mobile drawer and the phone search row on route change
+  // Close the mobile drawer on route change
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMobileOpen(false);
-    setPhoneSearch(false);
   }, [pathname]);
 
-  // "Open search" (Ctrl/Cmd+K, drawer item): on phones there is no always-visible field, so expand the row.
+  // "Open search" (Ctrl/Cmd+K): below the desktop breakpoint there is no inline field, so open the pop-up search.
   useRegisterSearch(() => {
-    if (typeof window === "undefined" || window.innerWidth >= 640) return false;
-    setPhoneSearch(true);
+    if (typeof window === "undefined" || window.innerWidth >= 1280) return false;
+    setSearchOpen(true);
     return true;
   });
 
@@ -114,7 +115,7 @@ export default function PublicHeader({ hasPreviewBanner = false }: PublicHeaderP
         {/* Row 2: logo | search | auth (always visible, solid white) */}
         <div className={`relative z-10 border-b border-[#EFE6D2] bg-white transition-shadow duration-300 ${scrolled && !menuVisible ? "shadow-[0_4px_12px_rgba(60,40,10,0.05)]" : ""}`}>
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between gap-3 xl:grid xl:h-[76px] xl:grid-cols-[1fr_minmax(0,560px)_1fr] xl:gap-8">
+          <div className="flex h-14 items-center justify-between gap-3 sm:h-16 xl:grid xl:h-[76px] xl:grid-cols-[1fr_minmax(0,560px)_1fr] xl:gap-8">
             {/* Brand: the same logo as the Coming Soon page, logo only (no text) */}
             <Link href="/" aria-label="Rajgir Marathon home" className="group flex shrink-0 items-center focus:outline-none xl:justify-self-start">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -148,16 +149,16 @@ export default function PublicHeader({ hasPreviewBanner = false }: PublicHeaderP
               )}
             </div>
 
-            {/* Mobile / tablet cluster */}
-            <div className="flex shrink-0 items-center gap-1.5 xl:hidden">
+            {/* Mobile / tablet cluster: search (pop-up), Log in, menu */}
+            <div className="flex shrink-0 items-center gap-1 xl:hidden">
               <button
                 type="button"
-                onClick={() => setPhoneSearch((o) => !o)}
+                onClick={openSearch}
                 aria-label="Search"
-                aria-expanded={phoneSearch}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F3F4F6] text-[#111827] transition-colors hover:bg-[#E5E7EB] hover:text-[#E31B23] sm:hidden"
+                aria-haspopup="dialog"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#111827] transition-colors hover:bg-[#F3F4F6] hover:text-[#E31B23]"
               >
-                <LuSearch className="text-lg" aria-hidden />
+                <LuSearch className="text-[22px]" aria-hidden />
               </button>
               {user ? (
                 <>
@@ -165,33 +166,21 @@ export default function PublicHeader({ hasPreviewBanner = false }: PublicHeaderP
                   <AvatarMenu name={user.name} role={user.role} status={user.status} compact />
                 </>
               ) : (
-                <Link href="/login" aria-label="Log in" className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-b from-[#F0343C] to-[#CF1018] text-white transition-colors hover:from-[#E6252D] hover:to-[#B80E15]">
-                  <FaUserCircle className="text-lg" />
+                <Link href="/login" className="inline-flex h-10 items-center rounded-full border border-[#212121]/80 px-4 text-[13px] font-bold text-[#212121] transition-colors hover:bg-[#212121] hover:text-white">
+                  Log in
                 </Link>
               )}
               <button
                 type="button"
                 onClick={() => setMobileOpen((o) => !o)}
                 aria-expanded={mobileOpen}
-                aria-label="Toggle navigation menu"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F3F4F6] text-[#111827] transition-colors hover:bg-[#E5E7EB] hover:text-[#E31B23] focus:outline-none"
+                aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+                className="flex h-11 w-11 items-center justify-center rounded-full text-[#111827] transition-colors hover:bg-[#F3F4F6] hover:text-[#E31B23] focus:outline-none"
               >
-                {mobileOpen ? <FaTimes className="text-lg" /> : <FaBars className="text-lg" />}
+                {mobileOpen ? <FaTimes className="text-xl" /> : <FaBars className="text-xl" />}
               </button>
             </div>
           </div>
-
-          {/* Tablet: search on its own row */}
-          <div className="hidden pb-3 sm:block xl:hidden">
-            <SearchBox typing shortcut />
-          </div>
-
-          {/* Phone: the search icon expands this row (results open under it) */}
-          {phoneSearch ? (
-            <div className="rj-search-pop pb-3 sm:hidden">
-              <SearchBox autoFocus placeholder="Search races, hotels, results…" />
-            </div>
-          ) : null}
         </div>
         </div>
 
@@ -217,7 +206,8 @@ export default function PublicHeader({ hasPreviewBanner = false }: PublicHeaderP
       {/* Keeps row 3's space at the top of the page (row 3 itself hangs over it) */}
       <div aria-hidden className={`hidden bg-white xl:block ${MENU_ROW}`} />
 
-      <MobileDrawer open={mobileOpen} onClose={closeMobile} user={user} onSearch={openSearch} />
+      <MobileDrawer open={mobileOpen} onClose={closeMobile} user={user} />
+      {searchOpen ? <SearchDialog onClose={closeSearch} /> : null}
     </>
   );
 }
