@@ -1,20 +1,9 @@
 import Link from "next/link";
-import type { IconType } from "react-icons";
-import {
-  FaArrowLeft,
-  FaAward,
-  FaBuilding,
-  FaBullhorn,
-  FaGraduationCap,
-  FaHandsHelping,
-  FaHotel,
-  FaRunning,
-  FaStore,
-  FaUsers,
-} from "react-icons/fa";
+import { LuArrowLeft } from "react-icons/lu";
 import AuthShell from "@/components/auth/AuthShell";
+import { RoleChooser } from "@/components/auth/RoleChooser";
 import { cancelPendingRegistration } from "@/app/actions/auth";
-import { ACCOUNT_TYPES, type RoleOption } from "@/lib/auth/roles";
+import { ACCOUNT_TYPES } from "@/lib/auth/roles";
 import { getCurrentUser, getPendingRegistration } from "@/lib/auth/session";
 
 export const metadata = {
@@ -22,116 +11,70 @@ export const metadata = {
   description: "Choose how you want to take part in the Rajgir Marathon 2027.",
 };
 
-const ICONS: Record<RoleOption["icon"], IconType> = {
-  runner: FaRunning,
-  volunteer: FaHandsHelping,
-  influencer: FaBullhorn,
-  team: FaUsers,
-  corporate: FaBuilding,
-  school: FaGraduationCap,
-  sponsor: FaAward,
-  vendor: FaStore,
-  tourism: FaHotel,
-};
-
 /**
  * "What do you want to register as?" Every card is a plain link to that registration page, which handles
  * sign-in/sign-up itself. Nothing is saved here.
  */
 export default async function RegisterChooserPage() {
-  const [user, pending] = await Promise.all([
-    getCurrentUser(),
-    getPendingRegistration(),
-  ]);
+  const [user, pending] = await Promise.all([getCurrentUser(), getPendingRegistration()]);
 
-  const isAuthenticated = user && !user.isPending;
+  const isAuthenticated = Boolean(user && !user.isPending);
 
   return (
-    <AuthShell width="wide">
-      <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-xl shadow-gray-200/50 sm:p-8">
-        {pending ? (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
-            <Link
-              href="/signup"
-              className="inline-flex items-center gap-2 rounded-lg border border-[#E5E7EB] bg-neutral-50 px-3.5 py-1.5 text-xs font-semibold text-[#374151] hover:bg-neutral-100 hover:text-[#111827] transition"
-            >
-              <FaArrowLeft className="text-[11px] text-[#6B7280]" />
-              <span>Back to Account Details</span>
-            </Link>
-            <div className="flex items-center gap-2.5 text-xs text-[#6B7280]">
-              <span>
-                Staged registration for <strong className="font-semibold text-[#111827]">{pending.email}</strong>
-              </span>
-              <span>•</span>
-              <form action={cancelPendingRegistration} className="inline">
-                <button type="submit" className="font-medium text-[#E31B23] hover:underline cursor-pointer">
-                  Clear / Start fresh
-                </button>
-              </form>
-            </div>
-          </div>
-        ) : null}
-
-        <div className="mb-6 text-center">
-          <h1 className="font-barlow text-3xl font-black uppercase tracking-tight text-[#111827] sm:text-4xl">
-            {isAuthenticated ? `Welcome, ${user.name.split(" ")[0]}` : "Register for the marathon"}
-          </h1>
-          <p className="mt-1.5 text-sm text-[#4B5563]">
-            {pending
-              ? "Select how you want to participate to complete your registration."
-              : isAuthenticated
-              ? "Choose how you want to take part."
-              : "Choose how you want to take part. You will create a free account on the next step."}
-          </p>
+    <AuthShell width="full">
+      {pending ? (
+        <div className="mx-auto mb-5 flex w-fit max-w-full items-center gap-1 rounded-full border border-[#E8E8EC] bg-white p-1 pr-1.5 text-[13px] shadow-[0_1px_2px_rgba(22,22,26,.04)]">
+          <Link
+            href="/signup"
+            aria-label="Back to account details"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#4A4A55] transition-colors hover:bg-[#F7F7F8] hover:text-[#16161A]"
+          >
+            <LuArrowLeft className="h-4 w-4" aria-hidden />
+          </Link>
+          <span className="flex min-w-0 items-center gap-2 px-1">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#16161A] text-[11px] font-semibold uppercase text-white" aria-hidden>
+              {pending.email.charAt(0)}
+            </span>
+            <span className="truncate font-medium text-[#16161A]">{pending.email}</span>
+          </span>
+          <span className="mx-1 h-4 w-px shrink-0 bg-[#E8E8EC]" aria-hidden />
+          <form action={cancelPendingRegistration} className="shrink-0">
+            <button type="submit" className="h-8 cursor-pointer rounded-full px-3 font-medium text-[#4A4A55] transition-colors hover:bg-[#FDECEC] hover:text-[#E31B23]">
+              Clear details
+            </button>
+          </form>
         </div>
+      ) : null}
 
-        <div className="space-y-7">
-          {ACCOUNT_TYPES.map((type) => (
-            <section key={type.id} aria-labelledby={`type-${type.id}`}>
-              <div className="mb-3">
-                <h2 id={`type-${type.id}`} className="text-sm font-extrabold uppercase tracking-wider text-[#111827]">
-                  {type.title}
-                </h2>
-                <p className="text-xs text-[#6B7280]">{type.description}</p>
-              </div>
+      <header className="mb-5 text-center sm:mb-6">
+        <h1 className="text-[24px] font-semibold leading-8 tracking-[-0.02em] text-[#16161A] sm:text-[30px] sm:leading-9">
+          {isAuthenticated && user ? `Welcome, ${user.name.split(" ")[0]}` : "Register Here"}
+        </h1>
+        <p className="mx-auto mt-1 max-w-xl text-[14px] leading-6 text-[#4A4A55]">
+          {isAuthenticated
+            ? "Choose how you want to take part."
+            : "Pick the role that fits you. A free account takes a minute."}
+        </p>
 
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                {type.roles.map((role) => {
-                  const Icon = ICONS[role.icon];
-                  return (
-                    <Link
-                      key={role.value}
-                      href={role.registerPath}
-                      className="group flex flex-col rounded-xl border border-[#E5E7EB] bg-white p-4 transition hover:border-[#E31B23] hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#E31B23]"
-                    >
-                      <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-[#FEE2E2] text-base text-[#E31B23]">
-                        <Icon />
-                      </span>
-                      <span className="text-base font-extrabold text-[#111827]">{role.title}</span>
-                      <span className="mt-1 text-xs leading-relaxed text-[#4B5563]">{role.description}</span>
-                      <span
-                        className={`mt-3 inline-flex w-fit rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
-                          role.approval === "instant" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
-                        }`}
-                      >
-                        {role.approval === "instant" ? "Active right away" : "Needs organizer approval"}
-                      </span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
-        </div>
+      </header>
 
+      <RoleChooser groups={ACCOUNT_TYPES} />
+
+      <div className="mt-6 flex flex-col items-center gap-1 border-t border-[#E8E8EC] pt-4 text-[14px] text-[#4A4A55] sm:flex-row sm:justify-center sm:gap-6">
         {!isAuthenticated ? (
-          <p className="mt-7 border-t border-[#E5E7EB] pt-5 text-center text-sm text-[#4B5563]">
+          <p>
             Already have an account?{" "}
-            <Link href="/login" className="font-bold text-[#E31B23] hover:underline">
+            <Link href="/login" className="font-semibold text-[#E31B23] hover:underline">
               Sign in
             </Link>
           </p>
         ) : null}
+        <p>
+          Not sure which role?{" "}
+          <Link href="/how-it-works" className="font-semibold text-[#16161A] underline-offset-2 hover:underline">
+            See how it works
+          </Link>
+        </p>
       </div>
     </AuthShell>
   );

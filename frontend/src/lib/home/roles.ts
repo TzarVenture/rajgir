@@ -21,7 +21,7 @@ export interface HomeRole {
   blurb: string;
 }
 
-const LOOK: Record<HomeRoleId, { color: string; icon: SiteIconName; name: string; blurb: string }> = {
+export const LOOK: Record<HomeRoleId, { color: string; icon: SiteIconName; name: string; blurb: string }> = {
   runner: { color: "#E31B23", icon: "runner", name: "Runner", blurb: "Run from 3K to 42.2K" },
   volunteer: { color: "#15803D", icon: "highfive", name: "Volunteer", blurb: "Join the race-day crew" },
   influencer: { color: "#C026D3", icon: "flag", name: "Creator", blurb: "Cover the race, run campaigns" },

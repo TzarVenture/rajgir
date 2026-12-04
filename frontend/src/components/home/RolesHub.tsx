@@ -1,21 +1,9 @@
 import Link from "next/link";
 import { LuArrowRight } from "react-icons/lu";
-import { HOME_ROLES, type HomeRoleId } from "@/lib/home/roles";
+import { HOME_ROLES } from "@/lib/home/roles";
+import { PHOTO } from "@/lib/home/rolePhotos";
 import { Reveal } from "./Reveal";
 import { SectionHeading } from "./SectionHeading";
-
-/** Real event photos per role (the library has six, so a few roles share one with a different crop). */
-const PHOTO: Record<HomeRoleId, { src: string; pos: string }> = {
-  runner: { src: "/images/runnerCard.jpg", pos: "50% 40%" },
-  volunteer: { src: "/images/volunteerCard.jpg", pos: "50% 30%" },
-  influencer: { src: "/images/home/hero-scene.jpg", pos: "20% 60%" },
-  team: { src: "/images/home/tile-runners.jpg", pos: "50% 50%" },
-  corporate: { src: "/images/home/tile-valley.jpg", pos: "20% 60%" },
-  school: { src: "/images/home/tile-runners.jpg", pos: "85% 70%" },
-  sponsor: { src: "/images/home/hero-scene.jpg", pos: "80% 50%" },
-  vendor: { src: "/images/home/tile-valley.jpg", pos: "80% 50%" },
-  tourism: { src: "/images/home/tile-heritage.jpg", pos: "50% 40%" },
-};
 
 /** Nine role dots circling the event mark: the closing tile of the grid. */
 function Orbit() {
