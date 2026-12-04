@@ -42,7 +42,8 @@ interface Reg {
   id: string;
   userId: string;
   registrationNumber: string;
-  distance: string;
+  /** Category relation (race_categories), as Prisma returns it with include. */
+  raceCategory: { distance: string };
   netAmount: number;
   paymentStatus: string;
   paidAt: Date | null;
@@ -75,7 +76,7 @@ class FakePayPrisma {
       id: randomUUID(),
       userId,
       registrationNumber: `RJG-2027-10K-${1000 + this.regs.length}`,
-      distance: '10 KM',
+      raceCategory: { distance: '10 KM' },
       netAmount,
       paymentStatus: 'PENDING',
       paidAt: null,

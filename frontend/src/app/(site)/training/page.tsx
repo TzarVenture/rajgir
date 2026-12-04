@@ -3,6 +3,7 @@ import { LuBanana, LuBot, LuDroplets, LuPersonStanding } from "react-icons/lu";
 import SiteHeader from "@/components/layout/SiteHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
 import { Badge, Breadcrumb, Card, PageHero } from "@/components/ui";
+import { loadRaceCategories } from "@/lib/raceCategories.server";
 import TrainingTools from "./TrainingTools";
 
 export const metadata: Metadata = {
@@ -43,7 +44,9 @@ const GUIDES = [
   },
 ];
 
-export default function TrainingPage() {
+export default async function TrainingPage() {
+  // Plans and pace tools cover the open race categories from the database.
+  const { categories } = await loadRaceCategories();
   return (
     <div className="flex min-h-screen w-full flex-col bg-white font-manrope text-charcoal-900">
       <SiteHeader />
@@ -56,7 +59,7 @@ export default function TrainingPage() {
             subtitle="Plans for every distance, a pace calculator with split times, and simple guides for hydration, nutrition and stretching."
           />
 
-          <TrainingTools />
+          <TrainingTools categories={categories.map((c) => c.ops)} />
 
           <h2 className="mb-4 mt-10 font-barlow text-2xl font-bold uppercase text-charcoal-900">Race-ready guides</h2>
           <div className="grid gap-4 md:grid-cols-3">

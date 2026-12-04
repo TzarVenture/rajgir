@@ -6,14 +6,13 @@ import type { ApiRunnerRegistration } from "@/lib/api";
 import { loadRunnerDashboard } from "@/lib/dashboardData";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { authContext, requireUser } from "@/lib/auth/session";
-import { raceCategories } from "@/lib/schemas/runnerRegistration";
 import {
   EVENT,
-  categoryOps,
   formatClock,
   formatDate,
   formatDateTime,
 } from "@/lib/event";
+import { runnerRaceDetails } from "@/lib/raceCategory";
 import { qrDataUrl, runnerQrPayload } from "@/lib/qr";
 import { Badge, Notice } from "@/components/ui";
 import { DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
@@ -47,8 +46,8 @@ export default async function RunnerBibPage() {
 
   const r: ApiRunnerRegistration = load.data;
   if (!isPaid(r.paymentStatus)) return <PaymentPending what="bib pass and QR code" />;
-  const ops = categoryOps(r.distance);
-  const category = raceCategories.find((c) => c.distance === r.distance);
+  const category = runnerRaceDetails(r);
+  const ops = category.ops;
   const fullName = `${r.firstName} ${r.lastName}`.trim();
   const startLabel = formatClock(ops.startTime);
   const qr = await qrDataUrl(runnerQrPayload(r.registrationNumber, r.qrCodeToken));

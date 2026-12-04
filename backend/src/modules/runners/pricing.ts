@@ -1,7 +1,10 @@
 /**
- * Authoritative race categories, add-ons and coupons.
- * The server computes every price; amounts sent by the browser are never trusted.
- * (The web app keeps a display copy in frontend/src/lib/schemas/runnerRegistration.ts. Keep both in sync.)
+ * Price calculation: add-ons and coupons. The server computes every price; amounts sent by the
+ * browser are never trusted.
+ *
+ * Race categories (distance, title, fee, minimum age, capacity, open/closed) are NOT defined here:
+ * they live in the race_categories table, managed by staff in the admin console. Callers load the
+ * category from the database and pass it to quoteCategory().
  */
 export interface RaceCategory {
   distance: string;
@@ -9,14 +12,6 @@ export interface RaceCategory {
   fee: number;
   minAge: number;
 }
-
-export const RACE_CATEGORIES: RaceCategory[] = [
-  { distance: '42.2 KM', title: 'Full Heritage Marathon', fee: 1999, minAge: 18 },
-  { distance: '21.1 KM', title: 'Half Marathon', fee: 1499, minAge: 18 },
-  { distance: '10 KM', title: 'Rajgir Hill Challenge', fee: 999, minAge: 15 },
-  { distance: '5 KM', title: 'Heritage Dream Run', fee: 699, minAge: 10 },
-  { distance: '3 KM', title: 'Family & Kids Fun Run', fee: 499, minAge: 5 },
-];
 
 export interface Addon {
   id: string;
@@ -60,10 +55,4 @@ export function quoteCategory(category: RaceCategory, addonIds: string[] = [], c
     net: Math.max(1, gross - discount),
     coupon: discount > 0 ? coupon : null,
   };
-}
-
-export function quotePrice(distance: string, addonIds: string[] = [], couponInput?: string): PriceQuote | null {
-  const category = RACE_CATEGORIES.find((c) => c.distance === distance);
-  if (!category) return null;
-  return quoteCategory(category, addonIds, couponInput);
 }

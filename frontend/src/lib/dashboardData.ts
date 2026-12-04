@@ -39,6 +39,8 @@ function runnerFromProfile(p: Record<string, unknown>): ApiRunnerRegistration {
     registrationNumber: str(p.registrationNumber),
     distance: str(p.distance),
     raceTitle: str(p.raceTitle),
+    raceCategory:
+      p.raceCategory && typeof p.raceCategory === "object" ? (p.raceCategory as ApiRunnerRegistration["raceCategory"]) : undefined,
     baseFee: num(p.baseFee),
     firstName: str(p.firstName),
     lastName: str(p.lastName),

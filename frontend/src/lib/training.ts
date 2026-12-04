@@ -1,4 +1,4 @@
-import { EVENT, IST_OFFSET, categoryOps } from "@/lib/event";
+import { EVENT, IST_OFFSET, type CategoryOps } from "@/lib/event";
 
 /**
  * General build-up plan per race category: base, build, peak and taper phases,
@@ -36,8 +36,8 @@ const FOCUS: Record<TrainingPhase, string> = {
   "Race week": "Short easy runs only; collect your kit at the expo and rest.",
 };
 
-export function trainingPlan(distance: string, now = new Date()): TrainingStatus {
-  const ops = categoryOps(distance);
+/** `ops` is the race category's details (categoryOps in lib/raceCategory.ts), from the database. */
+export function trainingPlan(ops: CategoryOps, now = new Date()): TrainingStatus {
   const n = ops.planWeeks;
   const raceDay = new Date(`${EVENT.raceDate}T00:00:00${IST_OFFSET}`);
   const planStart = new Date(raceDay.getTime() - (n * 7 - 1) * DAY);

@@ -11,12 +11,12 @@ import {
   TAX,
   ageCategory,
   ageOnRaceDay,
-  categoryOps,
   formatDate,
   formatINR,
   nowMs,
   startDateTime,
 } from "@/lib/event";
+import { runnerRaceDetails } from "@/lib/raceCategory";
 import { gstBreakdown, computeCertificate } from "@/lib/runnerDashboardHelpers";
 import { Badge, Notice } from "@/components/ui";
 import { SectionCard } from "@/components/dashboard/DashboardParts";
@@ -50,11 +50,11 @@ export default async function RunnerInvoicePage() {
 
   const r: ApiRunnerRegistration = load.data;
   if (!isPaid(r.paymentStatus)) return <PaymentPending what="invoice" />;
-  const ops = categoryOps(r.distance);
+  const ops = runnerRaceDetails(r).ops;
   const fullName = `${r.firstName} ${r.lastName}`.trim();
   const age = ageOnRaceDay(r.dateOfBirth);
-  const ageGroup = r.result?.ageCategory ?? ageCategory(r.gender, age, r.distance);
-  const startIso = startDateTime(r.distance);
+  const ageGroup = r.result?.ageCategory ?? ageCategory(r.gender, age, ops.timed);
+  const startIso = startDateTime(ops.startTime);
   const raceOver = nowMs() > new Date(startIso).getTime() + ops.cutoffMinutes * 60_000;
 
   const addons = Array.isArray(r.selectedAddons) ? r.selectedAddons : [];

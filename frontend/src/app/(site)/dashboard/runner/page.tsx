@@ -17,12 +17,10 @@ import type { ApiRunnerRegistration } from "@/lib/api";
 import { loadRunnerDashboard } from "@/lib/dashboardData";
 import { ActionItems, RegistrationMissing, type ActionItem } from "@/components/dashboard/ActionItems";
 import { authContext, requireUser } from "@/lib/auth/session";
-import { raceCategories } from "@/lib/schemas/runnerRegistration";
 import {
   EVENT,
   ageCategory,
   ageOnRaceDay,
-  categoryOps,
   formatClock,
   formatCutoff,
   formatDate,
@@ -33,6 +31,7 @@ import {
   startDateTime,
 } from "@/lib/event";
 import { trainingPlan } from "@/lib/training";
+import { runnerRaceDetails } from "@/lib/raceCategory";
 import { hhmmToSeconds, addMinutes, computeCertificate } from "@/lib/runnerDashboardHelpers";
 import { Badge, Card, Notice } from "@/components/ui";
 import { PAY_PAGE, isPaid } from "@/lib/payments";
@@ -81,17 +80,18 @@ export default async function RunnerDashboard() {
 
   const r: ApiRunnerRegistration = load.data;
   const limited = load.limited;
-  const ops = categoryOps(r.distance);
-  const category = raceCategories.find((c) => c.distance === r.distance);
+  // Race details come from the runner's category in the race_categories table.
+  const category = runnerRaceDetails(r);
+  const ops = category.ops;
   const fullName = `${r.firstName} ${r.lastName}`.trim();
   const age = ageOnRaceDay(r.dateOfBirth);
-  const ageGroup = r.result?.ageCategory ?? ageCategory(r.gender, age, r.distance);
-  const startIso = startDateTime(r.distance);
+  const ageGroup = r.result?.ageCategory ?? ageCategory(r.gender, age, ops.timed);
+  const startIso = startDateTime(ops.startTime);
   const startLabel = formatClock(ops.startTime);
   const raceOver = nowMs() > new Date(startIso).getTime() + ops.cutoffMinutes * 60_000;
   const targetSeconds = ops.timed ? hhmmToSeconds(r.estimatedFinishTime) : null;
   const addons = Array.isArray(r.selectedAddons) ? r.selectedAddons : [];
-  const training = trainingPlan(r.distance);
+  const training = trainingPlan(ops);
 
   const { certificate, lockedReason } = computeCertificate(r, fullName, ageGroup, ops, raceOver);
 
