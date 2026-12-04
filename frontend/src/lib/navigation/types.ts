@@ -46,6 +46,8 @@ export interface DashNavItem {
   features?: string[];
   /** A real page file already exists at `href`; no placeholder route is generated for it. */
   existing?: boolean;
+  /** Route remains valid, but the link is omitted from the sidebar to avoid duplicate entries. */
+  hidden?: boolean;
 }
 
 /** What the shared ModulePage placeholder renders. */

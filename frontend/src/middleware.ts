@@ -51,6 +51,7 @@ const LEGACY_PUBLIC_PREFIXES = [
   "/register/influencer",
   "/api/forms",
   "/api/influencer",
+  "/api/events",
 ];
 
 function isLegacyPublic(pathname: string): boolean {

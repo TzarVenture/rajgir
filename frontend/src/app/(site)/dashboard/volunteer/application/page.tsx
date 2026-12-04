@@ -16,6 +16,7 @@ import {
 } from "react-icons/lu";
 import { getVolunteerDashboardContext } from "@/lib/volunteerDashboard";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
+import { VolunteerReappealButton } from "@/components/dashboard/VolunteerReappealButton";
 import { Badge, Card, Notice } from "@/components/ui";
 import { DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
 import { EVENT, formatDate, formatDateTime } from "@/lib/event";
@@ -109,8 +110,9 @@ export default async function VolunteerApplicationPage() {
                 <Badge tone="error">Not Accepted</Badge>
               </div>
               <p className="text-xs sm:text-sm text-red-900 leading-relaxed">
-                Thank you for your interest in volunteering. We reached maximum capacity for <strong>{v.rolePreference}</strong>. You can withdraw this application below to register as a participant runner.
+                Your volunteer application was not accepted for <strong>{v.rolePreference}</strong>. Volunteer check-in, attendance, and station tools remain disabled. You can submit a re-appeal below for the organizing committee to review your application again.
               </p>
+              <VolunteerReappealButton className="pt-2" />
             </div>
           </div>
         </div>

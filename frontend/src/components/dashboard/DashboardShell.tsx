@@ -65,6 +65,7 @@ export interface DashboardNavItem {
   href: string;
   label: string;
   icon: keyof typeof ICONS | NavIconKey;
+  group?: string;
 }
 
 function isActive(pathname: string, href: string) {
@@ -88,39 +89,57 @@ function isActive(pathname: string, href: string) {
 }
 
 function NavList({ items, pathname, onNavigate }: { items: DashboardNavItem[]; pathname: string; onNavigate?: () => void }) {
+  const groups: { group: string; items: DashboardNavItem[] }[] = [];
+  for (const item of items) {
+    const name = item.group ?? "";
+    let g = groups.find((x) => x.group === name);
+    if (!g) {
+      g = { group: name, items: [] };
+      groups.push(g);
+    }
+    g.items.push(item);
+  }
+
   return (
-    <nav aria-label="Dashboard">
-      <ul className="space-y-1">
-        {items.map((item) => {
-          const Icon = item.icon in ICONS ? ICONS[item.icon as keyof typeof ICONS] : NAV_ICONS[item.icon as NavIconKey];
-          const active = isActive(pathname, item.href);
-          return (
-            <li key={item.href}>
-              <Link
-                href={item.href}
-                onClick={onNavigate}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex min-h-11 items-center gap-3 rounded-btn px-3 text-sm font-semibold transition-colors",
-                  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-red",
-                  active ? "bg-brand-red-light text-brand-red-dark" : "text-charcoal-700 hover:bg-charcoal-100"
-                )}
-              >
-                <Icon className="h-5 w-5 shrink-0" aria-hidden />
-                {item.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+    <nav aria-label="Dashboard" className="space-y-5">
+      {groups.map((g) => (
+        <div key={g.group || "_default"}>
+          {g.group ? (
+            <p className="mb-1.5 px-3 text-[11px] font-bold uppercase tracking-wider text-charcoal-400">{g.group}</p>
+          ) : null}
+          <ul className="space-y-1">
+            {g.items.map((item) => {
+              const Icon = item.icon in ICONS ? ICONS[item.icon as keyof typeof ICONS] : NAV_ICONS[item.icon as NavIconKey];
+              const active = isActive(pathname, item.href);
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex min-h-10 items-center gap-3 rounded-btn px-3 text-sm font-semibold transition-colors",
+                      "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-red",
+                      active ? "bg-brand-red-light text-brand-red-dark" : "text-charcoal-700 hover:bg-charcoal-100"
+                    )}
+                  >
+                    <Icon className="h-4.5 w-4.5 shrink-0" aria-hidden />
+                    {item.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </nav>
   );
 }
 
-function Logo() {
+function Logo({ href = "/" }: { href?: string }) {
   return (
     <Link
-      href="/"
+      href={href}
       className="flex items-center rounded-btn focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-red"
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -134,12 +153,20 @@ export function DashboardShell({
   userName,
   roleLabel,
   logoutForm,
+  headerTitle = "Participant dashboard",
+  footerText = "Rajgir Marathon 2027 | Official participant portal | 1 user = 1 role policy enforced",
+  logoHref = "/",
+  publicSiteHref,
   children,
 }: {
   items: DashboardNavItem[];
   userName: string;
   roleLabel: string;
   logoutForm: ReactNode;
+  headerTitle?: string;
+  footerText?: string;
+  logoHref?: string;
+  publicSiteHref?: string;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -163,11 +190,22 @@ export function DashboardShell({
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col border-r border-charcoal-200 bg-white lg:flex">
         <div className="flex h-[68px] items-center border-b border-charcoal-200 px-5">
-          <Logo />
+          <Logo href={logoHref} />
         </div>
         <div className="flex-1 overflow-y-auto p-4">
           <NavList items={items} pathname={pathname} />
         </div>
+        {publicSiteHref ? (
+          <div className="border-t border-charcoal-200 px-4 py-3">
+            <Link
+              href={publicSiteHref}
+              className="flex items-center justify-between rounded-btn px-3 py-2 text-xs font-semibold text-charcoal-600 hover:bg-charcoal-100 hover:text-charcoal-900"
+            >
+              <span>View public site</span>
+              <span aria-hidden>↗</span>
+            </Link>
+          </div>
+        ) : null}
       </aside>
 
       {/* Mobile drawer */}
@@ -186,7 +224,7 @@ export function DashboardShell({
             className="absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col bg-white"
           >
             <div className="flex h-[68px] items-center justify-between border-b border-charcoal-200 px-4">
-              <Logo />
+              <Logo href={logoHref} />
               <button
                 type="button"
                 onClick={() => setOpen(false)}
@@ -216,9 +254,9 @@ export function DashboardShell({
               <LuMenu className="h-5 w-5" aria-hidden />
             </button>
             <div className="lg:hidden">
-              <Logo />
+              <Logo href={logoHref} />
             </div>
-            <p className="hidden font-barlow text-xl font-bold text-charcoal-900 lg:block">Participant dashboard</p>
+            <p className="hidden font-barlow text-xl font-bold text-charcoal-900 lg:block">{headerTitle}</p>
           </div>
 
           <div className="flex items-center gap-3">
@@ -239,7 +277,7 @@ export function DashboardShell({
 
         <main className="mx-auto w-full max-w-[1440px] p-4 lg:p-8">{children}</main>
         <footer className="border-t border-charcoal-200 px-4 py-4 text-center text-xs text-charcoal-500 lg:px-8">
-          Rajgir Marathon 2027 | Official participant portal | 1 user = 1 role policy enforced
+          {footerText}
         </footer>
       </div>
     </div>

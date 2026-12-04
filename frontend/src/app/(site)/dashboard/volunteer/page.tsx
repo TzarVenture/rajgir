@@ -17,6 +17,7 @@ import {
 } from "react-icons/lu";
 import { getVolunteerDashboardContext, DUTY_LABELS } from "@/lib/volunteerDashboard";
 import { ActionItems, RegistrationMissing } from "@/components/dashboard/ActionItems";
+import { VolunteerReappealButton } from "@/components/dashboard/VolunteerReappealButton";
 import { Badge, Card, Notice, cn } from "@/components/ui";
 import { DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
 import { EVENT, formatDate, formatDateTime, formatTime } from "@/lib/event";
@@ -202,6 +203,15 @@ export default async function VolunteerDashboard() {
       </Card>
 
       {/* ---------- Top 4-KPI Metric Grid ---------- */}
+      {rejected ? (
+        <Notice tone="error" title="Your volunteer application was not accepted">
+          <p className="text-sm text-red-900">
+            Volunteer check-in, attendance, and station assignment tools are disabled. You can submit a re-appeal below to request another review from the organizers.
+          </p>
+          <VolunteerReappealButton className="mt-3" />
+        </Notice>
+      ) : null}
+
       <section aria-label="Executive Metrics" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 sm:gap-4">
         <ProfileTile
           label="Live Duty Status"

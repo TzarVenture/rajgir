@@ -33,7 +33,7 @@ export const isStaffRole = (role?: string | null): boolean => !!role && STAFF.ha
 
 /** The links shown under "Portal" in the profile menu: the admin console for staff, the role's dashboard otherwise. */
 export function portalItems(role?: string | null): DashNavItem[] {
-  if (isStaffRole(role)) return ADMIN_NAV;
+  if (isStaffRole(role)) return ADMIN_NAV.filter((i) => !i.hidden);
   const key = role ? ROLE_KEY[role] : undefined;
   return key ? roleNavItems(key, role) : [];
 }

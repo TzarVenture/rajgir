@@ -1,12 +1,12 @@
 import type { NavIconKey } from "./icons";
 import type { DashNavItem, NavPhase, NavStatus } from "./types";
 
-type Row = [slug: string, label: string, icon: NavIconKey, description: string, status?: NavStatus, phase?: NavPhase];
+type Row = [slug: string, label: string, icon: NavIconKey, description: string, hidden?: boolean, status?: NavStatus, phase?: NavPhase];
 
 const group =
   (name: string) =>
   (rows: Row[]): DashNavItem[] =>
-    rows.map(([slug, label, icon, description, status = "live", phase = "MVP"]) => ({
+    rows.map(([slug, label, icon, description, hidden = false, status = "live", phase = "MVP"]) => ({
       href: `/admin/${slug}`,
       label,
       icon,
@@ -14,32 +14,34 @@ const group =
       status,
       phase,
       group: name,
+      hidden,
     }));
 
 export const ADMIN_NAV: DashNavItem[] = [
   ...group("Overview")([
     ["dashboard", "Dashboard", "overview", "Key figures and everything that needs attention today."],
     ["approvals", "Approvals", "check", "Group and partner applications and 50+ runner quota appeals waiting for a decision."],
-    ["todays-registrations", "Today's Registrations", "registration", "Registrations received today with category and payment status."],
+    ["todays-registrations", "Today's Registrations", "registration", "Registrations received today with category and payment status.", true],
     ["revenue", "Revenue", "banknote", "Revenue by category, add-on and channel."],
-    ["check-ins", "Check-ins", "check", "Kit collection and race-day check-ins."],
+    ["check-ins", "Check-ins", "check", "Kit collection and race-day check-ins.", true],
     ["live-race", "Live Race", "radio", "Live race control: timing, incidents and alerts."],
     ["analytics", "Analytics", "chart", "Registration breakdown, sizing and conversion summary."],
   ]),
   ...group("Event Operations")([
     ["events", "Events", "flag", "Edit races, categories, fees, capacity and dates."],
-    ["registrations", "Registrations", "registration", "Search, verify, edit and export registrations; allocate bibs."],
+    ["registrations", "Registrations", "registration", "Search, verify, edit and export registrations; filter today's sign-ups, allot bibs and track kit check-ins."],
     ["volunteers", "Volunteers", "heart", "Approve volunteers, assign stations and track attendance."],
     ["media", "Media", "camera", "Media accreditation, press releases and assets."],
   ]),
   ...group("Partners & Commerce")([
     ["payments", "Payments", "payment", "Transactions, refunds, reconciliation and GST invoices."],
-    ["sponsors", "Sponsors", "handshake", "Sponsor proposals, packages and deliverables."],
-    ["vendors", "Vendors", "store", "Vendor verification and stall allocation."],
-    ["hotels", "Hotels", "hotel", "Hotel partners, rates and availability."],
-    ["tourism", "Tourism", "compass", "Packages, transport, guides and listings."],
-    ["schools", "Schools", "school", "School accounts and student uploads."],
-    ["corporates", "Corporates", "building", "Corporate accounts and employee registrations."],
+    ["partners", "Partners & Groups", "handshake", "All sponsor, vendor, hotel, tourism, school and corporate applications."],
+    ["sponsors", "Sponsors", "handshake", "Sponsor proposals, packages and deliverables.", true],
+    ["vendors", "Vendors", "store", "Vendor verification and stall allocation.", true],
+    ["hotels", "Hotels", "hotel", "Hotel partners, rates and availability.", true],
+    ["tourism", "Tourism", "compass", "Packages, transport, guides and listings.", true],
+    ["schools", "Schools", "school", "School accounts and student uploads.", true],
+    ["corporates", "Corporates", "building", "Corporate accounts and employee registrations.", true],
     ["influencers", "Influencers", "camera", "Creator applications, campaigns and payouts."],
   ]),
   ...group("Content & Communication")([

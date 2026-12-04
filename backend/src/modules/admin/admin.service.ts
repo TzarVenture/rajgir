@@ -1,16 +1,19 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { AccountStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { IDENTITY_SELECT, displayName, identityOf } from '../users/users.service';
+import { SupabaseService } from '../supabase/supabase.service';
+import { IDENTITY_SELECT, cleanNamePart, displayName, identityOf, normalizeEmail, normalizeMobile } from '../users/users.service';
 import type {
   AppealType,
   ApplicationType,
+  CreateAdminUserDto,
   CreateMediaDto,
   CreateNotificationDto,
   CreatePaymentDto,
   CreateSupportTicketDto,
   Decision,
   UpdateAdminPermissionsDto,
+  UpdateAdminUserDto,
   UpdateSupportTicketDto,
   UpsertCmsBlockDto,
   UpsertEventCategoryDto,
@@ -36,7 +39,10 @@ async function orNotFound<T>(what: string, op: Promise<T>): Promise<T> {
 
 @Injectable()
 export class AdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly supabase?: SupabaseService,
+  ) {}
 
   async getPlatformOverview() {
     const [
@@ -114,10 +120,10 @@ export class AdminService {
     };
   }
 
-  async listUsers(limit = 100) {
+  async listUsers(limit = 500) {
     return this.prisma.user.findMany({
       take: limit,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ role: 'asc' }, { firstName: 'asc' }, { createdAt: 'desc' }],
       select: {
         id: true,
         firstName: true,
@@ -130,6 +136,199 @@ export class AdminService {
         createdAt: true,
       },
     });
+  }
+
+  async createUser(dto: CreateAdminUserDto, actor: AdminActor) {
+    const firstName = cleanNamePart(dto.firstName);
+    const lastName = cleanNamePart(dto.lastName);
+    const email = normalizeEmail(dto.email);
+    if (!firstName || !lastName) throw new BadRequestException('First and last name are required.');
+    if (dto.password.length < 8) throw new BadRequestException('Password must be at least 8 characters.');
+
+    let phone: string | null = null;
+    if (dto.phone?.trim()) {
+      phone = normalizeMobile(dto.phone);
+      if (!phone) throw new BadRequestException('Enter a valid 10-digit mobile number.');
+    }
+
+    const existing = await this.prisma.user.findFirst({
+      where: {
+        OR: [{ email }, ...(phone ? [{ phone }] : [])],
+      },
+    });
+    if (existing) throw new ConflictException('An account with this email or mobile number already exists.');
+
+    if (!this.supabase) throw new BadRequestException('Auth service is unavailable.');
+    const { data, error } = await this.supabase.admin.auth.admin.createUser({
+      email,
+      password: dto.password,
+      email_confirm: true,
+      user_metadata: {
+        first_name: firstName,
+        last_name: lastName,
+        full_name: `${firstName} ${lastName}`,
+        phone,
+      },
+    });
+    if (error || !data.user) {
+      throw new BadRequestException(error?.message || 'Could not create auth user.');
+    }
+
+    const supabaseAuthId = data.user.id;
+    const role = (dto.role ?? null) as Role | null;
+    try {
+      const created = await this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            firstName,
+            lastName,
+            email,
+            phone,
+            supabaseAuthId,
+            role,
+            status: 'ACTIVE',
+          },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            phone: true,
+            role: true,
+            status: true,
+            registrationSource: true,
+            createdAt: true,
+          },
+        });
+
+        if (role === Role.ORGANIZER) {
+          await tx.adminProfile.create({
+            data: {
+              userId: user.id,
+              designation: dto.designation?.trim() || 'Operations Admin',
+              assignedByUserId: actor.id,
+            },
+          });
+        }
+        return user;
+      });
+
+      await this.recordAuditLog(actor, 'CREATE_USER', 'USER', `Created user ${displayName(created)} (${created.email}) as ${created.role ?? 'No role'}`, created.id);
+      return created;
+    } catch (err) {
+      await this.supabase?.admin.auth.admin.deleteUser(supabaseAuthId).catch(() => undefined);
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException('An account with this email or mobile number already exists.');
+      }
+      throw err;
+    }
+  }
+
+  async updateUser(userId: string, dto: UpdateAdminUserDto, actor: AdminActor) {
+    const existing = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!existing) throw new NotFoundException('User not found');
+
+    if (existing.role === Role.SUPER_ADMIN && (dto.role !== undefined || dto.status === 'SUSPENDED')) {
+      throw new ForbiddenException('Cannot change the role or suspend a Super Admin account.');
+    }
+    if (userId === actor.id && (dto.role !== undefined || dto.status !== undefined)) {
+      throw new ForbiddenException('You cannot change your own role or status.');
+    }
+
+    const data: Prisma.UserUpdateInput = {};
+    if (dto.firstName !== undefined) data.firstName = cleanNamePart(dto.firstName);
+    if (dto.lastName !== undefined) data.lastName = cleanNamePart(dto.lastName);
+    if (dto.email !== undefined) data.email = normalizeEmail(dto.email);
+    if (dto.phone !== undefined) {
+      const trimmed = dto.phone.trim();
+      if (!trimmed) {
+        data.phone = null;
+      } else {
+        const phone = normalizeMobile(trimmed);
+        if (!phone) throw new BadRequestException('Enter a valid 10-digit mobile number.');
+        data.phone = phone;
+      }
+    }
+    if (dto.role !== undefined) data.role = dto.role as Role;
+    if (dto.status !== undefined) data.status = dto.status as AccountStatus;
+
+    if (Object.keys(data).length === 0) throw new BadRequestException('Nothing to update.');
+
+    try {
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.update({
+          where: { id: userId },
+          data,
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            phone: true,
+            role: true,
+            status: true,
+            registrationSource: true,
+            createdAt: true,
+          },
+        });
+        if (dto.role === 'ORGANIZER') {
+          await tx.adminProfile.upsert({
+            where: { userId },
+            create: { userId, assignedByUserId: actor.id },
+            update: { isActive: true },
+          });
+        }
+        return user;
+      });
+
+      if (dto.email !== undefined && existing.supabaseAuthId && updated.email && updated.email !== existing.email) {
+        await this.supabase?.admin.auth.admin.updateUserById(existing.supabaseAuthId, { email: updated.email }).catch(() => undefined);
+      }
+
+      await this.recordAuditLog(actor, 'UPDATE_USER', 'USER', `Updated user ${displayName(updated)} (${updated.email})`, userId);
+      return updated;
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException('Email or mobile number is already linked to another account.');
+      }
+      throw err;
+    }
+  }
+
+  async deleteUser(userId: string, actor: AdminActor) {
+    if (userId === actor.id) throw new ForbiddenException('You cannot delete your own account.');
+    const existing = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!existing) throw new NotFoundException('User not found');
+    if (existing.role === Role.SUPER_ADMIN) {
+      throw new ForbiddenException('Cannot delete a Super Admin account.');
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.runnerRegistration.deleteMany({ where: { userId } });
+      const vol = await tx.volunteer.findUnique({ where: { userId } });
+      if (vol) {
+        await tx.volunteerAttendance.deleteMany({ where: { volunteerId: vol.id } });
+        await tx.incident.deleteMany({ where: { volunteerId: vol.id } });
+        await tx.volunteer.delete({ where: { userId } });
+      }
+      await tx.influencer.deleteMany({ where: { userId } });
+      await tx.teamProfile.deleteMany({ where: { userId } });
+      await tx.corporateProfile.deleteMany({ where: { userId } });
+      await tx.schoolProfile.deleteMany({ where: { userId } });
+      await tx.sponsorProfile.deleteMany({ where: { userId } });
+      await tx.vendorProfile.deleteMany({ where: { userId } });
+      await tx.tourismProfile.deleteMany({ where: { userId } });
+      await tx.adminProfile.deleteMany({ where: { userId } });
+      await tx.superAdminProfile.deleteMany({ where: { userId } });
+      await tx.user.delete({ where: { id: userId } });
+    });
+
+    if (existing.supabaseAuthId) {
+      await this.supabase?.admin.auth.admin.deleteUser(existing.supabaseAuthId).catch(() => undefined);
+    }
+
+    await this.recordAuditLog(actor, 'DELETE_USER', 'USER', `Deleted user ${displayName(existing)} (${existing.email})`, userId);
+    return { success: true };
   }
 
   async setUserStatus(userId: string, status: 'ACTIVE' | 'SUSPENDED', actor: AdminActor) {
@@ -337,22 +536,32 @@ export class AdminService {
   async listEventCategories() {
     const count = await this.prisma.eventCategoryConfig.count();
     if (count === 0) {
-      await this.prisma.eventCategoryConfig.createMany({
-        data: [
-          { distance: '42.2 KM', title: 'Full Marathon', fee: 1800, minAge: 18, startTime: '05:00', cutoffMinutes: 360, capacity: 1000, isTimed: true },
-          { distance: '21.1 KM', title: 'Half Marathon', fee: 1400, minAge: 18, startTime: '05:30', cutoffMinutes: 210, capacity: 2500, isTimed: true },
-          { distance: '10 KM', title: '10K Timed Run', fee: 900, minAge: 14, startTime: '06:00', cutoffMinutes: 120, capacity: 3000, isTimed: true },
-          { distance: '5 KM', title: '5K Dream Run', fee: 600, minAge: 10, startTime: '06:30', cutoffMinutes: 90, capacity: 3000, isTimed: false },
-          { distance: '3 KM', title: '3K Heritage Fun Run', fee: 400, minAge: 6, startTime: '07:00', cutoffMinutes: 60, capacity: 2000, isTimed: false },
-        ],
-      });
+      const hasHistory = await this.prisma.auditLog.count({ where: { targetType: 'EVENT' } });
+      if (hasHistory === 0) {
+        await this.prisma.eventCategoryConfig.createMany({
+          data: [
+            { distance: '42.2 KM', title: 'Full Marathon', fee: 1800, minAge: 18, startTime: '05:00', cutoffMinutes: 360, capacity: 1000, isTimed: true },
+            { distance: '21.1 KM', title: 'Half Marathon', fee: 1400, minAge: 18, startTime: '05:30', cutoffMinutes: 210, capacity: 2500, isTimed: true },
+            { distance: '10 KM', title: '10K Timed Run', fee: 900, minAge: 14, startTime: '06:00', cutoffMinutes: 120, capacity: 3000, isTimed: true },
+            { distance: '5 KM', title: '5K Dream Run', fee: 600, minAge: 10, startTime: '06:30', cutoffMinutes: 90, capacity: 3000, isTimed: false },
+            { distance: '3 KM', title: '3K Heritage Fun Run', fee: 400, minAge: 6, startTime: '07:00', cutoffMinutes: 60, capacity: 2000, isTimed: false },
+          ],
+        });
+      }
     }
     return this.prisma.eventCategoryConfig.findMany({ orderBy: { fee: 'desc' } });
   }
 
+  async listPublicEventCategories() {
+    const all = await this.listEventCategories();
+    return all.filter((ev) => ev.isActive);
+  }
+
   async upsertEventCategory(dto: UpsertEventCategoryDto, actor: AdminActor) {
     // Explicit fields only (the body used to be spread straight into the create).
+    const distance = dto.distance.trim();
     const fields = {
+      distance,
       title: dto.title.trim(),
       fee: dto.fee,
       minAge: dto.minAge,
@@ -362,14 +571,35 @@ export class AdminService {
       isTimed: dto.isTimed,
       isActive: dto.isActive,
     };
-    const distance = dto.distance.trim();
-    const rec = await this.prisma.eventCategoryConfig.upsert({
-      where: { distance },
-      create: { distance, ...fields },
-      update: fields,
-    });
-    await this.recordAuditLog(actor, 'UPSERT_EVENT_CATEGORY', 'EVENT', `Saved ${rec.distance} (₹${rec.fee}, cap ${rec.capacity}, ${rec.isActive ? 'open' : 'paused'})`, rec.id);
-    return rec;
+
+    try {
+      const rec = dto.id
+        ? await orNotFound(
+            'Race category',
+            this.prisma.eventCategoryConfig.update({ where: { id: dto.id }, data: fields }),
+          )
+        : await this.prisma.eventCategoryConfig.upsert({
+            where: { distance },
+            create: fields,
+            update: fields,
+          });
+      await this.recordAuditLog(actor, 'UPSERT_EVENT_CATEGORY', 'EVENT', `Saved ${rec.distance} (₹${rec.fee}, cap ${rec.capacity}, ${rec.isActive ? 'open' : 'paused'})`, rec.id);
+      return rec;
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException(`Another category already uses distance "${distance}".`);
+      }
+      throw err;
+    }
+  }
+
+  async deleteEventCategory(id: string, actor: AdminActor) {
+    const rec = await orNotFound(
+      'Race category',
+      this.prisma.eventCategoryConfig.delete({ where: { id } }),
+    );
+    await this.recordAuditLog(actor, 'DELETE_EVENT_CATEGORY', 'EVENT', `Deleted race category ${rec.distance} (${rec.title})`, rec.id);
+    return { success: true, id: rec.id, distance: rec.distance };
   }
 
   // -------------------------------------------------------------------------

@@ -16,9 +16,13 @@ export default async function AdminConsoleLayout({ children }: Readonly<{ childr
   if (!user) return children;
   return (
     <DashboardShell
-      items={ADMIN_NAV}
+      items={ADMIN_NAV.filter((item) => !item.hidden)}
       userName={user.name}
       roleLabel={roleLabel(user.role)}
+      headerTitle="Admin Console"
+      footerText="Rajgir Marathon 2027 | Admin & Race Operations Console"
+      logoHref="/admin/dashboard"
+      publicSiteHref="/"
       logoutForm={
         <form action={logout}>
           <Button type="submit" variant="secondary" size="md" icon={LuLogOut}>

@@ -513,6 +513,7 @@ export const api = {
       },
       ctx: CallContext
     ) => post<ApiIncident>("volunteers/me/incidents", payload, ctx),
+    reappeal: (ctx: CallContext) => post<ApiVolunteer>("volunteers/me/reappeal", {}, ctx),
   },
 
   influencers: {
@@ -555,8 +556,34 @@ export const api = {
   admin: {
     overview: (ctx: CallContext) =>
       get<ApiAdminOverview>("admin/overview", ctx),
-    users: (ctx: CallContext, limit = 100) =>
+    users: (ctx: CallContext, limit = 500) =>
       get<ApiAdminUser[]>("admin/users?limit=" + limit, ctx),
+    createUser: (
+      payload: {
+        firstName: string;
+        lastName: string;
+        email: string;
+        phone?: string;
+        password: string;
+        role?: string;
+        designation?: string;
+      },
+      ctx: CallContext,
+    ) => send<ApiAdminUser>("POST", "admin/users", payload, ctx),
+    updateUser: (
+      userId: string,
+      payload: {
+        firstName?: string;
+        lastName?: string;
+        email?: string;
+        phone?: string;
+        role?: string;
+        status?: string;
+      },
+      ctx: CallContext,
+    ) => send<ApiAdminUser>("PATCH", `admin/users/${userId}`, payload, ctx),
+    deleteUser: (userId: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`admin/users/${userId}`, { method: "DELETE", headers: contextHeaders(ctx) }),
     setUserStatus: (userId: string, status: "ACTIVE" | "SUSPENDED", ctx: CallContext) =>
       send<{ id: string; status: string }>("PATCH", `admin/users/${userId}/status`, { status }, ctx),
     runners: (ctx: CallContext, limit = 200) =>
@@ -591,6 +618,8 @@ export const api = {
       get<{ total: number; count: number; volunteers: ApiVolunteer[] }>(`volunteers?limit=${limit}`, ctx),
     approveVolunteer: (id: string, ctx: CallContext) =>
       post<ApiVolunteer>(`volunteers/${id}/approve`, {}, ctx),
+    rejectVolunteer: (id: string, ctx: CallContext) =>
+      post<ApiVolunteer>(`volunteers/${id}/reject`, {}, ctx),
     assignVolunteer: (
       id: string,
       payload: { assignedRole?: string; assignedStation?: string; assignedSector?: string; supervisorName?: string; supervisorPhone?: string },
@@ -618,8 +647,10 @@ export const api = {
       ctx: CallContext
     ) => post(`admin/applications/${type}/${id}/review`, { decision }, ctx),
     events: (ctx: CallContext) => get<ApiEventCategoryConfig[]>("admin/events", ctx),
-    upsertEvent: (payload: Omit<ApiEventCategoryConfig, "id">, ctx: CallContext) =>
+    upsertEvent: (payload: Omit<ApiEventCategoryConfig, "id"> & { id?: string }, ctx: CallContext) =>
       post<ApiEventCategoryConfig>("admin/events", payload, ctx),
+    deleteEvent: (id: string, ctx: CallContext) =>
+      request<{ success: boolean; id: string; distance: string }>(`admin/events/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
     payments: (ctx: CallContext, limit = 100) => get<ApiPaymentTransaction[]>(`admin/payments?limit=${limit}`, ctx),
     createPayment: (payload: Record<string, unknown>, ctx: CallContext) =>
       post<ApiPaymentTransaction>("admin/payments", payload, ctx),
@@ -648,6 +679,10 @@ export const api = {
     settings: (ctx: CallContext) => get<ApiPlatformSetting[]>("admin/settings", ctx),
     upsertSetting: (payload: { key: string; value: string; category?: string; description?: string }, ctx: CallContext) =>
       post<ApiPlatformSetting>("admin/settings", payload, ctx),
+  },
+
+  events: {
+    list: () => get<ApiEventCategoryConfig[]>("events", {}),
   },
 };
 

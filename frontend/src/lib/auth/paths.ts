@@ -13,8 +13,7 @@ export function homePath(user: Pick<AppUser, "role" | "status" | "emailVerified"
   if (user.status === "PENDING_ONBOARDING") return registerPathForRole(user.role);
   // Volunteers and Influencers wait for approval on their own dashboard, which shows what is pending.
   if (user.status === "PENDING_APPROVAL") return (user.role === "VOLUNTEER" || user.role === "INFLUENCER") ? "/dashboard" : "/pending";
-  // Staff go to the admin console (via the /dashboard dispatcher); everyone else lands on the races page,
-  // the default page of the signed-in header.
-  if (isStaffRole(user.role)) return "/dashboard";
+  // Staff land directly on the admin console; everyone else lands on the races page.
+  if (isStaffRole(user.role)) return "/admin/dashboard";
   return MEMBER_HOME;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -13,6 +13,7 @@ import {
   LuShirt,
   LuUser,
 } from "react-icons/lu";
+import type { ApiEventCategoryConfig } from "@/lib/api";
 import { raceCategories, availableAddons } from "@/lib/schemas/runnerRegistration";
 import { EVENT, ageOnRaceDay, categoryOps, formatCutoff, formatDate } from "@/lib/event";
 import BibPreview from "./BibPreview";
@@ -84,18 +85,80 @@ export default function RunnerRegistrationWizard({ user }: RunnerRegistrationWiz
   const accountEmail = user?.email || "";
   const accountPhone = user?.phone || "";
 
+  interface DynamicCategory {
+    distance: string;
+    title: string;
+    fee: number;
+    minAge: number;
+    cutoff: string;
+    badge: string;
+    inclusions: readonly string[];
+    isTimed: boolean;
+  }
+
+  const [categories, setCategories] = useState<DynamicCategory[]>(() =>
+    raceCategories.map((c) => ({
+      distance: c.distance,
+      title: c.title,
+      fee: c.fee,
+      minAge: c.minAge,
+      cutoff: c.cutoff,
+      badge: c.badge,
+      inclusions: c.inclusions,
+      isTimed: categoryOps(c.distance).timed,
+    })),
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/events", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: ApiEventCategoryConfig[] | null) => {
+        if (cancelled || !Array.isArray(data) || data.length === 0) return;
+        const active = data.filter((ev) => ev.isActive);
+        if (active.length === 0) return;
+        const merged = active
+          .map((ev) => {
+            const preset = raceCategories.find((c) => c.distance.toLowerCase() === ev.distance.trim().toLowerCase());
+            return {
+              distance: ev.distance,
+              title: ev.title,
+              fee: ev.fee,
+              minAge: ev.minAge,
+              cutoff: formatCutoff(ev.cutoffMinutes),
+              badge: preset?.badge ?? (ev.isTimed ? "Timed Run" : "Community Run"),
+              inclusions:
+                preset?.inclusions ??
+                (ev.isTimed
+                  ? ["RFID Timing Chip on Bib", "Official Dry-Fit Race Jersey", "Finisher Medal & E-Certificate"]
+                  : ["Official Event T-Shirt", "Finisher Souvenir Medal", "Participation E-Certificate"]),
+              isTimed: ev.isTimed,
+            };
+          })
+          .sort((a, b) => Number.parseFloat(b.distance) - Number.parseFloat(a.distance));
+        setCategories(merged);
+        setSelectedDistance((prev) =>
+          merged.some((m) => m.distance === prev) ? prev : (merged[0]?.distance ?? prev),
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Initial distance from URL query (e.g. ?distance=21.1 or ?distance=42.2)
   const queryDist = searchParams.get("distance") || searchParams.get("dist");
   const initialCategory = (() => {
-    if (!queryDist) return raceCategories[1]; // default 21.1 KM
-    const matched = raceCategories.find((c) =>
+    if (!queryDist) return categories[1] || categories[0];
+    const matched = categories.find((c) =>
       c.distance.toLowerCase().startsWith(queryDist.toLowerCase())
     );
-    return matched || raceCategories[1];
+    return matched || categories[1] || categories[0];
   })();
 
   const [currentStep, setCurrentStep] = useState(1);
-  const [selectedDistance, setSelectedDistance] = useState(initialCategory.distance);
+  const [selectedDistance, setSelectedDistance] = useState<string>(initialCategory.distance);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -126,7 +189,7 @@ export default function RunnerRegistrationWizard({ user }: RunnerRegistrationWiz
 
   // Age on race day: same rule as the API (lib/event.ts).
   const calculatedAge = formData.dateOfBirth ? ageOnRaceDay(formData.dateOfBirth) : 0;
-  const currentCategory = raceCategories.find((c) => c.distance === selectedDistance) || raceCategories[0];
+  const currentCategory = categories.find((c) => c.distance === selectedDistance) || categories[0];
   const currentOps = categoryOps(currentCategory.distance);
 
   // Coupon calculations
@@ -351,7 +414,7 @@ export default function RunnerRegistrationWizard({ user }: RunnerRegistrationWiz
               />
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2" role="group" aria-label="Race category">
-                {raceCategories.map((cat) => {
+                {categories.map((cat) => {
                   const isSelected = selectedDistance === cat.distance;
                   return (
                     <ChoiceCard key={cat.distance} selected={isSelected} onClick={() => setSelectedDistance(cat.distance)} className="flex flex-col justify-between">
@@ -389,7 +452,7 @@ export default function RunnerRegistrationWizard({ user }: RunnerRegistrationWiz
               </div>
               <FieldMessage error={fieldErrors.distance} />
 
-              {currentOps.timed ? (
+              {currentCategory.isTimed ? (
                 <Field
                   label="Expected finish time (optional)"
                   htmlFor="rr-estimatedFinishTime"

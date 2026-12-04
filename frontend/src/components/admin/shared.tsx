@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { LuSearch } from "react-icons/lu";
-import { Badge, Button, Notice, TextInput, type BadgeTone } from "@/components/ui";
+import { Badge, Button, Modal, Notice, TextInput, type BadgeTone } from "@/components/ui";
 
 /* ------------------------------------------------------------------------------------------------
  * Action runner: one place for pending state, success / error messages and refreshing server data.
@@ -30,6 +30,12 @@ export function AdminActionProvider({ children }: { children: ReactNode }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
+  const [confirmState, setConfirmState] = useState<{
+    question: string;
+    fn: () => Promise<ActionOutcome & { message?: string }>;
+    okMessage: string;
+    onSuccess?: () => void;
+  } | null>(null);
 
   const clear = useCallback(() => {
     setError("");
@@ -59,9 +65,9 @@ export function AdminActionProvider({ children }: { children: ReactNode }) {
 
   const confirmRun = useCallback<AdminActionApi["confirmRun"]>(
     (question, fn, okMessage, onSuccess) => {
-      if (window.confirm(question)) run(fn, okMessage, onSuccess);
+      setConfirmState({ question, fn, okMessage, onSuccess });
     },
-    [run],
+    [],
   );
 
   const api = useMemo<AdminActionApi>(() => ({ pending, run, confirmRun, showError: setError, clear }), [pending, run, confirmRun, clear]);
@@ -73,6 +79,31 @@ export function AdminActionProvider({ children }: { children: ReactNode }) {
         {feedback ? <Notice tone="success">{feedback}</Notice> : null}
       </div>
       {children}
+      <Modal open={Boolean(confirmState)} onClose={() => setConfirmState(null)} title="Confirm action">
+        {confirmState ? (
+          <div className="space-y-5">
+            <p className="text-sm leading-relaxed text-charcoal-700">{confirmState.question}</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="secondary" size="sm" disabled={pending} onClick={() => setConfirmState(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={pending}
+                onClick={() => {
+                  const current = confirmState;
+                  setConfirmState(null);
+                  run(current.fn, current.okMessage, current.onSuccess);
+                }}
+              >
+                Confirm
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </AdminActionContext.Provider>
   );
 }
