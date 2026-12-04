@@ -6,7 +6,7 @@ import { SupabaseService } from '../supabase/supabase.service';
 import { ROLE_LABELS, STAFF_ROLES } from '../../common/constants/roles';
 
 const PROFILE_INCLUDE = {
-  runnerRegistration: true,
+  runnerRegistration: { include: { raceCategory: { select: { id: true, distance: true, title: true, isTimed: true, startTime: true, cutoffMinutes: true, minAge: true } } } },
   volunteer: true,
   influencer: true,
   teamProfile: true,
@@ -282,7 +282,12 @@ export class UsersService {
       if (profile) {
         const profileStatus = (profile.status ?? profile.paymentStatus ?? "submitted") as string;
         // A runner's QR / check-in token is only handed out once the payment is confirmed.
-        const shown = key === "runnerRegistration" && profile.paymentStatus !== "CONFIRMED" ? { ...profile, qrCodeToken: null } : profile;
+        let shown: Record<string, unknown> =
+          key === "runnerRegistration" && profile.paymentStatus !== "CONFIRMED" ? { ...profile, qrCodeToken: null } : profile;
+        if (key === "runnerRegistration" && shown.raceCategory && typeof shown.raceCategory === "object") {
+          const rc = shown.raceCategory as { distance?: string; title?: string };
+          shown = { ...shown, distance: rc.distance ?? "", raceTitle: rc.title ?? "" };
+        }
         return { role, status: String(profileStatus), profile: { ...shown, ...identity }, user: identity };
       }
     }

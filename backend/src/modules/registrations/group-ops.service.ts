@@ -8,10 +8,11 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Prisma, RegistrationSource, Role } from '@prisma/client';
-import { ageOnRaceDay, isTimedDistance } from '../../common/constants/event';
+import { ageOnRaceDay } from '../../common/constants/event';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SupabaseService } from '../supabase/supabase.service';
-import { quotePrice } from '../runners/pricing';
+import { reserveCategoryPlaces } from '../runners/race-capacity';
+import { quoteCategory } from '../runners/pricing';
 import {
   IDENTITY_SELECT,
   cleanNamePart,
@@ -122,8 +123,7 @@ export class GroupOpsService {
           select: {
             id: true,
             registrationNumber: true,
-            distance: true,
-            raceTitle: true,
+            raceCategory: { select: { distance: true, title: true } },
             dateOfBirth: true,
             ageOnRaceDay: true,
             gender: true,
@@ -150,14 +150,19 @@ export class GroupOpsService {
 
     const runners = managedUsers
       .filter((u) => u.runnerRegistration)
-      .map((u) => ({
-        userId: u.id,
-        ...identityOf(u),
-        initialTempPassword: u.passwordChangedAt ? null : u.initialTempPassword,
-        passwordChangedAt: u.passwordChangedAt,
-        registrationSource: u.registrationSource,
-        ...u.runnerRegistration!,
-      }));
+      .map((u) => {
+        const { raceCategory, ...regRest } = u.runnerRegistration!;
+        return {
+          userId: u.id,
+          ...identityOf(u),
+          initialTempPassword: u.passwordChangedAt ? null : u.initialTempPassword,
+          passwordChangedAt: u.passwordChangedAt,
+          registrationSource: u.registrationSource,
+          ...regRest,
+          distance: raceCategory.distance,
+          raceTitle: raceCategory.title,
+        };
+      });
 
     const used = runners.length;
     const maxRunnerQuota = ctx.profile.maxRunnerQuota;
@@ -202,6 +207,12 @@ export class GroupOpsService {
 
     const seenEmails = new Set<string>();
     const seenPhones = new Set<string>();
+    const activeCategories = await this.prisma.eventCategoryConfig.findMany({
+      where: { isActive: true },
+      orderBy: { fee: 'desc' },
+    });
+    const availableLabels = activeCategories.map((c) => c.distance).join(', ') || 'none';
+
     const prepared = inputs.map((dto, index) => {
       const rowNum = index + 1;
       const firstName = cleanNamePart(dto.firstName);
@@ -210,10 +221,11 @@ export class GroupOpsService {
         throw new BadRequestException(`Row ${rowNum}: First name and last name are required.`);
       }
 
-      const quote = quotePrice(dto.categoryDistance, [], undefined);
-      if (!quote) {
-        throw new BadRequestException(`Row ${rowNum}: Invalid race category "${dto.categoryDistance}". Use 42.2 KM, 21.1 KM, 10 KM, 5 KM, or 3 KM.`);
+      const cat = activeCategories.find((c) => c.distance.toLowerCase() === dto.categoryDistance.trim().toLowerCase());
+      if (!cat) {
+        throw new BadRequestException(`Row ${rowNum}: Invalid or inactive race category "${dto.categoryDistance}". Available: ${availableLabels}.`);
       }
+      const quote = quoteCategory({ distance: cat.distance, title: cat.title, fee: cat.fee, minAge: cat.minAge }, [], undefined);
 
       const dob = new Date(dto.dateOfBirth);
       if (isNaN(dob.getTime())) {
@@ -275,7 +287,8 @@ export class GroupOpsService {
         city: dto.city?.trim() || ctx.city || 'Rajgir',
         state: dto.state?.trim() || 'Bihar',
         pincode: dto.pincode?.trim() || '803116',
-        estimatedFinishTime: isTimedDistance(quote.category.distance) ? dto.estimatedFinishTime?.trim() || null : null,
+        estimatedFinishTime: cat.isTimed ? dto.estimatedFinishTime?.trim() || null : null,
+        categoryId: cat.id,
       };
     });
 
@@ -328,6 +341,11 @@ export class GroupOpsService {
       }
 
       const created = await this.prisma.$transaction(async (tx) => {
+        // Capacity per race category, checked under a row lock (admin-set capacity in race_categories).
+        const addingPerCategory = new Map<string, number>();
+        for (const item of prepared) addingPerCategory.set(item.categoryId, (addingPerCategory.get(item.categoryId) ?? 0) + 1);
+        for (const [categoryId, adding] of addingPerCategory) await reserveCategoryPlaces(tx, categoryId, adding);
+
         const results = [];
         for (const item of prepared) {
           const runnerUser = await tx.user.create({
@@ -350,8 +368,7 @@ export class GroupOpsService {
             data: {
               userId: runnerUser.id,
               registrationNumber: this.generateRegNumber(item.quote.category.distance),
-              distance: item.quote.category.distance,
-              raceTitle: item.quote.category.title,
+              raceCategoryId: item.categoryId,
               baseFee: item.quote.category.fee,
               dateOfBirth: item.dob,
               ageOnRaceDay: item.age,
@@ -385,6 +402,8 @@ export class GroupOpsService {
             passwordChangedAt: runnerUser.passwordChangedAt,
             registrationSource: runnerUser.registrationSource,
             ...reg,
+            distance: item.quote.category.distance,
+            raceTitle: item.quote.category.title,
           });
         }
         return results;
@@ -406,14 +425,14 @@ export class GroupOpsService {
     await this.resolveGroupContext(orgUserId);
     const runnerUser = await this.prisma.user.findUnique({
       where: { id: runnerUserId },
-      include: { runnerRegistration: true },
+      include: { runnerRegistration: { include: { raceCategory: { select: { id: true, distance: true, title: true, isTimed: true, minAge: true } } } } },
     });
     if (!runnerUser || runnerUser.registeredByUserId !== orgUserId || !runnerUser.runnerRegistration) {
       throw new NotFoundException('Runner not found in your organization roster.');
     }
 
     const reg = runnerUser.runnerRegistration;
-    if (dto.categoryDistance && dto.categoryDistance !== reg.distance && (reg.bibNumber || reg.kitCollectedAt)) {
+    if (dto.categoryDistance && dto.categoryDistance !== reg.raceCategory.distance && (reg.bibNumber || reg.kitCollectedAt)) {
       throw new ForbiddenException('Cannot change race category after bib allotment or kit collection.');
     }
 
@@ -430,15 +449,22 @@ export class GroupOpsService {
       nextPhone = normalized;
     }
 
-    let nextDistance = reg.distance;
-    let nextRaceTitle = reg.raceTitle;
+    let nextCategoryId = reg.raceCategoryId;
+    let nextDistance = reg.raceCategory.distance;
+    let nextRaceTitle = reg.raceCategory.title;
+    let nextIsTimed = reg.raceCategory.isTimed;
     let nextFee = reg.baseFee;
-    if (dto.categoryDistance && dto.categoryDistance !== reg.distance) {
-      const quote = quotePrice(dto.categoryDistance, [], undefined);
-      if (!quote) throw new BadRequestException('Invalid race category.');
-      nextDistance = quote.category.distance;
-      nextRaceTitle = quote.category.title;
-      nextFee = quote.category.fee;
+    let nextMinAge = reg.raceCategory.minAge;
+    const categoryChanged = Boolean(dto.categoryDistance && dto.categoryDistance !== reg.raceCategory.distance);
+    if (categoryChanged) {
+      const cat = await this.prisma.eventCategoryConfig.findUnique({ where: { distance: dto.categoryDistance!.trim() } });
+      if (!cat || !cat.isActive) throw new BadRequestException('Invalid or inactive race category.');
+      nextCategoryId = cat.id;
+      nextDistance = cat.distance;
+      nextRaceTitle = cat.title;
+      nextIsTimed = cat.isTimed;
+      nextFee = cat.fee;
+      nextMinAge = cat.minAge;
     }
 
     let nextDob = reg.dateOfBirth;
@@ -449,8 +475,13 @@ export class GroupOpsService {
       nextDob = parsed;
       nextAge = ageOnRaceDay(parsed);
     }
+    // The minimum age applies to the final category and date of birth, not only at creation.
+    if (nextAge < nextMinAge) {
+      throw new BadRequestException(`Runners in ${nextDistance} must be at least ${nextMinAge} years old on race day (this runner will be ${nextAge}).`);
+    }
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      if (categoryChanged) await reserveCategoryPlaces(tx, nextCategoryId, 1);
       const u = await tx.user.update({
         where: { id: runnerUserId },
         data: {
@@ -462,8 +493,7 @@ export class GroupOpsService {
       const r = await tx.runnerRegistration.update({
         where: { userId: runnerUserId },
         data: {
-          distance: nextDistance,
-          raceTitle: nextRaceTitle,
+          raceCategoryId: nextCategoryId,
           baseFee: nextFee,
           grossAmount: nextFee,
           netAmount: nextFee,
@@ -481,7 +511,7 @@ export class GroupOpsService {
           ...(dto.state ? { state: dto.state.trim() } : {}),
           ...(dto.pincode ? { pincode: dto.pincode.trim() } : {}),
           ...(dto.estimatedFinishTime !== undefined
-            ? { estimatedFinishTime: isTimedDistance(nextDistance) ? dto.estimatedFinishTime.trim() || null : null }
+            ? { estimatedFinishTime: nextIsTimed ? dto.estimatedFinishTime.trim() || null : null }
             : {}),
         },
       });
@@ -492,6 +522,8 @@ export class GroupOpsService {
         passwordChangedAt: u.passwordChangedAt,
         registrationSource: u.registrationSource,
         ...r,
+        distance: nextDistance,
+        raceTitle: nextRaceTitle,
       };
     });
 

@@ -58,6 +58,8 @@ export function startMockApi(options = {}) {
 
     // ---- auth API contract ----
     if (path === "/auth/config") return send(200, { requireEmailVerification: true });
+    // Public race categories (GET /events), as the API serves them from the race_categories table.
+    if (path === "/events" && req.method === "GET") return send(200, options.events ?? []);
 
     if (path === "/auth/login" && req.method === "POST") {
       const user = USERS.find((u) => u.email === String(body.identifier).toLowerCase() || u.phone === body.identifier);

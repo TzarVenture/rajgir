@@ -96,6 +96,8 @@ export interface ApiRunnerRegistration {
   registrationNumber: string;
   distance: string;
   raceTitle: string;
+  /** The runner's race category from the race_categories table (start time, cut-off, timing). */
+  raceCategory?: ApiRunnerRaceCategory;
   baseFee: number;
   firstName: string;
   lastName: string;
@@ -682,7 +684,13 @@ export const api = {
   },
 
   events: {
+    /** Open race categories (public, from the race_categories table), always fresh. */
     list: () => get<ApiEventCategoryConfig[]>("events", {}),
+    /**
+     * Same list for public server-rendered pages: cached up to 60 s under `tag`, and refreshed at once
+     * when an admin saves or deletes a category (revalidateTag in app/actions/adminOps.ts).
+     */
+    listCached: (tag: string) => request<ApiEventCategoryConfig[]>("events", { next: { revalidate: 60, tags: [tag] } }),
   },
 };
 
@@ -697,6 +705,21 @@ export interface ApiEventCategoryConfig {
   capacity: number;
   isTimed: boolean;
   isActive: boolean;
+  /** Admin list only: registrations using this category (a category in use cannot be deleted). */
+  registrationsCount?: number;
+  /** Public list only: places still available. */
+  spotsLeft?: number;
+}
+
+/** The race category a runner is registered in (as sent with the runner's registration). */
+export interface ApiRunnerRaceCategory {
+  id: string;
+  distance: string;
+  title: string;
+  isTimed: boolean;
+  startTime: string;
+  cutoffMinutes: number;
+  minAge: number;
 }
 
 export interface ApiPaymentTransaction {

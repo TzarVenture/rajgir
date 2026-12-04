@@ -2,6 +2,9 @@ import Link from "next/link";
 import { LuArrowRight } from "react-icons/lu";
 import { HOME_ROLES } from "@/lib/home/roles";
 import { PHOTO } from "@/lib/home/rolePhotos";
+import type { RaceCategoryView } from "@/lib/raceCategory";
+
+const short = (distance: string) => distance.replace(/\s*KM$/i, "K");
 import { Reveal } from "./Reveal";
 import { SectionHeading } from "./SectionHeading";
 
@@ -29,7 +32,14 @@ function Orbit() {
  * name, a one-line promise and the action. The whole card is the link (no colour-change hover). The closing tile
  * sends visitors who are unsure to the how-it-works guide. Content comes from lib/home/roles.ts (built on AUDIENCES).
  */
-export function RolesHub() {
+/** `categories`: open race categories (longest first) from the database, for the runner card's range. */
+export function RolesHub({ categories }: { categories: RaceCategoryView[] }) {
+  const range =
+    categories.length > 1
+      ? `Run from ${short(categories[categories.length - 1].distance)} to ${short(categories[0].distance)}`
+      : categories.length === 1
+        ? `Run the ${short(categories[0].distance)}`
+        : null;
   return (
     <section id="roles" className="rd-section scroll-mt-24" aria-labelledby="roles-heading">
       <div className="rd-wrap">
@@ -59,7 +69,7 @@ export function RolesHub() {
                 </span>
                 <span className="flex flex-1 flex-col gap-1 p-3.5 sm:p-5">
                   <span className="text-[15px] font-semibold leading-5 text-[var(--rd-ink)] sm:text-[17px] sm:leading-6">{r.name}</span>
-                  <span className="text-[12.5px] leading-[18px] text-[var(--rd-text)] sm:text-[13.5px] sm:leading-5">{r.blurb}</span>
+                  <span className="text-[12.5px] leading-[18px] text-[var(--rd-text)] sm:text-[13.5px] sm:leading-5">{r.id === "runner" && range ? range : r.blurb}</span>
                   <span className="mt-auto inline-flex items-center gap-1.5 pt-2.5 text-[13px] font-semibold sm:pt-3 sm:text-[14px]" style={{ color: r.color }}>
                     See how it works
                     <LuArrowRight className="transition-transform duration-300 group-hover:translate-x-1" aria-hidden />

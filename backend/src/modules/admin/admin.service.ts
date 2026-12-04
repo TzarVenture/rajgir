@@ -67,6 +67,7 @@ export class AdminService {
       revenueResult,
       runnersByCategory,
       tshirtCounts,
+      allCategories,
     ] = await Promise.all([
       this.prisma.runnerRegistration.count(),
       this.prisma.runnerRegistration.count({ where: { kitCollectedAt: { not: null } } }),
@@ -88,9 +89,11 @@ export class AdminService {
       this.prisma.schoolProfile.count({ where: { appealStatus: 'PENDING' } }),
       // Revenue counts only registrations whose payment is confirmed.
       this.prisma.runnerRegistration.aggregate({ where: { paymentStatus: 'CONFIRMED' }, _sum: { netAmount: true } }),
-      this.prisma.runnerRegistration.groupBy({ by: ['distance'], _count: { id: true } }),
+      this.prisma.runnerRegistration.groupBy({ by: ['raceCategoryId'], _count: { id: true } }),
       this.prisma.runnerRegistration.groupBy({ by: ['tshirtSize'], _count: { id: true } }),
+      this.prisma.eventCategoryConfig.findMany({ select: { id: true, distance: true } }),
     ]);
+    const distanceById = new Map(allCategories.map((c) => [c.id, c.distance]));
 
     return {
       totalRunners: runnersCount,
@@ -110,7 +113,7 @@ export class AdminService {
       pendingQuotaAppealsCount: pendingTeamAppeals + pendingCorpAppeals + pendingSchoolAppeals,
       totalRevenue: revenueResult._sum.netAmount || 0,
       categoryBreakdown: runnersByCategory.map((c) => ({
-        distance: c.distance,
+        distance: distanceById.get(c.raceCategoryId) ?? 'Unknown',
         count: c._count.id,
       })),
       tshirtBreakdown: tshirtCounts.map((t) => ({
@@ -549,12 +552,27 @@ export class AdminService {
         });
       }
     }
-    return this.prisma.eventCategoryConfig.findMany({ orderBy: { fee: 'desc' } });
+    const rows = await this.prisma.eventCategoryConfig.findMany({
+      orderBy: { fee: 'desc' },
+      include: { _count: { select: { registrations: true } } },
+    });
+    // Staff see how many registrations use each category (a category in use cannot be deleted).
+    return rows.map(({ _count, ...c }) => ({ ...c, registrationsCount: _count.registrations }));
   }
 
+  /**
+   * Public list for the website (home page, races page, registration, organisation rosters): open
+   * categories only, longest first, with the places still available. Internal counts are not exposed.
+   */
   async listPublicEventCategories() {
     const all = await this.listEventCategories();
-    return all.filter((ev) => ev.isActive);
+    return all
+      .filter((ev) => ev.isActive)
+      .sort((a, b) => parseFloat(b.distance) - parseFloat(a.distance) || b.fee - a.fee)
+      .map(({ registrationsCount, createdAt: _c, updatedAt: _u, ...c }) => ({
+        ...c,
+        spotsLeft: Math.max(0, c.capacity - registrationsCount),
+      }));
   }
 
   async upsertEventCategory(dto: UpsertEventCategoryDto, actor: AdminActor) {
@@ -593,11 +611,28 @@ export class AdminService {
     }
   }
 
+  /**
+   * Deletes a category nobody has registered for. A category with registrations cannot be deleted
+   * (runner_registrations reference it with ON DELETE RESTRICT); staff pause it instead, which closes
+   * registration and hides it from the website while keeping existing runners intact.
+   */
   async deleteEventCategory(id: string, actor: AdminActor) {
-    const rec = await orNotFound(
-      'Race category',
-      this.prisma.eventCategoryConfig.delete({ where: { id } }),
-    );
+    const inUse = await this.prisma.runnerRegistration.count({ where: { raceCategoryId: id } });
+    if (inUse > 0) {
+      throw new ConflictException(
+        `${inUse} registration${inUse === 1 ? ' uses' : 's use'} this category, so it cannot be deleted. Pause it instead to close registration and hide it from the website.`,
+      );
+    }
+    let rec;
+    try {
+      rec = await orNotFound('Race category', this.prisma.eventCategoryConfig.delete({ where: { id } }));
+    } catch (err) {
+      // A registration created between the check and the delete.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003') {
+        throw new ConflictException('This category now has registrations, so it cannot be deleted. Pause it instead.');
+      }
+      throw err;
+    }
     await this.recordAuditLog(actor, 'DELETE_EVENT_CATEGORY', 'EVENT', `Deleted race category ${rec.distance} (${rec.title})`, rec.id);
     return { success: true, id: rec.id, distance: rec.distance };
   }

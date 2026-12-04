@@ -1,4 +1,4 @@
-import { CATEGORY_OPS, EVENT, IST_OFFSET } from "@/lib/event";
+import { EVENT, IST_OFFSET } from "@/lib/event";
 
 export interface TimeLeft {
   days: number;
@@ -9,10 +9,12 @@ export interface TimeLeft {
   done: boolean;
 }
 
-/** Gun time of the flagship race on race day, in IST. */
-export function raceStart(): number {
-  const first = CATEGORY_OPS[0]?.startTime ?? "05:00";
-  return new Date(`${EVENT.raceDate}T${first}:00${IST_OFFSET}`).getTime();
+/**
+ * First gun of race day, in IST. `firstStartTime` is the earliest "HH:MM" start among the open race
+ * categories (from the database, see firstStartTime() in lib/raceCategory.ts); 05:00 until they load.
+ */
+export function raceStart(firstStartTime = "05:00"): number {
+  return new Date(`${EVENT.raceDate}T${firstStartTime}:00${IST_OFFSET}`).getTime();
 }
 
 /** Time remaining until `target` (ms since epoch) as of `now`. Never negative. */

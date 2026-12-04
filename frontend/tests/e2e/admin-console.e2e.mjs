@@ -16,6 +16,13 @@ import { adminFixtures, adminRoutes } from "./mock-admin-api.mjs";
 const FRONTEND_DIR = fileURLToPath(new URL("../..", import.meta.url));
 const control = { failing: new Set(), reads: [] };
 const fixtures = adminFixtures();
+
+/** Public race categories as staff configured them (no 42.2 KM; an admin-created 35 KM; a full 5 KM). */
+const EVENTS = [
+  { id: "c-35", distance: "35 KM", title: "Happy Marathon", fee: 800, minAge: 18, startTime: "05:30", cutoffMinutes: 300, capacity: 1000, isTimed: true, isActive: true, spotsLeft: 1000 },
+  { id: "c-10", distance: "10 KM", title: "10K Timed Run", fee: 900, minAge: 14, startTime: "06:00", cutoffMinutes: 120, capacity: 3000, isTimed: true, isActive: true, spotsLeft: 12 },
+  { id: "c-5", distance: "5 KM", title: "5K Dream Run", fee: 600, minAge: 10, startTime: "06:30", cutoffMinutes: 90, capacity: 10, isTimed: false, isActive: true, spotsLeft: 0 },
+];
 let api;
 let next;
 let base;
@@ -108,7 +115,7 @@ class Browser {
 }
 
 before(async () => {
-  api = await startMockApi({ routes: adminRoutes(fixtures, control) });
+  api = await startMockApi({ routes: adminRoutes(fixtures, control), events: EVENTS });
   const port = await freePort();
   base = `http://127.0.0.1:${port}`;
   next = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(port), "-H", "127.0.0.1"], {
@@ -176,8 +183,8 @@ describe("every navigation entry", () => {
       assert.match(html, /<h1[^>]*>[^<]+<\/h1>/, "has a page heading");
       assert.match(body, /Log out/, "rendered inside the console shell");
       assert.doesNotMatch(body, /could not be loaded/i, "no load failure");
-      // Previously every page fetched all 17 admin endpoints.
-      assert.ok(new Set(control.reads).size <= 2, `/admin/${slug} read ${[...new Set(control.reads)].join(", ")}`);
+      // Previously every page fetched all 17 admin endpoints. Approvals combines four review queues.
+      assert.ok(new Set(control.reads).size <= (slug === "approvals" ? 4 : 2), `/admin/${slug} read ${[...new Set(control.reads)].join(", ")}`);
     });
   }
 });
@@ -258,5 +265,30 @@ describe("cleaned-up sections", () => {
   it("pages that are records only say so", async () => {
     assert.match(text((await staff.visit("/admin/notifications")).html), /nothing is delivered/);
     assert.match(text((await staff.visit("/admin/permissions")).html), /not enforced yet/);
+  });
+});
+
+describe("race categories come from the database", () => {
+  it("the home page shows exactly the configured races, fees and age limits", async () => {
+    const { status, html } = await new Browser().visit("/");
+    assert.equal(status, 200);
+    const body = text(html);
+    assert.match(body, /Three races, one weekend/);
+    assert.match(body, /Happy Marathon/);
+    assert.match(body, /₹900/, "opens on the first race with places (10 KM), with its database fee");
+    assert.match(body, /Run from 5K to 35K/);
+    assert.match(body, /35 km Happy Marathon/, "headline stat is the longest open race");
+    assert.ok(body.includes("Minimum ages on race day are 35K: 18+, 10K: 14+, 5K: 10+"), "age limits from the database");
+    for (const stale of ["42.2", "Full Heritage Marathon", "₹1,999", "3K to"]) {
+      assert.ok(!body.includes(stale), `no hard-coded race data: found "${stale}"`);
+    }
+  });
+
+  it("the races page lists them with places left and sold-out state", async () => {
+    const body = text((await staff.visit("/races")).html);
+    assert.match(body, /35 KM/);
+    assert.match(body, /Happy Marathon/);
+    assert.match(body, /Sold out/);
+    assert.ok(!body.includes("42.2 KM"), "no hard-coded categories");
   });
 });

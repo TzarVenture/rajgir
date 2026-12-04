@@ -8,6 +8,7 @@ import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { authContext, requireUser } from "@/lib/auth/session";
 import { EVENT } from "@/lib/event";
 import { trainingPlan } from "@/lib/training";
+import { runnerRaceDetails } from "@/lib/raceCategory";
 import { Badge, Notice } from "@/components/ui";
 import { SectionCard } from "@/components/dashboard/DashboardParts";
 import { TrainingProgression } from "@/components/dashboard/runner/TrainingProgression";
@@ -36,7 +37,7 @@ export default async function RunnerTrainingPage() {
   }
 
   const r: ApiRunnerRegistration = load.data;
-  const plan = trainingPlan(r.distance);
+  const plan = trainingPlan(runnerRaceDetails(r).ops);
   const peakKm = Math.max(...plan.weeks.map((w) => w.weeklyKm), 0);
   const peakLongRunKm = Math.max(...plan.weeks.map((w) => w.longRunKm), 0);
   const taperWeeks = plan.weeks.filter((w) => w.phase === "Taper" || w.phase === "Race week").length;
