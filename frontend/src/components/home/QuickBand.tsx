@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { SearchField } from "@/components/search/SearchField";
+import type { RaceCategoryView } from "@/lib/raceCategory";
 import { CountUp } from "./CountUp";
 import { Reveal } from "./Reveal";
 
 const STATS = [
-  { value: 42.2, decimals: 1, prefix: "", suffix: " km", label: "Full marathon course" },
   { value: 5000, decimals: 0, prefix: "", suffix: "+", label: "Expected runners" },
   { value: 15, decimals: 0, prefix: "₹", suffix: " L+", label: "Cash prize purse" },
   { value: 2500, decimals: 0, prefix: "", suffix: " yrs", label: "Of living heritage" },
@@ -19,7 +19,14 @@ const CHIPS = [
 ];
 
 /** Search and the event's headline numbers side by side: one tight band instead of two sparse sections. */
-export function QuickBand() {
+/** `categories`: open race categories (longest first) from the database; the first stat is the longest race. */
+export function QuickBand({ categories }: { categories: RaceCategoryView[] }) {
+  const longest = categories[0];
+  const km = longest ? parseFloat(longest.distance) : 0;
+  const stats = [
+    ...(longest ? [{ value: km, decimals: Number.isInteger(km) ? 0 : 1, prefix: "", suffix: " km", label: longest.title }] : []),
+    ...STATS,
+  ];
   return (
     <section aria-label="Search and event numbers" className="rd-wrap py-8">
       <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
@@ -44,7 +51,7 @@ export function QuickBand() {
               <path d="M0 150 L70 100 L130 135 L200 70 L270 130 L330 90 L400 125 V200 H0Z" fill="#fff" />
             </svg>
             <dl className="relative grid grid-cols-2 gap-x-4 gap-y-5 sm:gap-x-6 sm:gap-y-6">
-              {STATS.map((s) => (
+              {stats.map((s) => (
                 <div key={s.label}>
                   <dd className="whitespace-nowrap text-[26px] font-semibold leading-8 tracking-tight sm:text-[34px] sm:leading-10">
                     <CountUp value={s.value} decimals={s.decimals} prefix={s.prefix} suffix={s.suffix} />

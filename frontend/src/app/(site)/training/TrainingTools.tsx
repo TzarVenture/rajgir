@@ -3,8 +3,13 @@
 import { useMemo, useState } from "react";
 import { LuCalendarDays, LuGauge, LuHeartPulse } from "react-icons/lu";
 import { Badge, Card, Field, Select, TextInput, cn } from "@/components/ui";
-import { CATEGORY_OPS, formatDate, formatDuration, formatPace } from "@/lib/event";
+import { formatDate, formatDuration, formatPace, type CategoryOps } from "@/lib/event";
 import { trainingPlan } from "@/lib/training";
+
+/** The half marathon if it is offered, otherwise the first category. */
+function defaultDistance(categories: CategoryOps[]): string {
+  return (categories.find((c) => Math.abs(c.distanceKm - 21.0975) < 0.1) ?? categories[0])?.distance ?? "";
+}
 
 const TABS = [
   { id: "plan", label: "Training plan", icon: LuCalendarDays },
@@ -61,8 +66,8 @@ function BmiCalculator() {
   );
 }
 
-function PaceCalculator() {
-  const [distance, setDistance] = useState("21.1 KM");
+function PaceCalculator({ categories }: { categories: CategoryOps[] }) {
+  const [distance, setDistance] = useState(defaultDistance(categories));
   const [mode, setMode] = useState<"time" | "pace">("time");
   const [h, setH] = useState("2");
   const [m, setM] = useState("0");
@@ -70,7 +75,7 @@ function PaceCalculator() {
   const [pm, setPm] = useState("5");
   const [ps, setPs] = useState("30");
 
-  const km = CATEGORY_OPS.find((c) => c.distance === distance)!.distanceKm;
+  const km = (categories.find((c) => c.distance === distance) ?? categories[0]).distanceKm;
 
   const { totalSeconds, paceSeconds } = useMemo(() => {
     if (mode === "time") {
@@ -94,7 +99,7 @@ function PaceCalculator() {
       <div className="space-y-4">
         <Field label="Race category" htmlFor="pace-distance">
           <Select id="pace-distance" value={distance} onChange={(e) => setDistance(e.target.value)}>
-            {CATEGORY_OPS.map((c) => (
+            {categories.map((c) => (
               <option key={c.distance} value={c.distance}>{c.distance}</option>
             ))}
           </Select>
@@ -167,16 +172,17 @@ function PaceCalculator() {
 
 const PHASE_TONE = { Base: "info", Build: "warning", Peak: "error", Taper: "success", "Race week": "brand" } as const;
 
-function PlanViewer() {
-  const [distance, setDistance] = useState("21.1 KM");
-  const plan = useMemo(() => trainingPlan(distance), [distance]);
+function PlanViewer({ categories }: { categories: CategoryOps[] }) {
+  const [distance, setDistance] = useState(defaultDistance(categories));
+  const ops = categories.find((c) => c.distance === distance) ?? categories[0];
+  const plan = useMemo(() => trainingPlan(ops), [ops]);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <Field label="Race category" htmlFor="plan-distance" className="w-full sm:w-64">
           <Select id="plan-distance" value={distance} onChange={(e) => setDistance(e.target.value)}>
-            {CATEGORY_OPS.map((c) => (
+            {categories.map((c) => (
               <option key={c.distance} value={c.distance}>{c.distance} ({c.planWeeks}-week plan)</option>
             ))}
           </Select>
@@ -212,7 +218,11 @@ function PlanViewer() {
   );
 }
 
-export default function TrainingTools() {
+/**
+ * `categories`: race-day details of the open race categories (from the race_categories table),
+ * loaded by the server page. The BMI calculator does not need them.
+ */
+export default function TrainingTools({ categories }: { categories: CategoryOps[] }) {
   const [tab, setTab] = useState<TabId>("plan");
   return (
     <Card padded={false}>
@@ -234,7 +244,15 @@ export default function TrainingTools() {
         ))}
       </div>
       <div className="p-5 sm:p-6">
-        {tab === "plan" ? <PlanViewer /> : tab === "pace" ? <PaceCalculator /> : <BmiCalculator />}
+        {tab !== "bmi" && categories.length === 0 ? (
+          <p className="py-8 text-center text-sm text-charcoal-500">Race categories will be announced soon.</p>
+        ) : tab === "plan" ? (
+          <PlanViewer categories={categories} />
+        ) : tab === "pace" ? (
+          <PaceCalculator categories={categories} />
+        ) : (
+          <BmiCalculator />
+        )}
       </div>
     </Card>
   );

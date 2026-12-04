@@ -1,20 +1,35 @@
+"use client";
+
 import Link from "next/link";
 import { LuPlus } from "react-icons/lu";
-import { EVENT, formatClock, formatDate, CATEGORY_OPS } from "@/lib/event";
-import { raceCategories } from "@/lib/schemas/runnerRegistration";
+import { EVENT, formatClock, formatDate } from "@/lib/event";
+import { firstStartTime, type RaceCategoryView } from "@/lib/raceCategory";
 import { Reveal } from "./Reveal";
 import { SectionHeading } from "./SectionHeading";
 
-/** Answers use only the event data and routes already on the site (no invented policies). */
-export function Faq() {
-  const ages = raceCategories.map((c) => `${c.distance.replace(" KM", "K")}: ${c.minAge}+`).join(", ");
-  const flagship = CATEGORY_OPS[0];
+/**
+ * Answers use only the event data and routes already on the site (no invented policies).
+ * Category facts (which races, minimum ages, start times) come from the database via `categories`.
+ */
+export function Faq({ categories }: { categories: RaceCategoryView[] }) {
+  const ages = categories.map((c) => `${c.distance.replace(/\s*KM$/i, "K")}: ${c.minAge}+`).join(", ");
+  const shortest = [...categories].sort((x, y) => x.ops.distanceKm - y.ops.distanceKm)[0];
+  const firstGun = firstStartTime(categories);
   const expo = EVENT.expo.days.map((d) => formatDate(d.date, { day: "numeric", month: "short", year: undefined })).join(" and ");
 
   const items: { q: string; a: React.ReactNode }[] = [
     { q: "How do I register?", a: <>Create an account, choose your role, then complete the registration. Runners pick a category and pay online. Not every role has a fee. See <Link href="/how-it-works" className="rd-link !text-[inherit] underline">how it works</Link> for your role.</> },
-    { q: "Who can run?", a: <>Minimum ages are {ages}. Families can join the 3K Fun Run together.</> },
-    { q: "Where and when is the race?", a: <>{formatDate(EVENT.raceDate, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} in {EVENT.city}. The start and finish are at {EVENT.startFinish}; the marathon starts at {formatClock(flagship.startTime)}. Times are provisional until confirmed.</> },
+    {
+      q: "Who can run?",
+      a: ages ? (
+        <>
+          Minimum ages on race day are {ages}.{shortest ? <> Families can run the {shortest.title} ({shortest.distance}) together.</> : null}
+        </>
+      ) : (
+        <>Race categories and age limits will be announced soon.</>
+      ),
+    },
+    { q: "Where and when is the race?", a: <>{formatDate(EVENT.raceDate, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} in {EVENT.city}. The start and finish are at {EVENT.startFinish}{firstGun ? <>; the first race starts at {formatClock(firstGun)}</> : null}. Times are provisional until confirmed.</> },
     { q: "Where is the expo?", a: <>At {EVENT.expo.venue} on {expo}. Opening hours are listed on your dashboard once you register.</> },
     { q: "Can I volunteer or bring my club, company or school?", a: <>Yes. Each has its own sign-up and dashboard. Volunteers attend a briefing at {EVENT.volunteerBriefing.venue}. See <Link href="/how-it-works" className="rd-link !text-[inherit] underline">how it works</Link>.</> },
     { q: "I am visiting Rajgir. Where do I start?", a: <>The <Link href="/tourism" className="rd-link !text-[inherit] underline">tourism guide</Link> covers where to stay, what to see and how to get here.</> },

@@ -62,99 +62,12 @@ export interface CategoryOps {
   peakLongRunKm: number;
 }
 
-export const CATEGORY_OPS: CategoryOps[] = [
-  {
-    distance: "42.2 KM",
-    startTime: "05:00",
-    cutoffMinutes: 360,
-    timed: true,
-    distanceKm: 42.195,
-    checkpoints: [
-      { label: "5K", km: 5 },
-      { label: "10K", km: 10 },
-      { label: "15K", km: 15 },
-      { label: "Half", km: 21.0975 },
-      { label: "25K", km: 25 },
-      { label: "30K", km: 30 },
-      { label: "35K", km: 35 },
-      { label: "40K", km: 40 },
-      { label: "Finish", km: 42.195 },
-    ],
-    bibColor: "#E31B23",
-    bibInk: "#FFFFFF",
-    planWeeks: 16,
-    peakWeeklyKm: 60,
-    peakLongRunKm: 32,
-  },
-  {
-    distance: "21.1 KM",
-    startTime: "06:00",
-    cutoffMinutes: 210,
-    timed: true,
-    distanceKm: 21.0975,
-    checkpoints: [
-      { label: "5K", km: 5 },
-      { label: "10K", km: 10 },
-      { label: "15K", km: 15 },
-      { label: "Finish", km: 21.0975 },
-    ],
-    bibColor: "#1D4ED8",
-    bibInk: "#FFFFFF",
-    planWeeks: 12,
-    peakWeeklyKm: 40,
-    peakLongRunKm: 18,
-  },
-  {
-    distance: "10 KM",
-    startTime: "06:45",
-    cutoffMinutes: 100,
-    timed: true,
-    distanceKm: 10,
-    checkpoints: [
-      { label: "5K", km: 5 },
-      { label: "Finish", km: 10 },
-    ],
-    bibColor: "#15803D",
-    bibInk: "#FFFFFF",
-    planWeeks: 8,
-    peakWeeklyKm: 30,
-    peakLongRunKm: 12,
-  },
-  {
-    distance: "5 KM",
-    startTime: "07:30",
-    cutoffMinutes: 60,
-    timed: false,
-    distanceKm: 5,
-    checkpoints: [],
-    bibColor: "#F5A623",
-    bibInk: "#111827",
-    planWeeks: 6,
-    peakWeeklyKm: 20,
-    peakLongRunKm: 7,
-  },
-  {
-    distance: "3 KM",
-    startTime: "08:00",
-    cutoffMinutes: 45,
-    timed: false,
-    distanceKm: 3,
-    checkpoints: [],
-    bibColor: "#7C3AED",
-    bibInk: "#FFFFFF",
-    planWeeks: 4,
-    peakWeeklyKm: 12,
-    peakLongRunKm: 4,
-  },
-];
+// Race categories are NOT defined here: they come from the race_categories table (admin console).
+// See lib/raceCategory.ts for turning a category row into these race-day details.
 
-export function categoryOps(distance: string): CategoryOps {
-  return CATEGORY_OPS.find((c) => c.distance === distance) ?? CATEGORY_OPS[1];
-}
-
-/** Gun time for a category as an ISO string with the IST offset. */
-export function startDateTime(distance: string): string {
-  return `${EVENT.raceDate}T${categoryOps(distance).startTime}:00${IST_OFFSET}`;
+/** Gun time for a category (its "HH:MM" start time from the database) as an ISO string in IST. */
+export function startDateTime(startTime: string): string {
+  return `${EVENT.raceDate}T${startTime}:00${IST_OFFSET}`;
 }
 
 /** Age on race day. Same rule as the API (whole years on the race date). */
@@ -169,9 +82,9 @@ export function ageOnRaceDay(dateOfBirth: string | Date): number {
 }
 
 /** Age group used for category prizes and rankings (timed races). */
-export function ageCategory(gender: string, age: number, distance: string): string {
+export function ageCategory(gender: string, age: number, timed: boolean): string {
   const prefix = gender === "Female" ? "Women" : gender === "Male" ? "Men" : "Open";
-  if (!categoryOps(distance).timed) return "Open (non-competitive)";
+  if (!timed) return "Open (non-competitive)";
   let band: string;
   if (age < 18) band = "Junior U18";
   else if (age < 35) band = "Open 18-34";

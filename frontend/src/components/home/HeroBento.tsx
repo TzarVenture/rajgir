@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { LuArrowRight } from "react-icons/lu";
-import { CATEGORY_OPS, EVENT, formatDate } from "@/lib/event";
+import { EVENT, formatDate } from "@/lib/event";
+import { firstStartTime, type RaceCategoryView } from "@/lib/raceCategory";
 import { HeroCountdown } from "./HeroCountdown";
 
 const delay = (i: number) => ({ "--i": i }) as CSSProperties;
@@ -18,8 +19,9 @@ const TILES = [
  * Hero: one wide photo tile (headline, countdown, Register, distances, an animated course line) with the four role
  * cards in a row that overlaps its lower edge. Same elements as before, flatter and tighter (design_final.md).
  */
-export function HeroBento() {
-  const flagship = CATEGORY_OPS[0];
+/** `categories`: open race categories from the database (longest first). */
+export function HeroBento({ categories }: { categories: RaceCategoryView[] }) {
+  const firstGun = firstStartTime(categories);
   return (
     <section aria-label="Rajgir Marathon 2027">
       <div className="relative isolate min-h-[480px] overflow-hidden border-b border-[var(--rd-line)] bg-[#F5E9D3] lg:min-h-[520px]">
@@ -62,14 +64,14 @@ export function HeroBento() {
           </div>
 
           <div className="rj-rise flex flex-wrap items-center gap-2" style={delay(4)} aria-label="Race distances">
-            {CATEGORY_OPS.map((c) => (
-              <Link key={c.distance} href="/how-it-works/runner" className="rd-chip !border-white/40 !bg-white/15 !text-white hover:!bg-white/25">
-                {c.distance.replace(" KM", "K")}
+            {categories.map((c) => (
+              <Link key={c.id} href={`/register/runner?distance=${encodeURIComponent(c.distance)}`} className="rd-chip !border-white/40 !bg-white/15 !text-white hover:!bg-white/25">
+                {c.distance.replace(/\s*KM$/i, "K")}
               </Link>
             ))}
           </div>
-          <HeroCountdown className="rj-rise" light />
-          <p className="sr-only">Flagship start {flagship.startTime}</p>
+          <HeroCountdown className="rj-rise" light startTime={firstGun} />
+          {firstGun ? <p className="sr-only">First start {firstGun}</p> : null}
         </div>
         </div>
 

@@ -27,10 +27,9 @@ import {
   updateManagedRunnerAction,
 } from "@/app/actions/groupOps";
 import type { ApiGroupDashboard, ApiManagedRunner, ApiManagedRunnerInput } from "@/lib/api";
+import type { RaceCategoryView } from "@/lib/raceCategory";
 import { Badge, Button, Field, Modal, Notice, Select, TextInput, Textarea } from "@/components/ui";
 
-const DISTANCES = ["42.2 KM", "21.1 KM", "10 KM", "5 KM", "3 KM"];
-const TIMED_DISTANCES = new Set(["42.2 KM", "21.1 KM", "10 KM"]);
 const GENDERS = ["Male", "Female", "Other"];
 const BLOOD_GROUPS = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"];
 const TSHIRT_SIZES = ["XS", "S", "M", "L", "XL", "XXL"];
@@ -79,14 +78,26 @@ export function GroupRosterManager({
   initial,
   memberLabel,
   defaultRelation,
+  categories,
 }: {
   initial: ApiGroupDashboard;
   memberLabel: string;
   defaultRelation: string;
+  /** Open race categories from the race_categories table (admin console > Events), loaded by the page. */
+  categories: RaceCategoryView[];
 }) {
   const router = useRouter();
   const [runners, setRunners] = useState<ApiManagedRunner[]>(initial.runners);
   const [quota, setQuota] = useState(initial.quota);
+  // Categories a runner can be added to (open and not full); the server re-checks age, capacity and
+  // open/closed on every add and edit.
+  const bookable = categories.filter((c) => !c.soldOut);
+  const availableDistances = bookable.map((c) => c.distance);
+  const timedDistances = new Set(categories.filter((c) => c.isTimed).map((c) => c.distance));
+  const categoryLabel = (distance: string) => {
+    const c = categories.find((x) => x.distance === distance);
+    return c ? `${c.distance} · ${c.title} · ₹${c.fee.toLocaleString("en-IN")} · ${c.minAge}+` : distance;
+  };
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
@@ -101,7 +112,7 @@ export function GroupRosterManager({
     email: "",
     phone: "",
     password: "",
-    categoryDistance: "5 KM",
+    categoryDistance: availableDistances[0] ?? "",
     dateOfBirth: "",
     gender: "Male",
     bloodGroup: "O+",
@@ -172,7 +183,7 @@ export function GroupRosterManager({
     const payload: ApiManagedRunnerInput = {
       ...form,
       bibName: (form.bibName.trim() || form.firstName.trim()).toUpperCase().slice(0, 20),
-      estimatedFinishTime: TIMED_DISTANCES.has(form.categoryDistance) ? form.estimatedFinishTime?.trim() || undefined : undefined,
+      estimatedFinishTime: timedDistances.has(form.categoryDistance) ? form.estimatedFinishTime?.trim() || undefined : undefined,
     };
     startManualTransition(async () => {
       const res = await addManagedRunnerAction(payload);
@@ -268,7 +279,7 @@ export function GroupRosterManager({
         email: "aarav.kumar@example.com",
         phone: "9876543210",
         password: "Rjg@8492Km",
-        categoryDistance: "10 KM",
+        categoryDistance: availableDistances[0] ?? "10 KM",
         dateOfBirth: "2004-05-14",
         gender: "Male",
         bibName: "AARAV K",
@@ -318,7 +329,8 @@ export function GroupRosterManager({
           email: String(row.email ?? row["Email"] ?? "").trim(),
           phone: String(row.phone ?? row["Phone"] ?? row["Mobile"] ?? "").trim(),
           password: String(row.password ?? row["Password"] ?? "").trim(),
-          categoryDistance: String(row.categoryDistance ?? row["Distance"] ?? row.distance ?? "5 KM").trim(),
+          // No guessing: a row without a distance is rejected by the server with the list of open categories.
+          categoryDistance: String(row.categoryDistance ?? row["Distance"] ?? row.distance ?? "").trim(),
           dateOfBirth: normalizeDateString(row.dateOfBirth ?? row["DOB"] ?? row.dob ?? ""),
           gender: String(row.gender ?? row["Gender"] ?? "Male").trim(),
           bibName: String(row.bibName ?? row["Bib Name"] ?? fn).trim().toUpperCase().slice(0, 20),
@@ -708,8 +720,8 @@ export function GroupRosterManager({
             </div>
             <Field htmlFor="mr-dist" label="Race Category" required>
               <Select id="mr-dist" value={form.categoryDistance} onChange={(e) => setForm((f) => ({ ...f, categoryDistance: e.target.value }))}>
-                {DISTANCES.map((d) => (
-                  <option key={d} value={d}>{d}</option>
+                {availableDistances.map((d) => (
+                  <option key={d} value={d}>{categoryLabel(d)}</option>
                 ))}
               </Select>
             </Field>
@@ -740,7 +752,7 @@ export function GroupRosterManager({
                 ))}
               </Select>
             </Field>
-            {TIMED_DISTANCES.has(form.categoryDistance) && (
+            {timedDistances.has(form.categoryDistance) && (
               <Field htmlFor="mr-est" label="Expected Finish (H:MM, optional)">
                 <TextInput id="mr-est" value={form.estimatedFinishTime ?? ""} onChange={(e) => setForm((f) => ({ ...f, estimatedFinishTime: e.target.value }))} placeholder="e.g. 2:05" />
               </Field>
@@ -793,12 +805,13 @@ export function GroupRosterManager({
             <Field htmlFor="ed-dist" label="Race Category" required>
               <Select
                 id="ed-dist"
-                value={editForm.categoryDistance ?? "5 KM"}
+                value={editForm.categoryDistance ?? ""}
                 disabled={Boolean(editTarget?.bibNumber || editTarget?.kitCollectedAt)}
                 onChange={(e) => setEditForm((f) => ({ ...f, categoryDistance: e.target.value }))}
               >
-                {DISTANCES.map((d) => (
-                  <option key={d} value={d}>{d}</option>
+                {/* Open categories, plus the runner's current one even if it is now paused or full. */}
+                {Array.from(new Set([...(editForm.categoryDistance ? [editForm.categoryDistance] : []), ...availableDistances])).map((d) => (
+                  <option key={d} value={d}>{categoryLabel(d)}</option>
                 ))}
               </Select>
             </Field>

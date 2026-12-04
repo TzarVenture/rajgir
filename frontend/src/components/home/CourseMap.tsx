@@ -3,14 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { LuArrowRight, LuCircleCheck, LuFlag, LuLandmark, LuMountain, LuTriangleAlert } from "react-icons/lu";
-import { CATEGORY_OPS, formatClock, formatCutoff } from "@/lib/event";
+import { formatClock, formatCutoff } from "@/lib/event";
+import type { RaceCategoryView } from "@/lib/raceCategory";
 import { LANDMARKS, arrivalClock, cutoffPace, elevationAt, formatDuration, formatPace, timeAt } from "@/lib/home/course";
 import { prefersReducedMotion, useInView } from "@/lib/useInView";
 import { Reveal } from "./Reveal";
 import { SectionHeading } from "./SectionHeading";
 
-const FULL_KM = CATEGORY_OPS[0].distanceKm;
-const label = (d: string) => d.replace(" KM", "K");
+const label = (d: string) => d.replace(/\s*KM$/i, "K");
+/** Placeholder while no category is open (the section is then not rendered). */
+const EMPTY_OPS = { distance: "", startTime: "06:00", cutoffMinutes: 1, timed: false, distanceKm: 1, checkpoints: [], bibColor: "#E31B23", bibInk: "#FFFFFF", planWeeks: 4, peakWeeklyKm: 12, peakLongRunKm: 4 };
 const SPOT_ICON = [LuFlag, LuLandmark, LuMountain];
 const l0 = (name: string) => LANDMARKS.find((l) => l.label === name) ?? LANDMARKS[0];
 const PRESETS = [
@@ -44,10 +46,13 @@ const LINE = profileLine();
  * km counting up) while the section is on screen. Times come from the pace and the official distances, start times
  * and cut-offs; the elevation line is an illustration (the certified course map comes later).
  */
-export function CourseMap() {
+export function CourseMap({ categories }: { categories: RaceCategoryView[] }) {
+  // Race-day details of each open category (from the database), longest first.
+  const allOps = categories.map((c) => c.ops);
+  const FULL_KM = Math.max(1, ...allOps.map((o) => o.distanceKm));
   const [selected, setSelected] = useState(0);
   const [pace, setPace] = useState(360);
-  const ops = CATEGORY_OPS[selected];
+  const ops = allOps[Math.min(selected, Math.max(0, allOps.length - 1))] ?? EMPTY_OPS;
   const km = ops.distanceKm;
   const total = timeAt(km, pace);
   const cut = ops.cutoffMinutes * 60;
@@ -99,6 +104,8 @@ export function CourseMap() {
   const stops = ops.checkpoints.filter((c) => c.km < km - 0.3);
   const marks = LANDMARKS.slice(1).map((l) => ({ ...l, km: l.f * FULL_KM })).filter((l) => l.km < km - 1);
 
+  if (allOps.length === 0) return null;
+
   return (
     <section id="course" className="rd-section scroll-mt-24" aria-labelledby="course-heading">
       <div className="rd-wrap">
@@ -107,7 +114,7 @@ export function CourseMap() {
         </div>
 
         <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Choose a distance">
-          {CATEGORY_OPS.map((c, i) => (
+          {allOps.map((c, i) => (
             <button
               key={c.distance}
               type="button"
@@ -125,7 +132,7 @@ export function CourseMap() {
             <div className="rd-card flex flex-col p-4 sm:p-6 lg:col-span-8">
               <div className="flex items-baseline justify-between gap-3">
                 <p className="text-[15px] font-semibold text-[var(--rd-ink)]">
-                  {ops.distance.replace(" KM", "")} km <span className="font-normal text-[var(--rd-mute)]">· {ops.timed ? "timed, RFID chip" : "untimed community run"}</span>
+                  {ops.distance.replace(/\s*KM$/i, "")} km <span className="font-normal text-[var(--rd-mute)]">· {ops.timed ? "timed, RFID chip" : "untimed community run"}</span>
                 </p>
                 <span className="text-[11px] text-[var(--rd-mute)]">Illustrative profile</span>
               </div>
@@ -194,7 +201,7 @@ export function CourseMap() {
 
               <div className="mt-3 flex items-center justify-between text-[12px] font-medium text-[var(--rd-text)]">
                 <span>Start · Vishwa Shanti Stupa</span>
-                <span>Finish · {ops.distance.replace(" KM", "")} km</span>
+                <span>Finish · {ops.distance.replace(/\s*KM$/i, "")} km</span>
               </div>
 
               <ul className="mt-5 grid grid-cols-1 gap-3 border-t border-[var(--rd-line)] pt-4 sm:grid-cols-3" aria-label="Heritage on the course">

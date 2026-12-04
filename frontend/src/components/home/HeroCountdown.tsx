@@ -7,16 +7,16 @@ import type { TimeLeft } from "@/lib/home/countdown";
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** Compact live countdown to the flagship start. Placeholders on the server, ticking after mount, so HTML always matches. */
-export function HeroCountdown({ className = "", light = false }: { className?: string; light?: boolean }) {
+export function HeroCountdown({ className = "", light = false, startTime }: { className?: string; light?: boolean; /** Earliest category start "HH:MM". */ startTime?: string }) {
   const [left, setLeft] = useState<TimeLeft | null>(null);
 
   useEffect(() => {
-    const target = raceStart();
+    const target = raceStart(startTime);
     const update = () => setLeft(timeLeft(target, Date.now()));
     update();
     const id = setInterval(update, 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [startTime]);
 
   const cells = [
     { label: "days", value: left ? String(left.days) : "--" },

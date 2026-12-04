@@ -9,15 +9,27 @@ import {
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { STAFF_ROLES } from '../../common/constants/roles';
-import { ageOnRaceDay, isTimedDistance } from '../../common/constants/event';
+import { ageOnRaceDay } from '../../common/constants/event';
 import { PAYMENT_PENDING, isPaid } from '../../common/constants/payments';
 import { IDENTITY_SELECT, UsersService, displayName, withIdentity } from '../users/users.service';
 import { CreateRunnerDto, RegisterRunnerWithAccountDto } from './dto/create-runner.dto';
 import { AllotBibDto, AutoAllotBibsDto, BulkAllotBibsDto, KitCollectedDto, UpdateMedicalDto, UpdateRunnerProfileDto, UpsertResultDto } from './dto/runner-ops.dto';
-import { RACE_CATEGORIES, quoteCategory } from './pricing';
+import { quoteCategory } from './pricing';
+import { reserveCategoryPlaces } from './race-capacity';
 
-/** What runner self-service reads return: the published result and the identity from users. */
-const RUNNER_READ_INCLUDE = { result: true, user: { select: IDENTITY_SELECT } } satisfies Prisma.RunnerRegistrationInclude;
+const RACE_CATEGORY_SELECT = { id: true, distance: true, title: true, isTimed: true, startTime: true, cutoffMinutes: true, minAge: true } satisfies Prisma.EventCategoryConfigSelect;
+type RaceCategorySummary = Prisma.EventCategoryConfigGetPayload<{ select: typeof RACE_CATEGORY_SELECT }>;
+
+/** What runner self-service reads return: the published result, race category, and the identity from users. */
+const RUNNER_READ_INCLUDE = {
+  result: true,
+  user: { select: IDENTITY_SELECT },
+  raceCategory: { select: RACE_CATEGORY_SELECT },
+} satisfies Prisma.RunnerRegistrationInclude;
+
+function withRaceCategory<T extends { raceCategory: RaceCategorySummary }>(row: T): T & { distance: string; raceTitle: string } {
+  return { ...row, distance: row.raceCategory.distance, raceTitle: row.raceCategory.title };
+}
 
 /** The QR / check-in token is only handed out once the registration is paid. */
 function hideQrUntilPaid<T extends { paymentStatus: string | null; qrCodeToken: string | null }>(row: T): T {
@@ -38,6 +50,7 @@ export class RunnersService {
     if (dbCat) {
       if (!dbCat.isActive) return null;
       return {
+        id: dbCat.id,
         distance: dbCat.distance,
         title: dbCat.title,
         fee: dbCat.fee,
@@ -45,8 +58,7 @@ export class RunnersService {
         isTimed: dbCat.isTimed,
       };
     }
-    const fallback = RACE_CATEGORIES.find((c) => c.distance === distance);
-    return fallback ? { ...fallback, isTimed: isTimedDistance(fallback.distance) } : null;
+    return null;
   }
 
   private generateRegistrationNumber(distance: string): string {
@@ -78,13 +90,13 @@ export class RunnersService {
       try {
         const { user, profile: record, session } = await this.users.createAccountAndRoleProfile(
           { ...dto.account, role: Role.RUNNER },
-          (tx, user) =>
-            tx.runnerRegistration.create({
+          async (tx, user) => {
+            await reserveCategoryPlaces(tx, cat.id);
+            return tx.runnerRegistration.create({
               data: {
                 userId: user.id,
                 registrationNumber,
-                distance: quote.category.distance,
-                raceTitle: quote.category.title,
+                raceCategoryId: cat.id,
                 baseFee: quote.category.fee,
                 dateOfBirth: parsedDob,
                 ageOnRaceDay: age,
@@ -110,7 +122,8 @@ export class RunnersService {
                 waiverAgreed: true,
                 paymentStatus: PAYMENT_PENDING,
               },
-            }),
+            });
+          },
         );
 
         this.logger.log(`Runner registered with account: ${record.registrationNumber} (user ${user.id})`);
@@ -119,8 +132,8 @@ export class RunnersService {
           registrationNumber: record.registrationNumber,
           runnerName: displayName(user),
           bibName: record.bibName,
-          distance: record.distance,
-          raceTitle: record.raceTitle,
+          distance: cat.distance,
+          raceTitle: cat.title,
           email: user.email,
           paymentStatus: record.paymentStatus,
           qrToken: isPaid(record.paymentStatus) ? record.qrCodeToken : null,
@@ -158,13 +171,13 @@ export class RunnersService {
     for (let attempt = 0; attempt < 5; attempt++) {
       const registrationNumber = this.generateRegistrationNumber(quote.category.distance);
       try {
-        const { profile: record, user } = await this.users.createRoleProfile(userId, Role.RUNNER, 'ACTIVE', (tx) =>
-          tx.runnerRegistration.create({
+        const { profile: record, user } = await this.users.createRoleProfile(userId, Role.RUNNER, 'ACTIVE', async (tx) => {
+          await reserveCategoryPlaces(tx, cat.id);
+          return tx.runnerRegistration.create({
             data: {
               userId,
               registrationNumber,
-              distance: quote.category.distance,
-              raceTitle: quote.category.title,
+              raceCategoryId: cat.id,
               baseFee: quote.category.fee,
               dateOfBirth: parsedDob,
               ageOnRaceDay: age,
@@ -191,8 +204,8 @@ export class RunnersService {
               // Confirmed only after the gateway reports the payment (see PaymentsService.markOrderPaid).
               paymentStatus: PAYMENT_PENDING,
             },
-          }),
-        );
+          });
+        });
 
         this.logger.log(`Runner registered: ${record.registrationNumber} (user ${userId})`);
         return {
@@ -200,8 +213,8 @@ export class RunnersService {
           registrationNumber: record.registrationNumber,
           runnerName: displayName(user),
           bibName: record.bibName,
-          distance: record.distance,
-          raceTitle: record.raceTitle,
+          distance: cat.distance,
+          raceTitle: cat.title,
           email: user.email,
           paymentStatus: record.paymentStatus,
           qrToken: isPaid(record.paymentStatus) ? record.qrCodeToken : null,
@@ -227,21 +240,21 @@ export class RunnersService {
   async getRegistrationByNumber(registrationNumber: string, requester: { id: string; role: Role | null }) {
     const record = await this.prisma.runnerRegistration.findUnique({
       where: { registrationNumber },
-      include: { user: { select: IDENTITY_SELECT } },
+      include: { user: { select: IDENTITY_SELECT }, raceCategory: { select: RACE_CATEGORY_SELECT } },
     });
     if (!record) throw new NotFoundException('Registration not found');
 
     const isOwner = record.userId === requester.id;
     const isStaff = requester.role ? STAFF_ROLES.includes(requester.role) : false;
     if (!isOwner && !isStaff) throw new ForbiddenException('You do not have access to this registration.');
-    return withIdentity(hideQrUntilPaid(record));
+    return withIdentity(withRaceCategory(hideQrUntilPaid(record)));
   }
 
   /** The signed-in runner's own registration with its result (if published) and identity. */
   async getMine(userId: string) {
     const record = await this.prisma.runnerRegistration.findUnique({ where: { userId }, include: RUNNER_READ_INCLUDE });
     if (!record) throw new NotFoundException('You do not have a runner registration.');
-    return withIdentity(hideQrUntilPaid(record));
+    return withIdentity(withRaceCategory(hideQrUntilPaid(record)));
   }
 
   /** Runner updates their emergency contact and medical details (shown to race medical staff). */
@@ -262,7 +275,7 @@ export class RunnersService {
       include: RUNNER_READ_INCLUDE,
     });
     this.logger.log(`Medical profile updated: ${updated.registrationNumber}`);
-    return withIdentity(hideQrUntilPaid(updated));
+    return withIdentity(withRaceCategory(hideQrUntilPaid(updated)));
   }
 
   /**
@@ -292,13 +305,16 @@ export class RunnersService {
     });
 
     this.logger.log(`Runner profile updated: ${updated.registrationNumber}`);
-    return withIdentity(hideQrUntilPaid(updated));
+    return withIdentity(withRaceCategory(hideQrUntilPaid(updated)));
   }
 
   // ---------- Staff operations ----------
 
   private async findByNumberOrThrow(registrationNumber: string) {
-    const record = await this.prisma.runnerRegistration.findUnique({ where: { registrationNumber } });
+    const record = await this.prisma.runnerRegistration.findUnique({
+      where: { registrationNumber },
+      include: { raceCategory: { select: RACE_CATEGORY_SELECT } },
+    });
     if (!record) throw new NotFoundException('Registration not found');
     return record;
   }
@@ -339,10 +355,10 @@ export class RunnersService {
       where: {
         bibNumber: null,
         paymentStatus: 'CONFIRMED',
-        ...(distanceFilter ? { distance: distanceFilter } : {}),
+        ...(distanceFilter ? { raceCategory: { distance: distanceFilter } } : {}),
       },
       orderBy: { createdAt: 'asc' },
-      select: { id: true, registrationNumber: true, distance: true },
+      select: { id: true, registrationNumber: true, raceCategory: { select: { distance: true } } },
     });
 
     if (unassigned.length === 0) {
@@ -359,14 +375,15 @@ export class RunnersService {
     const assignments: Array<{ id: string; registrationNumber: string; bibNumber: string }> = [];
 
     for (const runner of unassigned) {
-      const defaultStart = this.defaultBibStart(runner.distance);
-      let cursor = nextCursorByDistance.get(runner.distance) ?? (dto.startFrom && distanceFilter ? dto.startFrom : defaultStart);
+      const dist = runner.raceCategory.distance;
+      const defaultStart = this.defaultBibStart(dist);
+      let cursor = nextCursorByDistance.get(dist) ?? (dto.startFrom && distanceFilter ? dto.startFrom : defaultStart);
       while (usedBibs.has(String(cursor))) {
         cursor += 1;
       }
       const bibNumber = String(cursor);
       usedBibs.add(bibNumber);
-      nextCursorByDistance.set(runner.distance, cursor + 1);
+      nextCursorByDistance.set(dist, cursor + 1);
       assignments.push({
         id: runner.id,
         registrationNumber: runner.registrationNumber,
@@ -490,8 +507,8 @@ export class RunnersService {
 
   async upsertResult(registrationNumber: string, dto: UpsertResultDto) {
     const record = await this.findByNumberOrThrow(registrationNumber);
-    if (!isTimedDistance(record.distance)) {
-      throw new BadRequestException(`${record.distance} is a non-timed category; results are not published.`);
+    if (!record.raceCategory.isTimed) {
+      throw new BadRequestException(`${record.raceCategory.distance} is a non-timed category; results are not published.`);
     }
     const splits = [...(dto.splits ?? [])].sort((a, b) => a.distanceKm - b.distanceKm);
     const data = {
@@ -519,10 +536,10 @@ export class RunnersService {
         take: limit,
         skip: offset,
         orderBy: { createdAt: 'desc' },
-        include: { user: { select: IDENTITY_SELECT } },
+        include: { user: { select: IDENTITY_SELECT }, raceCategory: { select: RACE_CATEGORY_SELECT } },
       }),
     ]);
-    const runners = rows.map(withIdentity);
+    const runners = rows.map((r) => withIdentity(withRaceCategory(r)));
     return { total, count: runners.length, runners };
   }
 }

@@ -6,12 +6,10 @@ import type { ApiRunnerRegistration } from "@/lib/api";
 import { loadRunnerDashboard } from "@/lib/dashboardData";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { authContext, requireUser } from "@/lib/auth/session";
-import { raceCategories } from "@/lib/schemas/runnerRegistration";
 import {
   EVENT,
   ageCategory,
   ageOnRaceDay,
-  categoryOps,
   formatClock,
   formatCutoff,
   formatDate,
@@ -19,6 +17,7 @@ import {
   formatPace,
   startDateTime,
 } from "@/lib/event";
+import { runnerRaceDetails } from "@/lib/raceCategory";
 import { hhmmToSeconds, addMinutes } from "@/lib/runnerDashboardHelpers";
 import { Badge, Notice } from "@/components/ui";
 import { DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
@@ -49,11 +48,11 @@ export default async function RunnerSplitsPage() {
   }
 
   const r: ApiRunnerRegistration = load.data;
-  const ops = categoryOps(r.distance);
-  const category = raceCategories.find((c) => c.distance === r.distance);
+  const category = runnerRaceDetails(r);
+  const ops = category.ops;
   const age = ageOnRaceDay(r.dateOfBirth);
-  const ageGroup = r.result?.ageCategory ?? ageCategory(r.gender, age, r.distance);
-  const startIso = startDateTime(r.distance);
+  const ageGroup = r.result?.ageCategory ?? ageCategory(r.gender, age, ops.timed);
+  const startIso = startDateTime(ops.startTime);
   const startLabel = formatClock(ops.startTime);
   const targetSeconds = ops.timed ? hhmmToSeconds(r.estimatedFinishTime) : null;
 
