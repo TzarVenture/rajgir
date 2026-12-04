@@ -78,7 +78,7 @@ export const ACCOUNT_TYPES: AccountType[] = [
       {
         value: "TEAM_CAPTAIN",
         title: "Team / Running Club",
-        description: "Lead a running club or community group and register your members together.",
+        description: "Register your running club or community group together.",
         icon: "team",
         approval: "instant",
         registerPath: "/register/team",
