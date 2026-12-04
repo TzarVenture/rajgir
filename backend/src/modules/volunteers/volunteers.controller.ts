@@ -101,6 +101,14 @@ export class VolunteersController {
     return this.volunteersService.createIncident(auth.dbUser.id, dto);
   }
 
+  @Post('me/reappeal')
+  @Roles(Role.VOLUNTEER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Re-appeal a rejected volunteer application' })
+  reappeal(@CurrentUser() auth: AuthContext) {
+    return this.volunteersService.reappeal(auth.dbUser.id);
+  }
+
   // ----- Staff -----
 
   @Post(':id/approve')
@@ -109,6 +117,14 @@ export class VolunteersController {
   @ApiOperation({ summary: 'Approve a volunteer application (staff only)' })
   approve(@Param('id', ParseUUIDPipe) id: string) {
     return this.volunteersService.approve(id);
+  }
+
+  @Post(':id/reject')
+  @Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reject a volunteer application (staff only)' })
+  reject(@Param('id', ParseUUIDPipe) id: string) {
+    return this.volunteersService.reject(id);
   }
 
   @Patch(':id/assignment')

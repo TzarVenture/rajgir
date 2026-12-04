@@ -79,6 +79,10 @@ export async function adminApproveVolunteerAction(id: string): Promise<ActionRes
   return adminAction((ctx) => api.admin.approveVolunteer(id, ctx), "Could not approve volunteer.");
 }
 
+export async function adminRejectVolunteerAction(id: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.rejectVolunteer(id, ctx), "Could not reject volunteer.");
+}
+
 export async function adminAssignVolunteerAction(
   id: string,
   payload: { assignedRole?: string; assignedStation?: string; assignedSector?: string; supervisorName?: string; supervisorPhone?: string },
@@ -92,6 +96,36 @@ export async function adminReviewInfluencerAction(id: string, decision: "approve
 
 export async function adminUpdateIncidentAction(id: string, status: "ACKNOWLEDGED" | "RESOLVED", resolutionNote?: string): Promise<ActionResult> {
   return adminAction((ctx) => api.admin.updateIncident(id, { status, resolutionNote }, ctx), "Could not update incident.");
+}
+
+export async function adminCreateUserAction(payload: {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string;
+  password: string;
+  role?: string;
+  designation?: string;
+}): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.createUser(payload, ctx), "Could not create user.");
+}
+
+export async function adminUpdateUserAction(
+  userId: string,
+  payload: {
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    phone?: string;
+    role?: string;
+    status?: string;
+  },
+): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.updateUser(userId, payload, ctx), "Could not update user.");
+}
+
+export async function adminDeleteUserAction(userId: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.deleteUser(userId, ctx), "Could not delete user.");
 }
 
 export async function adminSetUserStatusAction(userId: string, status: "ACTIVE" | "SUSPENDED"): Promise<ActionResult> {
@@ -120,6 +154,7 @@ export async function adminReviewQuotaAppealAction(
 // ---------- Events, payments, content, support, platform ----------
 
 export async function adminUpsertEventAction(payload: {
+  id?: string;
   distance: string;
   title: string;
   fee: number;
@@ -131,6 +166,10 @@ export async function adminUpsertEventAction(payload: {
   isActive: boolean;
 }): Promise<ActionResult> {
   return adminAction((ctx) => api.admin.upsertEvent(payload, ctx), "Could not save event category.");
+}
+
+export async function adminDeleteEventAction(id: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.deleteEvent(id, ctx), "Could not delete event category.");
 }
 
 export async function adminCreatePaymentAction(payload: Record<string, unknown>): Promise<ActionResult> {

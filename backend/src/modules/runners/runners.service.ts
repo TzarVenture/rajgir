@@ -14,7 +14,7 @@ import { PAYMENT_PENDING, isPaid } from '../../common/constants/payments';
 import { IDENTITY_SELECT, UsersService, displayName, withIdentity } from '../users/users.service';
 import { CreateRunnerDto, RegisterRunnerWithAccountDto } from './dto/create-runner.dto';
 import { AllotBibDto, AutoAllotBibsDto, BulkAllotBibsDto, KitCollectedDto, UpdateMedicalDto, UpdateRunnerProfileDto, UpsertResultDto } from './dto/runner-ops.dto';
-import { quotePrice } from './pricing';
+import { RACE_CATEGORIES, quoteCategory } from './pricing';
 
 /** What runner self-service reads return: the published result and the identity from users. */
 const RUNNER_READ_INCLUDE = { result: true, user: { select: IDENTITY_SELECT } } satisfies Prisma.RunnerRegistrationInclude;
@@ -33,6 +33,22 @@ export class RunnersService {
     private readonly users: UsersService,
   ) {}
 
+  private async resolveCategory(distance: string) {
+    const dbCat = await this.prisma.eventCategoryConfig.findUnique({ where: { distance: distance.trim() } });
+    if (dbCat) {
+      if (!dbCat.isActive) return null;
+      return {
+        distance: dbCat.distance,
+        title: dbCat.title,
+        fee: dbCat.fee,
+        minAge: dbCat.minAge,
+        isTimed: dbCat.isTimed,
+      };
+    }
+    const fallback = RACE_CATEGORIES.find((c) => c.distance === distance);
+    return fallback ? { ...fallback, isTimed: isTimedDistance(fallback.distance) } : null;
+  }
+
   private generateRegistrationNumber(distance: string): string {
     const cleanDist = distance.replace(/[^0-9]/g, '');
     const prefix = cleanDist ? `${cleanDist}K` : 'OPEN';
@@ -42,8 +58,9 @@ export class RunnersService {
 
   /** Atomically create account and runner registration in a single database transaction. */
   async registerRunnerWithAccount(dto: RegisterRunnerWithAccountDto) {
-    const quote = quotePrice(dto.registration.categoryDistance, dto.registration.selectedAddons ?? [], dto.registration.couponCode);
-    if (!quote) throw new BadRequestException('Invalid race category selected.');
+    const cat = await this.resolveCategory(dto.registration.categoryDistance);
+    if (!cat) throw new BadRequestException('Invalid or inactive race category selected.');
+    const quote = quoteCategory(cat, dto.registration.selectedAddons ?? [], dto.registration.couponCode);
 
     const parsedDob = new Date(dto.registration.dateOfBirth);
     if (isNaN(parsedDob.getTime())) throw new BadRequestException('Invalid date of birth');
@@ -84,7 +101,7 @@ export class RunnersService {
                 pincode: dto.registration.pincode.trim(),
                 country: dto.registration.country?.trim() || 'India',
                 runningClub: dto.registration.runningClub?.trim() || null,
-                estimatedFinishTime: isTimedDistance(quote.category.distance) ? dto.registration.estimatedFinishTime || null : null,
+                estimatedFinishTime: cat.isTimed ? dto.registration.estimatedFinishTime || null : null,
                 selectedAddons: quote.addons.map((a) => ({ id: a.id, title: a.title, price: a.price })),
                 grossAmount: quote.gross,
                 discountAmount: quote.discount,
@@ -122,8 +139,9 @@ export class RunnersService {
   async registerRunner(userId: string, dto: CreateRunnerDto) {
     // Identity (name, email, mobile) is the signed-in user's; eligibility, the profile and the role
     // change happen in one transaction (UsersService.createRoleProfile).
-    const quote = quotePrice(dto.categoryDistance, dto.selectedAddons ?? [], dto.couponCode);
-    if (!quote) throw new BadRequestException('Invalid race category selected.');
+    const cat = await this.resolveCategory(dto.categoryDistance);
+    if (!cat) throw new BadRequestException('Invalid or inactive race category selected.');
+    const quote = quoteCategory(cat, dto.selectedAddons ?? [], dto.couponCode);
 
     const parsedDob = new Date(dto.dateOfBirth);
     if (isNaN(parsedDob.getTime())) throw new BadRequestException('Invalid date of birth');
@@ -163,7 +181,7 @@ export class RunnersService {
               pincode: dto.pincode.trim(),
               country: dto.country?.trim() || 'India',
               runningClub: dto.runningClub?.trim() || null,
-              estimatedFinishTime: isTimedDistance(quote.category.distance) ? dto.estimatedFinishTime || null : null,
+              estimatedFinishTime: cat.isTimed ? dto.estimatedFinishTime || null : null,
               selectedAddons: quote.addons.map((a) => ({ id: a.id, title: a.title, price: a.price })),
               grossAmount: quote.gross,
               discountAmount: quote.discount,

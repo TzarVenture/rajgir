@@ -114,7 +114,6 @@ export function RevenueSection({ overview, runners }: { overview: ApiAdminOvervi
   const discounts = runners.reduce((s, r) => s + (r.discountAmount ?? 0), 0);
   return (
     <div className="space-y-6">
-      <KpiRow overview={overview} runners={runners} />
       <PartialNotice overview={overview} runners={runners} />
       <AdminTable columns={["Category", "Registrations", "Share", "Net revenue"]} isEmpty={rows.length === 0} empty="No registrations yet." caption="Revenue by category">
         {rows.map((r) => (

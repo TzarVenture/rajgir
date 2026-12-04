@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LuArrowRight, LuCheck } from "react-icons/lu";
 
+import type { ApiEventCategoryConfig } from "@/lib/api";
 import { CATEGORY_OPS, formatClock, formatCutoff, formatINR } from "@/lib/event";
 import { raceCategories as registrationCategories } from "@/lib/schemas/runnerRegistration";
 import { Reveal } from "./Reveal";
@@ -69,9 +70,65 @@ const CARDS: Card[] = [
   },
 ];
 
-/** Shortest to longest reads left to right along the track (indexes into CARDS). */
-const order = [4, 3, 2, 1, 0];
-const SHORT = ["Marathon", "Half", "Hill challenge", "Dream run", "Kids run"];
+interface CategorySlide extends Card {
+  accent: string;
+  distanceKm: number;
+  startTime: string;
+  cutoffMinutes: number;
+  minAge: number;
+  fee: number;
+}
+
+function parseDistanceKm(distance: string): number {
+  const num = Number.parseFloat(distance);
+  return Number.isFinite(num) ? num : 0;
+}
+
+const DEFAULT_SLIDES: CategorySlide[] = [4, 3, 2, 1, 0].map((idx) => {
+  const card = CARDS[idx];
+  const ops = CATEGORY_OPS.find((o) => o.distance === card.distance);
+  const reg = registrationCategories.find((r) => r.distance === card.distance);
+  return {
+    ...card,
+    accent: ops?.bibColor ?? "#E31B23",
+    distanceKm: ops?.distanceKm ?? parseDistanceKm(card.distance),
+    startTime: ops?.startTime ?? "06:00",
+    cutoffMinutes: ops?.cutoffMinutes ?? 90,
+    minAge: reg?.minAge ?? 10,
+    fee: reg?.fee ?? 0,
+  };
+});
+
+function mergeLiveCategories(events: ApiEventCategoryConfig[]): CategorySlide[] {
+  return events
+    .filter((ev) => ev.isActive)
+    .map((ev) => {
+      const preset = DEFAULT_SLIDES.find((s) => s.distance.toLowerCase() === ev.distance.trim().toLowerCase());
+      const km = preset?.distanceKm ?? parseDistanceKm(ev.distance);
+      return {
+        distance: ev.distance,
+        name: ev.title,
+        badge: preset?.badge ?? (ev.isTimed ? "Timed Challenge" : "Community Run"),
+        badgeClass: preset?.badgeClass ?? "bg-[#E31B23] text-white",
+        description:
+          preset?.description ??
+          `Join the ${ev.title} (${ev.distance}) through Rajgir's scenic heritage circuit.`,
+        terrain: preset?.terrain ?? "Rajgir heritage circuit",
+        perks:
+          preset?.perks ??
+          (ev.isTimed
+            ? ["RFID bib timing chip & finish timing", "Official Rajgir Marathon event T-shirt", "Commemorative finisher medal"]
+            : ["Official Rajgir Marathon event T-shirt", "Commemorative finisher souvenir", "Hydration & energy refreshments"]),
+        accent: preset?.accent ?? "#E31B23",
+        distanceKm: km,
+        startTime: ev.startTime,
+        cutoffMinutes: ev.cutoffMinutes,
+        minAge: ev.minAge,
+        fee: ev.fee,
+      };
+    })
+    .sort((a, b) => a.distanceKm - b.distanceKm);
+}
 
 /** Time each race stays on screen while the section plays by itself. */
 const AUTOPLAY_MS = 4500;
@@ -80,12 +137,31 @@ const HOLD_MS = 12000;
 
 /** Race categories: a distance track (pick a stop, the runner dot moves there) and one detail card with a distance ring. */
 export function RaceCategories() {
-  const [active, setActive] = useState(order[0]);
+  const [slides, setSlides] = useState<CategorySlide[]>(DEFAULT_SLIDES);
+  const [active, setActive] = useState(0);
   const sectionRef = useRef<HTMLElement>(null);
   const hover = useRef(false);
   const focused = useRef(false);
   const visible = useRef(false);
   const holdUntil = useRef(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/events", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: ApiEventCategoryConfig[] | null) => {
+        if (cancelled || !Array.isArray(data) || data.length === 0) return;
+        const merged = mergeLiveCategories(data);
+        if (merged.length > 0) {
+          setSlides(merged);
+          setActive((prev) => (prev < merged.length ? prev : 0));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Autoplay: step to the next distance every few seconds. It stands still while the visitor hovers or focuses the
   // card, for a while after they pick one, when the section is off screen, when the tab is hidden, and under reduced motion.
@@ -98,31 +174,31 @@ export function RaceCategories() {
     io.observe(node);
     const id = window.setInterval(() => {
       if (!visible.current || hover.current || focused.current || document.hidden || Date.now() < holdUntil.current) return;
-      setActive((a) => order[(order.indexOf(a) + 1) % order.length]);
+      setActive((a) => (a + 1) % slides.length);
     }, AUTOPLAY_MS);
     return () => {
       io.disconnect();
       window.clearInterval(id);
     };
-  }, []);
+  }, [slides.length]);
 
   const choose = useCallback((n: number) => {
     holdUntil.current = Date.now() + HOLD_MS;
     setActive(n);
   }, []);
-  const c = CARDS[active];
-  const ops = CATEGORY_OPS.find((o) => o.distance === c.distance);
-  const reg = registrationCategories.find((r) => r.distance === c.distance);
-  const accent = ops?.bibColor ?? "#E31B23";
-  const pos = order.indexOf(active);
-  const km = ops?.distanceKm ?? 0;
-  const pct = Math.min(100, (km / 42.195) * 100);
+  const pos = active < slides.length ? active : 0;
+  const c = slides[pos];
+  const accent = c.accent;
+  const maxKm = Math.max(42.195, ...slides.map((s) => s.distanceKm));
+  const pct = Math.min(100, (c.distanceKm / maxKm) * 100);
+  const trackInsetPct = slides.length > 1 ? 50 / slides.length : 10;
+  const trackSpanPct = slides.length > 1 ? 100 - trackInsetPct * 2 : 0;
 
   const onKey = (e: React.KeyboardEvent, p: number) => {
     const dir = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!dir) return;
     e.preventDefault();
-    const n = order[(p + dir + order.length) % order.length];
+    const n = (p + dir + slides.length) % slides.length;
     choose(n);
     document.getElementById(`cat-tab-${n}`)?.focus();
   };
@@ -143,30 +219,29 @@ export function RaceCategories() {
             onBlur={() => { focused.current = false; }}
           >
             <div role="tablist" aria-label="Race distance" className="relative mx-auto max-w-[760px]">
-              <span className="absolute left-[10%] right-[10%] top-6 h-[3px] -translate-y-1/2 rounded-full bg-[var(--rd-line)]" aria-hidden />
-              <span className="absolute left-[10%] top-6 h-[3px] -translate-y-1/2 rounded-full transition-all duration-700 ease-out" style={{ width: `${(pos / (order.length - 1)) * 80}%`, background: accent }} aria-hidden />
-              <div className="relative grid grid-cols-5">
-                {order.map((n, p) => {
-                  const k = CARDS[n];
-                  const on = n === active;
+              <span className="absolute top-6 h-[3px] -translate-y-1/2 rounded-full bg-[var(--rd-line)]" style={{ left: `${trackInsetPct}%`, right: `${trackInsetPct}%` }} aria-hidden />
+              <span className="absolute top-6 h-[3px] -translate-y-1/2 rounded-full transition-all duration-700 ease-out" style={{ left: `${trackInsetPct}%`, width: `${slides.length > 1 ? (pos / (slides.length - 1)) * trackSpanPct : 0}%`, background: accent }} aria-hidden />
+              <div className="relative grid" style={{ gridTemplateColumns: `repeat(${slides.length}, minmax(0, 1fr))` }}>
+                {slides.map((k, p) => {
+                  const on = p === pos;
                   const done = p <= pos;
-                  const col = CATEGORY_OPS.find((o) => o.distance === k.distance)?.bibColor ?? "#E31B23";
+                  const col = k.accent;
                   return (
-                    <button key={k.distance} id={`cat-tab-${n}`} role="tab" type="button" aria-selected={on} aria-controls="cat-panel" tabIndex={on ? 0 : -1} onClick={() => choose(n)} onKeyDown={(e) => onKey(e, p)} className="group flex flex-col items-center gap-2">
+                    <button key={k.distance} id={`cat-tab-${p}`} role="tab" type="button" aria-selected={on} aria-controls="cat-panel" tabIndex={on ? 0 : -1} onClick={() => choose(p)} onKeyDown={(e) => onKey(e, p)} className="group flex flex-col items-center gap-2">
                       <span className="relative flex h-12 w-12 items-center justify-center">
                         {on ? <span className="rda-ripple absolute inset-0 rounded-full" style={{ background: col }} aria-hidden /> : null}
                         <span className="relative flex items-center justify-center rounded-full border-2 text-[13px] font-semibold transition-all duration-300 group-hover:scale-105" style={{ width: on ? 48 : 36, height: on ? 48 : 36, borderColor: done ? col : "var(--rd-line)", background: on ? col : "#fff", color: on ? "#fff" : "var(--rd-ink)" }}>
                           {k.distance.replace(" KM", "")}
                         </span>
                       </span>
-                      <span className={`text-[11.5px] font-medium leading-4 sm:text-[12.5px] ${on ? "text-[var(--rd-ink)]" : "text-[var(--rd-mute)]"}`}>{SHORT[n]}</span>
+                      <span className={`max-w-[120px] text-center text-[11.5px] font-medium leading-4 sm:text-[12.5px] ${on ? "text-[var(--rd-ink)]" : "text-[var(--rd-mute)]"}`}>{k.name}</span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div id="cat-panel" role="tabpanel" aria-labelledby={`cat-tab-${active}`} className="mt-8 grid gap-6 border-t border-[var(--rd-line)] pt-6 md:grid-cols-[auto_1fr_1fr] md:items-center md:gap-8">
+            <div id="cat-panel" role="tabpanel" aria-labelledby={`cat-tab-${pos}`} className="mt-8 grid gap-6 border-t border-[var(--rd-line)] pt-6 md:grid-cols-[auto_1fr_1fr] md:items-center md:gap-8">
               <div key={`r-${c.distance}`} className="relative mx-auto h-36 w-36">
                 <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" aria-hidden>
                   <circle cx="50" cy="50" r="42" fill="none" stroke="var(--rd-line)" strokeWidth="8" />
@@ -184,10 +259,10 @@ export function RaceCategories() {
                 <p className="mt-1 text-[14px] leading-6">{c.description}</p>
                 <dl className="mt-4 grid grid-cols-4 gap-3">
                   {[
-                    ["Start", ops ? formatClock(ops.startTime) : "-"],
-                    ["Cut-off", ops ? formatCutoff(ops.cutoffMinutes) : "-"],
-                    ["Age", reg ? `${reg.minAge}+` : "-"],
-                    ["Fee", reg ? formatINR(reg.fee) : "-"],
+                    ["Start", formatClock(c.startTime)],
+                    ["Cut-off", formatCutoff(c.cutoffMinutes)],
+                    ["Age", `${c.minAge}+`],
+                    ["Fee", formatINR(c.fee)],
                   ].map(([k, v]) => (
                     <div key={k}>
                       <dt className="rd-label">{k}</dt>

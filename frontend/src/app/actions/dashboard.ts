@@ -191,6 +191,10 @@ export async function reportIncident(input: IncidentInput): Promise<ActionResult
   return volunteerCall((ctx) => api.volunteers.reportIncident(data, ctx));
 }
 
+export async function reappealVolunteerApplication(): Promise<ActionResult<unknown>> {
+  return volunteerCall((ctx) => api.volunteers.reappeal(ctx));
+}
+
 // ---------- Support & Helpdesk ----------
 
 const supportTicketSchema = z.object({

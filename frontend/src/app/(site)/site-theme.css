@@ -73,6 +73,7 @@ body:has(.site-root) {
 
 /* Respect reduced-motion preferences on the real site. */
 @media (prefers-reduced-motion: reduce) {
+
   .site-root *,
   .site-root *::before,
   .site-root *::after {
@@ -87,23 +88,181 @@ body:has(.site-root) {
  * Homepage motion kit (components/home/*). Plain CSS, no libraries. Everything here is decorative:
  * the reduced-motion block below shows the final state instantly and stops every loop.
  * ---------------------------------------------------------------------------------------------- */
-@keyframes rj-rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
-@keyframes rj-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes rj-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
-@keyframes rj-drift { 0% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(14px, -18px, 0); } 100% { transform: translate3d(0, 0, 0); } }
-@keyframes rj-spin-slow { to { transform: rotate(360deg); } }
-@keyframes rj-kenburns { from { transform: scale(1.02); } to { transform: scale(1.1) translate(-1.5%, -1%); } }
-@keyframes rj-marquee { to { transform: translateX(-50%); } }
-@keyframes rj-pulse-ring { 0% { transform: scale(0.7); opacity: 0.65; } 100% { transform: scale(2.4); opacity: 0; } }
-@keyframes rj-shimmer { to { background-position: -200% 0; } }
-@keyframes rj-sweep { 0% { transform: translateX(-120%) skewX(-18deg); } 60%, 100% { transform: translateX(260%) skewX(-18deg); } }
-@keyframes rj-draw { to { stroke-dashoffset: 0; } }
-@keyframes rj-dash-flow { to { stroke-dashoffset: -24; } }
-@keyframes rj-pop { 0% { transform: scale(0); opacity: 0; } 70% { transform: scale(1.18); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
-@keyframes rj-wave { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(9deg); } }
-@keyframes rj-bob { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-5px) rotate(2deg); } }
-@keyframes rj-twinkle { 0%, 100% { opacity: 0.15; transform: scale(0.8); } 50% { opacity: 0.9; transform: scale(1.15); } }
-@keyframes rj-bar-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes rj-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes rj-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rj-float {
+
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes rj-drift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+
+  50% {
+    transform: translate3d(14px, -18px, 0);
+  }
+
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes rj-spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes rj-kenburns {
+  from {
+    transform: scale(1.02);
+  }
+
+  to {
+    transform: scale(1.1) translate(-1.5%, -1%);
+  }
+}
+
+@keyframes rj-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes rj-pulse-ring {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.65;
+  }
+
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+@keyframes rj-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes rj-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+
+  60%,
+  100% {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+
+@keyframes rj-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes rj-dash-flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+@keyframes rj-pop {
+  0% {
+    transform: scale(0);
+    opacity: 0;
+  }
+
+  70% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes rj-wave {
+
+  0%,
+  100% {
+    transform: rotate(-7deg);
+  }
+
+  50% {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes rj-bob {
+
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+
+  50% {
+    transform: translateY(-5px) rotate(2deg);
+  }
+}
+
+@keyframes rj-twinkle {
+
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: scale(0.8);
+  }
+
+  50% {
+    opacity: 0.9;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes rj-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
 
 /* Scroll reveal: hidden until the section enters the viewport (Reveal sets data-visible). */
 .site-root .rj-reveal {
@@ -113,25 +272,72 @@ body:has(.site-root) {
   transition-delay: calc(var(--i, 0) * 90ms);
   will-change: opacity, transform;
 }
-.site-root .rj-reveal[data-visible="true"] { opacity: 1; transform: none; }
+
+.site-root .rj-reveal[data-visible="true"] {
+  opacity: 1;
+  transform: none;
+}
 
 /* Hero entrance: staggered by --i, runs once on load. */
-.site-root .rj-rise { animation: rj-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 110ms + 120ms); }
-.site-root .rj-fade { animation: rj-fade 1.2s ease both; animation-delay: calc(var(--i, 0) * 110ms); }
+.site-root .rj-rise {
+  animation: rj-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 110ms + 120ms);
+}
 
-.site-root .rj-float { animation: rj-float 6s ease-in-out infinite; }
-.site-root .rj-drift { animation: rj-drift 9s ease-in-out infinite; }
-.site-root .rj-spin-slow { animation: rj-spin-slow 90s linear infinite; transform-origin: center; }
-.site-root .rj-kenburns { animation: rj-kenburns 22s ease-in-out infinite alternate; transform-origin: 60% 40%; }
-.site-root .rj-wave { animation: rj-wave 2.6s ease-in-out infinite; transform-origin: 20% 90%; }
-.site-root .rj-bob { animation: rj-bob 3.2s ease-in-out infinite; }
-.site-root .rj-twinkle { animation: rj-twinkle 3.4s ease-in-out infinite; }
-.site-root .rj-pulse-ring { animation: rj-pulse-ring 2.2s ease-out infinite; }
-.site-root .rj-dash-flow { animation: rj-dash-flow 1.6s linear infinite; }
-.site-root .rj-pop { animation: rj-pop 0.55s cubic-bezier(0.2, 0.8, 0.3, 1.2) both; }
+.site-root .rj-fade {
+  animation: rj-fade 1.2s ease both;
+  animation-delay: calc(var(--i, 0) * 110ms);
+}
+
+.site-root .rj-float {
+  animation: rj-float 6s ease-in-out infinite;
+}
+
+.site-root .rj-drift {
+  animation: rj-drift 9s ease-in-out infinite;
+}
+
+.site-root .rj-spin-slow {
+  animation: rj-spin-slow 90s linear infinite;
+  transform-origin: center;
+}
+
+.site-root .rj-kenburns {
+  animation: rj-kenburns 22s ease-in-out infinite alternate;
+  transform-origin: 60% 40%;
+}
+
+.site-root .rj-wave {
+  animation: rj-wave 2.6s ease-in-out infinite;
+  transform-origin: 20% 90%;
+}
+
+.site-root .rj-bob {
+  animation: rj-bob 3.2s ease-in-out infinite;
+}
+
+.site-root .rj-twinkle {
+  animation: rj-twinkle 3.4s ease-in-out infinite;
+}
+
+.site-root .rj-pulse-ring {
+  animation: rj-pulse-ring 2.2s ease-out infinite;
+}
+
+.site-root .rj-dash-flow {
+  animation: rj-dash-flow 1.6s linear infinite;
+}
+
+.site-root .rj-pop {
+  animation: rj-pop 0.55s cubic-bezier(0.2, 0.8, 0.3, 1.2) both;
+}
 
 /* Gold shine that sweeps across a card now and then. */
-.site-root .rj-shine { position: relative; overflow: hidden; }
+.site-root .rj-shine {
+  position: relative;
+  overflow: hidden;
+}
+
 .site-root .rj-shine::after {
   content: "";
   position: absolute;
@@ -154,92 +360,507 @@ body:has(.site-root) {
 }
 
 /* Infinite marquee: the track holds two copies, so -50% loops seamlessly. */
-.site-root .rj-marquee-track { display: flex; width: max-content; animation: rj-marquee var(--rj-marquee-speed, 38s) linear infinite; }
-.site-root .rj-marquee:hover .rj-marquee-track { animation-play-state: paused; }
+.site-root .rj-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: rj-marquee var(--rj-marquee-speed, 38s) linear infinite;
+}
+
+.site-root .rj-marquee:hover .rj-marquee-track {
+  animation-play-state: paused;
+}
 
 /* Section headline underline that grows when revealed. */
-.site-root .rj-underline { display: block; height: 3px; width: 56px; margin-top: 12px; border-radius: 3px; background: linear-gradient(90deg, #E31B23, #F5A623); transform-origin: left; transform: scaleX(0); transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.25s; }
-.site-root [data-visible="true"] .rj-underline, .site-root .rj-underline[data-visible="true"] { transform: scaleX(1); }
-.site-root .rj-underline-center { margin-left: auto; margin-right: auto; transform-origin: center; }
+.site-root .rj-underline {
+  display: block;
+  height: 3px;
+  width: 56px;
+  margin-top: 12px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #E31B23, #F5A623);
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.25s;
+}
+
+.site-root [data-visible="true"] .rj-underline,
+.site-root .rj-underline[data-visible="true"] {
+  transform: scaleX(1);
+}
+
+.site-root .rj-underline-center {
+  margin-left: auto;
+  margin-right: auto;
+  transform-origin: center;
+}
 
 /* ------------------------------------------------------------------------------------------------
  * Site icons (components/home/art/SiteIcons.tsx). Lines draw in once when shown, redraw and move a little on
  * hover of any .group ancestor. No looping, no blinking.
  * ---------------------------------------------------------------------------------------------- */
-@keyframes rj-draw-in { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes rj-redraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes rj-ic-speed { 0% { transform: translateX(-5px); opacity: 0.2; } 100% { transform: translateX(0); opacity: 1; } }
-@keyframes rj-ic-swing { 0% { transform: rotate(0); } 25% { transform: rotate(-9deg); } 60% { transform: rotate(7deg); } 100% { transform: rotate(0); } }
-@keyframes rj-ic-bob { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-3px); } }
-@keyframes rj-ic-beat { 0%, 100% { transform: scale(1); } 30% { transform: scale(1.1); } 55% { transform: scale(0.97); } 75% { transform: scale(1.05); } }
-@keyframes rj-ic-steam { 0% { transform: translateY(3px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(-4px); opacity: 0; } }
-@keyframes rj-ic-hand { from { transform: rotate(0); } to { transform: rotate(360deg); } }
-@keyframes rj-ic-flip { 0% { transform: scaleX(1); } 50% { transform: scaleX(0.05); } 100% { transform: scaleX(1); } }
-@keyframes rj-ic-wave { 0%, 100% { transform: skewY(0); } 35% { transform: skewY(-5deg); } 70% { transform: skewY(4deg); } }
-@keyframes rj-ic-slide { 0% { transform: translateX(0); } 50% { transform: translateX(4px); } 100% { transform: translateX(0); } }
-@keyframes rj-ic-shine { 0% { transform: translateX(-4px); opacity: 0.2; } 60% { transform: translateX(8px); opacity: 1; } 100% { transform: translateX(0); opacity: 1; } }
-@keyframes rj-ic-fly { 0% { transform: translate(0, 0); } 50% { transform: translate(4px, -4px); } 100% { transform: translate(0, 0); } }
-@keyframes rj-ic-armL { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(7deg); } }
-@keyframes rj-ic-armR { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-7deg); } }
-@keyframes rj-ic-spark { 0% { transform: scale(0.6); opacity: 0.3; } 60% { transform: scale(1.18); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
-@keyframes rj-ic-rise { 0% { transform: scaleY(0.55); } 100% { transform: scaleY(1); } }
-@keyframes rj-ic-ringL { 50% { transform: translateX(-2.5px); } }
-@keyframes rj-ic-ringR { 50% { transform: translateX(2.5px); } }
-@keyframes rj-ic-flow { to { stroke-dashoffset: -2; } }
-@keyframes rj-ic-pop { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); } }
+@keyframes rj-draw-in {
+  from {
+    stroke-dashoffset: 1;
+  }
 
-.site-root .rj-ico { overflow: visible; }
-.site-root .rj-ico .rj-d { stroke-dasharray: 1; stroke-dashoffset: 0; }
-.site-root .rj-ico .rj-acc { stroke: var(--rj-acc, #F5A623); }
-.site-root .rj-ico .rj-accf { fill: var(--rj-acc, #F5A623); stroke: none; }
-.site-root .rj-ico [class*="rj-m-"] { transform-box: fill-box; transform-origin: center; }
-.site-root .rj-ico .rj-m-swing, .site-root .rj-ico .rj-m-sway, .site-root .rj-ico .rj-m-hand, .site-root .rj-ico .rj-m-flip,
-.site-root .rj-ico .rj-m-armL, .site-root .rj-ico .rj-m-armR, .site-root .rj-ico .rj-m-spark, .site-root .rj-ico .rj-m-rise, .site-root .rj-ico .rj-m-tassel { transform-box: view-box; }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes rj-redraw {
+  from {
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes rj-ic-speed {
+  0% {
+    transform: translateX(-5px);
+    opacity: 0.2;
+  }
+
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes rj-ic-swing {
+  0% {
+    transform: rotate(0);
+  }
+
+  25% {
+    transform: rotate(-9deg);
+  }
+
+  60% {
+    transform: rotate(7deg);
+  }
+
+  100% {
+    transform: rotate(0);
+  }
+}
+
+@keyframes rj-ic-bob {
+
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  45% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes rj-ic-beat {
+
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  30% {
+    transform: scale(1.1);
+  }
+
+  55% {
+    transform: scale(0.97);
+  }
+
+  75% {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes rj-ic-steam {
+  0% {
+    transform: translateY(3px);
+    opacity: 0;
+  }
+
+  40% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateY(-4px);
+    opacity: 0;
+  }
+}
+
+@keyframes rj-ic-hand {
+  from {
+    transform: rotate(0);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes rj-ic-flip {
+  0% {
+    transform: scaleX(1);
+  }
+
+  50% {
+    transform: scaleX(0.05);
+  }
+
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes rj-ic-wave {
+
+  0%,
+  100% {
+    transform: skewY(0);
+  }
+
+  35% {
+    transform: skewY(-5deg);
+  }
+
+  70% {
+    transform: skewY(4deg);
+  }
+}
+
+@keyframes rj-ic-slide {
+  0% {
+    transform: translateX(0);
+  }
+
+  50% {
+    transform: translateX(4px);
+  }
+
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes rj-ic-shine {
+  0% {
+    transform: translateX(-4px);
+    opacity: 0.2;
+  }
+
+  60% {
+    transform: translateX(8px);
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes rj-ic-fly {
+  0% {
+    transform: translate(0, 0);
+  }
+
+  50% {
+    transform: translate(4px, -4px);
+  }
+
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes rj-ic-armL {
+
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+
+  50% {
+    transform: rotate(7deg);
+  }
+}
+
+@keyframes rj-ic-armR {
+
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+
+  50% {
+    transform: rotate(-7deg);
+  }
+}
+
+@keyframes rj-ic-spark {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.3;
+  }
+
+  60% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes rj-ic-rise {
+  0% {
+    transform: scaleY(0.55);
+  }
+
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes rj-ic-ringL {
+  50% {
+    transform: translateX(-2.5px);
+  }
+}
+
+@keyframes rj-ic-ringR {
+  50% {
+    transform: translateX(2.5px);
+  }
+}
+
+@keyframes rj-ic-flow {
+  to {
+    stroke-dashoffset: -2;
+  }
+}
+
+@keyframes rj-ic-pop {
+
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.35);
+  }
+}
+
+.site-root .rj-ico {
+  overflow: visible;
+}
+
+.site-root .rj-ico .rj-d {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+.site-root .rj-ico .rj-acc {
+  stroke: var(--rj-acc, #F5A623);
+}
+
+.site-root .rj-ico .rj-accf {
+  fill: var(--rj-acc, #F5A623);
+  stroke: none;
+}
+
+.site-root .rj-ico [class*="rj-m-"] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.site-root .rj-ico .rj-m-swing,
+.site-root .rj-ico .rj-m-sway,
+.site-root .rj-ico .rj-m-hand,
+.site-root .rj-ico .rj-m-flip,
+.site-root .rj-ico .rj-m-armL,
+.site-root .rj-ico .rj-m-armR,
+.site-root .rj-ico .rj-m-spark,
+.site-root .rj-ico .rj-m-rise,
+.site-root .rj-ico .rj-m-tassel {
+  transform-box: view-box;
+}
 
 /* Draw in when the icon first becomes visible (inside a Reveal, or the hero entrance). */
 .site-root [data-visible="true"] .rj-ico .rj-d,
-.site-root .rj-rise .rj-ico .rj-d { animation: rj-draw-in 1.1s cubic-bezier(0.4, 0, 0.2, 1) both; }
+.site-root .rj-rise .rj-ico .rj-d {
+  animation: rj-draw-in 1.1s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
 
 /* Hover: redraw the lines and play the icon's own little move. */
-.site-root .group:hover .rj-ico .rj-d { animation: rj-redraw 0.85s cubic-bezier(0.4, 0, 0.2, 1) both; }
-.site-root .group:hover .rj-ico .rj-m-speed { animation: rj-ic-speed 0.7s ease-out both; }
-.site-root .group:hover .rj-ico .rj-m-swing { animation: rj-ic-swing 1.1s ease-in-out both; }
-.site-root .group:hover .rj-ico .rj-m-sway { animation: rj-ic-swing 1.1s ease-in-out both; }
-.site-root .group:hover .rj-ico .rj-m-bob { animation: rj-ic-bob 0.8s ease-in-out both; }
-.site-root .group:hover .rj-ico .rj-m-beat { animation: rj-ic-beat 0.9s ease-in-out both; }
-.site-root .group:hover .rj-ico .rj-m-steam path { animation: rj-ic-steam 1.2s ease-out both; }
-.site-root .group:hover .rj-ico .rj-m-steam path:nth-child(2) { animation-delay: 0.15s; }
-.site-root .group:hover .rj-ico .rj-m-steam path:nth-child(3) { animation-delay: 0.3s; }
-.site-root .group:hover .rj-ico .rj-m-hand { animation: rj-ic-hand 1s cubic-bezier(0.4, 0, 0.2, 1) both; }
-.site-root .group:hover .rj-ico .rj-m-flip { animation: rj-ic-flip 0.9s ease-in-out both; }
-.site-root .group:hover .rj-ico .rj-m-wave { animation: rj-ic-wave 1s ease-in-out both; }
-.site-root .group:hover .rj-ico .rj-m-slide { animation: rj-ic-slide 0.7s ease-in-out both; }
-.site-root .group:hover .rj-ico .rj-m-shine { animation: rj-ic-shine 0.9s ease-out both; }
-.site-root .group:hover .rj-ico .rj-m-fly { animation: rj-ic-fly 0.8s ease-in-out both; }
-.site-root .group:hover .rj-ico .rj-m-armL { animation: rj-ic-armL 0.7s ease-in-out both; }
-.site-root .group:hover .rj-ico .rj-m-armR { animation: rj-ic-armR 0.7s ease-in-out both; }
-.site-root .group:hover .rj-ico .rj-m-spark { animation: rj-ic-spark 0.7s ease-out both; }
-.site-root .group:hover .rj-ico .rj-m-rise { animation: rj-ic-rise 0.7s ease-out both; }
-.site-root .group:hover .rj-ico .rj-m-ringL { animation: rj-ic-ringL 0.8s ease-in-out both; }
-.site-root .group:hover .rj-ico .rj-m-ringR { animation: rj-ic-ringR 0.8s ease-in-out both; }
-.site-root .group:hover .rj-ico .rj-m-pop { animation: rj-ic-pop 0.7s ease-in-out both; }
-.site-root .group:hover .rj-ico .rj-m-tassel { animation: rj-ic-swing 1s ease-in-out both; }
-.site-root .group:hover .rj-ico .rj-m-laces { animation: rj-ic-bob 0.7s ease-in-out both; }
-.site-root .group:hover .rj-ico .rj-m-windows { animation: rj-ic-spark 0.8s ease-out both; }
-.site-root .group:hover .rj-ico .rj-m-flow { stroke-dasharray: 0.04 0.04; animation: rj-ic-flow 0.9s linear both; }
+.site-root .group:hover .rj-ico .rj-d {
+  animation: rj-redraw 0.85s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-speed {
+  animation: rj-ic-speed 0.7s ease-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-swing {
+  animation: rj-ic-swing 1.1s ease-in-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-sway {
+  animation: rj-ic-swing 1.1s ease-in-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-bob {
+  animation: rj-ic-bob 0.8s ease-in-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-beat {
+  animation: rj-ic-beat 0.9s ease-in-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-steam path {
+  animation: rj-ic-steam 1.2s ease-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-steam path:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.site-root .group:hover .rj-ico .rj-m-steam path:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.site-root .group:hover .rj-ico .rj-m-hand {
+  animation: rj-ic-hand 1s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-flip {
+  animation: rj-ic-flip 0.9s ease-in-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-wave {
+  animation: rj-ic-wave 1s ease-in-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-slide {
+  animation: rj-ic-slide 0.7s ease-in-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-shine {
+  animation: rj-ic-shine 0.9s ease-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-fly {
+  animation: rj-ic-fly 0.8s ease-in-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-armL {
+  animation: rj-ic-armL 0.7s ease-in-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-armR {
+  animation: rj-ic-armR 0.7s ease-in-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-spark {
+  animation: rj-ic-spark 0.7s ease-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-rise {
+  animation: rj-ic-rise 0.7s ease-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-ringL {
+  animation: rj-ic-ringL 0.8s ease-in-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-ringR {
+  animation: rj-ic-ringR 0.8s ease-in-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-pop {
+  animation: rj-ic-pop 0.7s ease-in-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-tassel {
+  animation: rj-ic-swing 1s ease-in-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-laces {
+  animation: rj-ic-bob 0.7s ease-in-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-windows {
+  animation: rj-ic-spark 0.8s ease-out both;
+}
+
+.site-root .group:hover .rj-ico .rj-m-flow {
+  stroke-dasharray: 0.04 0.04;
+  animation: rj-ic-flow 0.9s linear both;
+}
 
 /* Inline search results: quick fade + slide in under the field. */
-@keyframes rj-search-pop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
-.site-root .rj-search-pop { animation: rj-search-pop 0.18s ease-out both; }
+@keyframes rj-search-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.site-root .rj-search-pop {
+  animation: rj-search-pop 0.18s ease-out both;
+}
 
 /* Header search: blinking caret after the self-typing placeholder. */
-@keyframes rj-caret-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
-.site-root .rj-caret { animation: rj-caret-blink 1s steps(1, end) infinite; }
+@keyframes rj-caret-blink {
+
+  0%,
+  49% {
+    opacity: 1;
+  }
+
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.site-root .rj-caret {
+  animation: rj-caret-blink 1s steps(1, end) infinite;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .site-root .rj-caret { animation: none !important; opacity: 0; }
-  .site-root .rj-reveal { opacity: 1; transform: none; transition: none; }
-  .site-root .rj-underline { transform: scaleX(1); transition: none; }
+  .site-root .rj-caret {
+    animation: none !important;
+    opacity: 0;
+  }
+
+  .site-root .rj-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .site-root .rj-underline {
+    transform: scaleX(1);
+    transition: none;
+  }
+
   .site-root .rj-marquee-track,
   .site-root .rj-float,
   .site-root .rj-drift,
@@ -251,11 +872,28 @@ body:has(.site-root) {
   .site-root .rj-pulse-ring,
   .site-root .rj-dash-flow,
   .site-root .rj-shine::after,
-  .site-root .rj-gold-text { animation: none !important; }
-  .site-root .rj-marquee-track { flex-wrap: wrap; width: auto; justify-content: center; }
-  .site-root .rj-marquee-track > [aria-hidden] { display: none; }
-  .site-root .rj-gold-text { background-position: 0 0; }
-  .site-root .rj-ico *, .site-root .group:hover .rj-ico * { animation: none !important; }
+  .site-root .rj-gold-text {
+    animation: none !important;
+  }
+
+  .site-root .rj-marquee-track {
+    flex-wrap: wrap;
+    width: auto;
+    justify-content: center;
+  }
+
+  .site-root .rj-marquee-track>[aria-hidden] {
+    display: none;
+  }
+
+  .site-root .rj-gold-text {
+    background-position: 0 0;
+  }
+
+  .site-root .rj-ico *,
+  .site-root .group:hover .rj-ico * {
+    animation: none !important;
+  }
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -280,119 +918,787 @@ body:has(.site-root) {
   color: var(--rd-text);
   background: var(--rd-bg);
 }
+
 /* One font on this page, including the legacy Barlow/Manrope classes used by the shared header and menus. */
-.rd, .rd *, .rd *::before, .rd *::after,
-.rd .font-barlow, .rd .font-barlow *, .rd [class*="font-barlow"], .rd [class*="font-barlow"] *,
-.rd .font-manrope, .rd .font-manrope *, .rd [class*="font-manrope"], .rd [class*="font-manrope"] * {
+.rd,
+.rd *,
+.rd *::before,
+.rd *::after,
+.rd .font-barlow,
+.rd .font-barlow *,
+.rd [class*="font-barlow"],
+.rd [class*="font-barlow"] *,
+.rd .font-manrope,
+.rd .font-manrope *,
+.rd [class*="font-manrope"],
+.rd [class*="font-manrope"] * {
   font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important;
 }
-.rd-wrap { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
-.rd-section { padding: 48px 0; border-top: 1px solid var(--rd-line); }
-.rd-h1 { font-size: 48px; line-height: 52px; font-weight: 600; letter-spacing: -0.02em; color: var(--rd-ink); }
-.rd-h2 { font-size: 26px; line-height: 34px; font-weight: 600; letter-spacing: -0.01em; color: var(--rd-ink); }
-.rd-h3 { font-size: 16px; line-height: 24px; font-weight: 600; color: var(--rd-ink); }
-.rd-label { font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--rd-mute); }
-.rd-small { font-size: 13px; line-height: 20px; color: var(--rd-mute); }
-@media (max-width: 640px) {
-  .rd-h1 { font-size: 36px; line-height: 40px; }
-  .rd-h2 { font-size: 22px; line-height: 30px; }
-  .rd-section { padding: 32px 0; }
+
+.rd-wrap {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 24px;
 }
 
-.rd-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid transparent; font-size: 14px; font-weight: 500; white-space: nowrap; transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
-.rd-btn:focus-visible, .rd-link:focus-visible, .rd-chip:focus-visible, .rd-card:focus-visible { outline: 2px solid var(--rd-accent); outline-offset: 2px; }
-.rd-btn-primary { background: var(--rd-accent); color: #fff; }
-.rd-btn-primary:hover { background: var(--rd-accent-dark); }
-.rd-btn-secondary { background: #fff; color: var(--rd-ink); border-color: var(--rd-line); }
-.rd-btn-secondary:hover { border-color: #c9c9d1; }
-.rd-btn-dark { background: var(--rd-ink); color: #fff; }
-.rd-btn-dark:hover { background: var(--rd-accent); }
-.rd-card { background: #fff; border: 1px solid var(--rd-line); border-radius: 12px; transition: border-color 0.15s, box-shadow 0.2s; }
-.rd-card:hover { border-color: #cfcfd6; box-shadow: var(--rd-shadow); }
-.rd-chip { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--rd-line); font-size: 13px; font-weight: 500; color: var(--rd-ink); background: #fff; transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
-.rd-chip:hover { background: var(--rd-accent-soft); border-color: var(--rd-accent); color: var(--rd-accent); }
-.rd-link { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 500; color: var(--rd-accent); }
-.rd-link:hover { text-decoration: underline; }
-.rd-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; background: var(--rd-accent-soft); color: var(--rd-accent); flex-shrink: 0; }
+.rd-section {
+  padding: 48px 0;
+  border-top: 1px solid var(--rd-line);
+}
+
+.rd-h1 {
+  font-size: 48px;
+  line-height: 52px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--rd-ink);
+}
+
+.rd-h2 {
+  font-size: 26px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--rd-ink);
+}
+
+.rd-h3 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--rd-ink);
+}
+
+.rd-label {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rd-mute);
+}
+
+.rd-small {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--rd-mute);
+}
+
+@media (max-width: 640px) {
+  .rd-h1 {
+    font-size: 36px;
+    line-height: 40px;
+  }
+
+  .rd-h2 {
+    font-size: 22px;
+    line-height: 30px;
+  }
+
+  .rd-section {
+    padding: 32px 0;
+  }
+}
+
+.rd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.rd-btn:focus-visible,
+.rd-link:focus-visible,
+.rd-chip:focus-visible,
+.rd-card:focus-visible {
+  outline: 2px solid var(--rd-accent);
+  outline-offset: 2px;
+}
+
+.rd-btn-primary {
+  background: var(--rd-accent);
+  color: #fff;
+}
+
+.rd-btn-primary:hover {
+  background: var(--rd-accent-dark);
+}
+
+.rd-btn-secondary {
+  background: #fff;
+  color: var(--rd-ink);
+  border-color: var(--rd-line);
+}
+
+.rd-btn-secondary:hover {
+  border-color: #c9c9d1;
+}
+
+.rd-btn-dark {
+  background: var(--rd-ink);
+  color: #fff;
+}
+
+.rd-btn-dark:hover {
+  background: var(--rd-accent);
+}
+
+.rd-card {
+  background: #fff;
+  border: 1px solid var(--rd-line);
+  border-radius: 12px;
+  transition: border-color 0.15s, box-shadow 0.2s;
+}
+
+.rd-card:hover {
+  border-color: #cfcfd6;
+  box-shadow: var(--rd-shadow);
+}
+
+.rd-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--rd-line);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--rd-ink);
+  background: #fff;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.rd-chip:hover {
+  background: var(--rd-accent-soft);
+  border-color: var(--rd-accent);
+  color: var(--rd-accent);
+}
+
+.rd-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--rd-accent);
+}
+
+.rd-link:hover {
+  text-decoration: underline;
+}
+
+.rd-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--rd-accent-soft);
+  color: var(--rd-accent);
+  flex-shrink: 0;
+}
 
 /* Header: structure untouched, finish only. Neutral hairlines, Inter, sentence-case menu with a quiet hover. */
-.rd header [class*="EFE6D2"] { border-color: var(--rd-line) !important; }
-.rd header nav[aria-label="Main"] [class*="uppercase"] { text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 500; color: var(--rd-ink); }
-.rd header nav[aria-label="Main"] [class*="uppercase"]:hover { color: var(--rd-accent); }
-.rd header h3, .rd header [class*="uppercase"][class*="tracking-wider"]:not(nav *) { text-transform: none; }
-.rd header h3 { font-size: 18px; font-weight: 600; letter-spacing: 0; }
-.rd [aria-label="Popular searches"] a { border-color: var(--rd-line); color: var(--rd-text); font-weight: 500; }
-.rd [aria-label="Popular searches"] a:hover { border-color: var(--rd-accent); color: var(--rd-accent); }
+.rd header [class*="EFE6D2"] {
+  border-color: var(--rd-line) !important;
+}
+
+.rd header nav[aria-label="Main"] [class*="uppercase"] {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--rd-ink);
+}
+
+.rd header nav[aria-label="Main"] [class*="uppercase"]:hover {
+  color: var(--rd-accent);
+}
+
+.rd header h3,
+.rd header [class*="uppercase"][class*="tracking-wider"]:not(nav *) {
+  text-transform: none;
+}
+
+.rd header h3 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.rd [aria-label="Popular searches"] a {
+  border-color: var(--rd-line);
+  color: var(--rd-text);
+  font-weight: 500;
+}
+
+.rd [aria-label="Popular searches"] a:hover {
+  border-color: var(--rd-accent);
+  color: var(--rd-accent);
+}
 
 /* Motion: the route line draws itself, a dot runs along it, markers pop in. */
-@keyframes rd-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-.rd-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: rd-draw 2.4s cubic-bezier(0.4, 0, 0.2, 1) 0.5s forwards; }
+@keyframes rd-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.rd-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: rd-draw 2.4s cubic-bezier(0.4, 0, 0.2, 1) 0.5s forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .rd-draw { stroke-dashoffset: 0 !important; animation: none !important; }
-  .rd-run { display: none; }
+  .rd-draw {
+    stroke-dashoffset: 0 !important;
+    animation: none !important;
+  }
+
+  .rd-run {
+    display: none;
+  }
 }
 
 /* Animated scenes (.rda-*): small looping illustrations used on the homepage. The resting state is the finished
    picture, so reduced-motion users (and no-CSS-animation) still see a complete scene. */
-@keyframes rda-grow { 0% { transform: scaleY(0.12); } 45%, 100% { transform: scaleY(1); } }
-@keyframes rda-line { 0% { stroke-dashoffset: 1; } 55%, 100% { stroke-dashoffset: 0; } }
-@keyframes rda-ripple { 0% { transform: scale(0.4); opacity: 0.6; } 100% { transform: scale(2.8); opacity: 0; } }
-@keyframes rda-bubble { 0%, 6% { opacity: 0; transform: translateY(10px) scale(0.96); } 14%, 88% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
-@keyframes rda-dots { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
-@keyframes rda-float { 0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); } 50% { transform: translateY(-7px) rotate(var(--r, 0deg)); } }
-@keyframes rda-appear { 0%, 4% { opacity: 0; transform: scale(0.3); } 12%, 90% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; transform: scale(0.3); } }
-@keyframes rda-tick { 0%, 20% { stroke-dashoffset: 1; } 40%, 100% { stroke-dashoffset: 0; } }
-@keyframes rda-btn { 0%, 38% { background: var(--rd-ink); } 46%, 92% { background: #16a34a; } 100% { background: var(--rd-ink); } }
-@keyframes rda-label-a { 0%, 38% { opacity: 1; } 42%, 96% { opacity: 0; } 100% { opacity: 1; } }
-@keyframes rda-label-b { 0%, 42% { opacity: 0; } 46%, 92% { opacity: 1; } 96%, 100% { opacity: 0; } }
-@keyframes rda-slide { 0% { opacity: 0; transform: translateX(14px); } 100% { opacity: 1; transform: none; } }
-@keyframes rda-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes rda-dash { to { stroke-dashoffset: -20; } }
-@keyframes rda-ring { from { stroke-dashoffset: var(--len, 100); } to { stroke-dashoffset: var(--off, 0); } }
-@keyframes rda-travel { 0% { left: 0; opacity: 0; } 8% { opacity: 1; } 88% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
-@keyframes rda-lineloop { 0% { transform: scaleX(0); } 88%, 100% { transform: scaleX(1); } }
-.rda-travel { animation: rda-travel 7s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
-.rda-lineloop { transform-origin: left; animation: rda-lineloop 7s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
-@keyframes rda-sunrise { from { transform: translateY(120px); } to { transform: translateY(0); } }
-.rda-sun { animation: rda-sunrise 3s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-@keyframes rda-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
-@keyframes rda-lega { 0%, 100% { transform: rotate(-34deg); } 50% { transform: rotate(34deg); } }
-@keyframes rda-legb { 0%, 100% { transform: rotate(34deg); } 50% { transform: rotate(-34deg); } }
-@keyframes rda-rise { 0% { opacity: 0; transform: translateY(10px) scale(0.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-36px) scale(1); } }
-@keyframes rda-win { 0%, 100% { opacity: 0.18; } 50% { opacity: 1; } }
-@keyframes rda-toss { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-20px) rotate(-16deg); } }
-@keyframes rda-flap { 0%, 100% { transform: skewY(0); } 50% { transform: skewY(-8deg); } }
-@keyframes rda-wavehand { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(16deg); } }
-@keyframes rda-lane { to { stroke-dashoffset: -52; } }
-.rda-bob2 { transform-box: fill-box; animation: rda-bob 0.6s ease-in-out infinite; }
-.rda-lega { transform-box: fill-box; transform-origin: 50% 0; animation: rda-lega 0.7s ease-in-out infinite; }
-.rda-legb { transform-box: fill-box; transform-origin: 50% 0; animation: rda-legb 0.7s ease-in-out infinite; }
-.rda-rise { transform-box: fill-box; animation: rda-rise 3s ease-out infinite; }
-.rda-win { animation: rda-win 3.2s ease-in-out infinite; }
-.rda-toss { transform-box: fill-box; animation: rda-toss 2.6s ease-in-out infinite; }
-.rda-flap { transform-box: fill-box; transform-origin: 0 50%; animation: rda-flap 1.8s ease-in-out infinite; }
-.rda-wavehand { transform-box: fill-box; transform-origin: 50% 100%; animation: rda-wavehand 1.1s ease-in-out infinite; }
-.rda-lane { stroke-dasharray: 26 26; animation: rda-lane 1.4s linear infinite; }
-.rda-bar { transform-origin: bottom; animation: rda-grow 4.8s cubic-bezier(0.2, 0.7, 0.2, 1) infinite; }
-.rda-line { stroke-dasharray: 1; animation: rda-line 4.8s ease-in-out infinite; }
-.rda-ripple { transform-origin: center; animation: rda-ripple 2.6s ease-out infinite; }
-.rda-bubble { animation: rda-bubble 9s ease-in-out infinite; }
-.rda-dot { animation: rda-dots 1.2s infinite; }
-.rda-float { animation: rda-float 5s ease-in-out infinite; }
-.rda-appear { animation: rda-appear 8s ease-in-out infinite; }
-.rda-tick { stroke-dasharray: 1; animation: rda-tick 6s ease-in-out infinite; }
-.rda-btn { animation: rda-btn 6s ease-in-out infinite; }
-.rda-label-a { animation: rda-label-a 6s ease-in-out infinite; }
-.rda-label-b { animation: rda-label-b 6s ease-in-out infinite; }
-.rda-slide { animation: rda-slide 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 90ms); }
-.rda-fill { transform-origin: left; animation: rda-fill var(--dur, 6.5s) linear both; }
-.rda-dash { stroke-dasharray: 5 5; animation: rda-dash 1.4s linear infinite; }
-.rda-ringdraw { animation: rda-ring 1s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes rda-grow {
+  0% {
+    transform: scaleY(0.12);
+  }
+
+  45%,
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes rda-line {
+  0% {
+    stroke-dashoffset: 1;
+  }
+
+  55%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes rda-ripple {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.6;
+  }
+
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+@keyframes rda-bubble {
+
+  0%,
+  6% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+
+  14%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+
+  96%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+
+@keyframes rda-dots {
+
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+
+  40% {
+    opacity: 1;
+  }
+}
+
+@keyframes rda-float {
+
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--r, 0deg));
+  }
+
+  50% {
+    transform: translateY(-7px) rotate(var(--r, 0deg));
+  }
+}
+
+@keyframes rda-appear {
+
+  0%,
+  4% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+
+  12%,
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+
+  98%,
+  100% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+@keyframes rda-tick {
+
+  0%,
+  20% {
+    stroke-dashoffset: 1;
+  }
+
+  40%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes rda-btn {
+
+  0%,
+  38% {
+    background: var(--rd-ink);
+  }
+
+  46%,
+  92% {
+    background: #16a34a;
+  }
+
+  100% {
+    background: var(--rd-ink);
+  }
+}
+
+@keyframes rda-label-a {
+
+  0%,
+  38% {
+    opacity: 1;
+  }
+
+  42%,
+  96% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes rda-label-b {
+
+  0%,
+  42% {
+    opacity: 0;
+  }
+
+  46%,
+  92% {
+    opacity: 1;
+  }
+
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes rda-slide {
+  0% {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes rda-fill {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes rda-dash {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+@keyframes rda-ring {
+  from {
+    stroke-dashoffset: var(--len, 100);
+  }
+
+  to {
+    stroke-dashoffset: var(--off, 0);
+  }
+}
+
+@keyframes rda-travel {
+  0% {
+    left: 0;
+    opacity: 0;
+  }
+
+  8% {
+    opacity: 1;
+  }
+
+  88% {
+    opacity: 1;
+  }
+
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes rda-lineloop {
+  0% {
+    transform: scaleX(0);
+  }
+
+  88%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.rda-travel {
+  animation: rda-travel 7s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+.rda-lineloop {
+  transform-origin: left;
+  animation: rda-lineloop 7s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+@keyframes rda-sunrise {
+  from {
+    transform: translateY(120px);
+  }
+
+  to {
+    transform: translateY(0);
+  }
+}
+
+.rda-sun {
+  animation: rda-sunrise 3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes rda-bob {
+
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes rda-lega {
+
+  0%,
+  100% {
+    transform: rotate(-34deg);
+  }
+
+  50% {
+    transform: rotate(34deg);
+  }
+}
+
+@keyframes rda-legb {
+
+  0%,
+  100% {
+    transform: rotate(34deg);
+  }
+
+  50% {
+    transform: rotate(-34deg);
+  }
+}
+
+@keyframes rda-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.6);
+  }
+
+  20% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-36px) scale(1);
+  }
+}
+
+@keyframes rda-win {
+
+  0%,
+  100% {
+    opacity: 0.18;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes rda-toss {
+
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+
+  50% {
+    transform: translateY(-20px) rotate(-16deg);
+  }
+}
+
+@keyframes rda-flap {
+
+  0%,
+  100% {
+    transform: skewY(0);
+  }
+
+  50% {
+    transform: skewY(-8deg);
+  }
+}
+
+@keyframes rda-wavehand {
+
+  0%,
+  100% {
+    transform: rotate(-12deg);
+  }
+
+  50% {
+    transform: rotate(16deg);
+  }
+}
+
+@keyframes rda-lane {
+  to {
+    stroke-dashoffset: -52;
+  }
+}
+
+.rda-bob2 {
+  transform-box: fill-box;
+  animation: rda-bob 0.6s ease-in-out infinite;
+}
+
+.rda-lega {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: rda-lega 0.7s ease-in-out infinite;
+}
+
+.rda-legb {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: rda-legb 0.7s ease-in-out infinite;
+}
+
+.rda-rise {
+  transform-box: fill-box;
+  animation: rda-rise 3s ease-out infinite;
+}
+
+.rda-win {
+  animation: rda-win 3.2s ease-in-out infinite;
+}
+
+.rda-toss {
+  transform-box: fill-box;
+  animation: rda-toss 2.6s ease-in-out infinite;
+}
+
+.rda-flap {
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+  animation: rda-flap 1.8s ease-in-out infinite;
+}
+
+.rda-wavehand {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: rda-wavehand 1.1s ease-in-out infinite;
+}
+
+.rda-lane {
+  stroke-dasharray: 26 26;
+  animation: rda-lane 1.4s linear infinite;
+}
+
+.rda-bar {
+  transform-origin: bottom;
+  animation: rda-grow 4.8s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
+}
+
+.rda-line {
+  stroke-dasharray: 1;
+  animation: rda-line 4.8s ease-in-out infinite;
+}
+
+.rda-ripple {
+  transform-origin: center;
+  animation: rda-ripple 2.6s ease-out infinite;
+}
+
+.rda-bubble {
+  animation: rda-bubble 9s ease-in-out infinite;
+}
+
+.rda-dot {
+  animation: rda-dots 1.2s infinite;
+}
+
+.rda-float {
+  animation: rda-float 5s ease-in-out infinite;
+}
+
+.rda-appear {
+  animation: rda-appear 8s ease-in-out infinite;
+}
+
+.rda-tick {
+  stroke-dasharray: 1;
+  animation: rda-tick 6s ease-in-out infinite;
+}
+
+.rda-btn {
+  animation: rda-btn 6s ease-in-out infinite;
+}
+
+.rda-label-a {
+  animation: rda-label-a 6s ease-in-out infinite;
+}
+
+.rda-label-b {
+  animation: rda-label-b 6s ease-in-out infinite;
+}
+
+.rda-slide {
+  animation: rda-slide 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+
+.rda-fill {
+  transform-origin: left;
+  animation: rda-fill var(--dur, 6.5s) linear both;
+}
+
+.rda-dash {
+  stroke-dasharray: 5 5;
+  animation: rda-dash 1.4s linear infinite;
+}
+
+.rda-ringdraw {
+  animation: rda-ring 1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .rda-bob2, .rda-lega, .rda-legb, .rda-rise, .rda-win, .rda-toss, .rda-flap, .rda-wavehand, .rda-lane, .rda-sun, .rda-travel, .rda-lineloop, .rda-bar, .rda-line, .rda-ripple, .rda-bubble, .rda-dot, .rda-float, .rda-appear, .rda-tick, .rda-btn, .rda-label-a, .rda-label-b, .rda-slide, .rda-fill, .rda-dash, .rda-ringdraw { animation: none !important; }
-  .rda-ripple { opacity: 0; }
-  .rda-label-b { opacity: 0; }
-  .rda-fill { transform: scaleX(1); }
+
+  .rda-bob2,
+  .rda-lega,
+  .rda-legb,
+  .rda-rise,
+  .rda-win,
+  .rda-toss,
+  .rda-flap,
+  .rda-wavehand,
+  .rda-lane,
+  .rda-sun,
+  .rda-travel,
+  .rda-lineloop,
+  .rda-bar,
+  .rda-line,
+  .rda-ripple,
+  .rda-bubble,
+  .rda-dot,
+  .rda-float,
+  .rda-appear,
+  .rda-tick,
+  .rda-btn,
+  .rda-label-a,
+  .rda-label-b,
+  .rda-slide,
+  .rda-fill,
+  .rda-dash,
+  .rda-ringdraw {
+    animation: none !important;
+  }
+
+  .rda-ripple {
+    opacity: 0;
+  }
+
+  .rda-label-b {
+    opacity: 0;
+  }
+
+  .rda-fill {
+    transform: scaleX(1);
+  }
 }
 
 /*
@@ -404,6 +1710,24 @@ body:has(.site-root) {
 @tailwind utilities;
 
 /* Mobile menu drawer slides in from the right (components/layout/MobileDrawer). */
-@keyframes rj-drawer-in { from { transform: translateX(24px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
-.rj-drawer-in { animation: rj-drawer-in 0.22s ease-out both; }
-@media (prefers-reduced-motion: reduce) { .rj-drawer-in { animation: none !important; } }
+@keyframes rj-drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.rj-drawer-in {
+  animation: rj-drawer-in 0.22s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rj-drawer-in {
+    animation: none !important;
+  }
+}

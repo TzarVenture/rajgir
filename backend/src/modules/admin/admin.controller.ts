@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, HttpStatus, Param, ParseEnumPipe, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseEnumPipe, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -9,6 +9,7 @@ import {
   APPLICATION_TYPES,
   AppealType,
   ApplicationType,
+  CreateAdminUserDto,
   CreateMediaDto,
   CreateNotificationDto,
   CreatePaymentDto,
@@ -19,6 +20,7 @@ import {
   PaymentStatusDto,
   QuotaAppealDecisionDto,
   UpdateAdminPermissionsDto,
+  UpdateAdminUserDto,
   UpdateSupportTicketDto,
   UpsertCmsBlockDto,
   UpsertEventCategoryDto,
@@ -57,7 +59,25 @@ export class AdminController {
   @Get('users')
   @ApiOperation({ summary: 'List platform users with role, source, and status' })
   listUsers(@Query() query: ListQueryDto) {
-    return this.adminService.listUsers(query.limit ?? 100);
+    return this.adminService.listUsers(query.limit ?? 500);
+  }
+
+  @Post('users')
+  @ApiOperation({ summary: 'Create a platform user (including staff/admin) with an active account' })
+  createUser(@CurrentUser() auth: AuthContext, @Body() body: CreateAdminUserDto) {
+    return this.adminService.createUser(body, actorOf(auth));
+  }
+
+  @Patch('users/:id')
+  @ApiOperation({ summary: 'Update a user profile, role, or status' })
+  updateUser(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: UpdateAdminUserDto) {
+    return this.adminService.updateUser(id, body, actorOf(auth));
+  }
+
+  @Delete('users/:id')
+  @ApiOperation({ summary: 'Delete a non-Super-Admin user account' })
+  deleteUser(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.adminService.deleteUser(id, actorOf(auth));
   }
 
   @Patch('users/:id/status')
@@ -119,9 +139,15 @@ export class AdminController {
 
   @Post('events')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Create or update a race category (matched by distance)' })
+  @ApiOperation({ summary: 'Create or update a race category' })
   upsertEvent(@CurrentUser() auth: AuthContext, @Body() body: UpsertEventCategoryDto) {
     return this.adminService.upsertEventCategory(body, actorOf(auth));
+  }
+
+  @Delete('events/:id')
+  @ApiOperation({ summary: 'Delete a race category' })
+  deleteEvent(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.adminService.deleteEventCategory(id, actorOf(auth));
   }
 
   @Get('payments')

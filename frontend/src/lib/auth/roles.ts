@@ -185,7 +185,7 @@ export function dashboardPathForRole(value: string | null | undefined): string {
     case "partner":
       return "/dashboard/partner";
     default:
-      return value === "ORGANIZER" || value === "SUPER_ADMIN" ? "/admin" : "/dashboard/individual";
+      return value === "ORGANIZER" || value === "SUPER_ADMIN" ? "/admin/dashboard" : "/dashboard/individual";
   }
 }
 

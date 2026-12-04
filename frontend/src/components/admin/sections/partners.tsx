@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { LuCheck, LuX } from "react-icons/lu";
-import { adminReviewApplicationAction, adminReviewInfluencerAction, adminReviewQuotaAppealAction } from "@/app/actions/adminOps";
-import type { ApiAdminApplications, ApiQuotaAppeal } from "@/lib/api";
+import { adminApproveVolunteerAction, adminRejectVolunteerAction, adminReviewApplicationAction, adminReviewInfluencerAction, adminReviewQuotaAppealAction } from "@/app/actions/adminOps";
+import type { ApiAdminApplications, ApiQuotaAppeal, ApiVolunteer } from "@/lib/api";
 import type { AdminInfluencer } from "@/lib/admin/sectionData";
 import { Badge, Button, ChoiceChip } from "@/components/ui";
 import { AdminTable, EmptyRow, Panel, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
@@ -55,14 +55,16 @@ export function ApplicationsPanel({
   types,
   filterRow,
   title = "Applications",
+  defaultStatus = "pending",
 }: {
   applications: ApiAdminApplications;
   types: PartnerType[];
   filterRow?: (type: PartnerType, row: AppRow) => boolean;
   title?: string;
+  defaultStatus?: StatusFilter;
 }) {
   const { run, confirmRun, pending } = useAdminAction();
-  const [status, setStatus] = useState<StatusFilter>("pending");
+  const [status, setStatus] = useState<StatusFilter>(defaultStatus);
   const [search, setSearch] = useState("");
 
   const all = useMemo(
@@ -196,50 +198,311 @@ export function QuotaAppealsPanel({ appeals, types }: { appeals: ApiQuotaAppeal[
   );
 }
 
-/** Everything waiting for a decision, in one place. */
-export function ApprovalsSection({ appeals, applications }: { appeals: ApiQuotaAppeal[]; applications: ApiAdminApplications }) {
+type ApprovalTab = "all" | "partners" | "appeals" | "volunteers" | "influencers";
+type ApprovalStatusFilter = "waiting" | "all";
+
+interface UnifiedApprovalItem {
+  key: string;
+  category: Exclude<ApprovalTab, "all">;
+  typeLabel: string;
+  title: string;
+  subtitle: string;
+  contactName: string;
+  contactMeta: string;
+  submittedAt?: string | null;
+  status: string;
+  isWaiting: boolean;
+  onApprove: () => void;
+  onReject: () => void;
+  approveDisabled?: boolean;
+}
+
+/** Unified industrial Approvals Queue: one search bar, one status filter, one consistent table across all categories. */
+export function ApprovalsSection({
+  appeals,
+  applications,
+  volunteers = [],
+  influencers = [],
+}: {
+  appeals: ApiQuotaAppeal[];
+  applications: ApiAdminApplications;
+  volunteers?: ApiVolunteer[];
+  influencers?: AdminInfluencer[];
+}) {
+  const { run, confirmRun, pending } = useAdminAction();
+  const [tab, setTab] = useState<ApprovalTab>("all");
+  const [statusFilter, setStatusFilter] = useState<ApprovalStatusFilter>("waiting");
+  const [search, setSearch] = useState("");
+
+  const items = useMemo<UnifiedApprovalItem[]>(() => {
+    const partnerItems: UnifiedApprovalItem[] = (["corporate", "school", "sponsor", "vendor", "tourism"] as PartnerType[]).flatMap((type) =>
+      (applications[PARTNER_META[type].list] ?? []).map((row) => {
+        const name = PARTNER_META[type].name(row);
+        const st = row.status ?? "pending";
+        return {
+          key: `partner-${type}-${row.id}`,
+          category: "partners",
+          typeLabel: PARTNER_META[type].label,
+          title: name,
+          subtitle: PARTNER_META[type].detail(row),
+          contactName: row.contact.fullName,
+          contactMeta: [row.contact.email, row.contact.phone].filter(Boolean).join(" | "),
+          submittedAt: typeof row.submittedAt === "string" ? row.submittedAt : undefined,
+          status: st,
+          isWaiting: st === "pending",
+          onApprove: () => run(() => adminReviewApplicationAction(type, row.id, "approve"), `${name} approved.`),
+          onReject: () =>
+            confirmRun(
+              `Reject ${name}? Their account will be suspended.`,
+              () => adminReviewApplicationAction(type, row.id, "reject"),
+              `${name} rejected.`,
+            ),
+        };
+      }),
+    );
+
+    const appealItems: UnifiedApprovalItem[] = appeals.map((a) => ({
+      key: `appeal-${a.type}-${a.id}`,
+      category: "appeals",
+      typeLabel: `${a.type[0]?.toUpperCase() ?? ""}${a.type.slice(1)} Appeal`,
+      title: a.organizationName,
+      subtitle: `Quota ${a.currentQuota} → ${a.requestedQuota ?? "-"}${a.reason ? ` | "${a.reason}"` : ""}`,
+      contactName: a.contact.fullName,
+      contactMeta: a.contact.email,
+      submittedAt: a.submittedAt,
+      status: a.status,
+      isWaiting: a.status === "PENDING",
+      approveDisabled: !a.requestedQuota,
+      onApprove: () =>
+        run(
+          () => adminReviewQuotaAppealAction(a.type, a.id, "approve", a.requestedQuota ?? undefined),
+          `${a.organizationName}: limit raised to ${a.requestedQuota}.`,
+        ),
+      onReject: () =>
+        confirmRun(
+          `Reject the quota appeal from ${a.organizationName}?`,
+          () => adminReviewQuotaAppealAction(a.type, a.id, "reject"),
+          `${a.organizationName}: appeal rejected.`,
+        ),
+    }));
+
+    const volunteerItems: UnifiedApprovalItem[] = volunteers.map((v) => {
+      const st = v.status ?? "pending";
+      return {
+        key: `volunteer-${v.id}`,
+        category: "volunteers",
+        typeLabel: "Volunteer",
+        title: v.fullName,
+        subtitle: `Preferred: ${v.rolePreference}`,
+        contactName: v.fullName,
+        contactMeta: [v.email, v.phone].filter(Boolean).join(" | "),
+        submittedAt: v.submittedAt,
+        status: st,
+        isWaiting: st === "pending",
+        onApprove: () => run(() => adminApproveVolunteerAction(v.id), `${v.fullName} approved.`),
+        onReject: () =>
+          confirmRun(
+            `Reject ${v.fullName}? They will not have access to volunteer check-in, attendance, or station tools unless they re-appeal and are approved.`,
+            () => adminRejectVolunteerAction(v.id),
+            `${v.fullName} rejected.`,
+          ),
+      };
+    });
+
+    const influencerItems: UnifiedApprovalItem[] = influencers.map((inf) => {
+      const st = inf.status ?? "pending";
+      return {
+        key: `influencer-${inf.id}`,
+        category: "influencers",
+        typeLabel: "Influencer",
+        title: inf.stageName ? `${inf.fullName} (${String(inf.stageName)})` : inf.fullName,
+        subtitle: `${inf.primaryPlatform} | ${inf.followerCount} followers`,
+        contactName: inf.fullName,
+        contactMeta: inf.email,
+        submittedAt: typeof inf.createdAt === "string" ? inf.createdAt : undefined,
+        status: st,
+        isWaiting: st === "pending",
+        onApprove: () => run(() => adminReviewInfluencerAction(inf.id, "approve"), `${inf.fullName} approved.`),
+        onReject: () =>
+          confirmRun(
+            `Reject ${inf.fullName}? Their account will be suspended.`,
+            () => adminReviewInfluencerAction(inf.id, "reject"),
+            `${inf.fullName} rejected.`,
+          ),
+      };
+    });
+
+    return [...partnerItems, ...appealItems, ...volunteerItems, ...influencerItems].sort((a, b) => {
+      const ta = a.submittedAt ? new Date(a.submittedAt).getTime() : 0;
+      const tb = b.submittedAt ? new Date(b.submittedAt).getTime() : 0;
+      return tb - ta;
+    });
+  }, [applications, appeals, volunteers, influencers, run, confirmRun]);
+
+  const waitingByCategory = useMemo(
+    () => ({
+      all: items.filter((i) => i.isWaiting).length,
+      partners: items.filter((i) => i.category === "partners" && i.isWaiting).length,
+      appeals: items.filter((i) => i.category === "appeals" && i.isWaiting).length,
+      volunteers: items.filter((i) => i.category === "volunteers" && i.isWaiting).length,
+      influencers: items.filter((i) => i.category === "influencers" && i.isWaiting).length,
+    }),
+    [items],
+  );
+
+  const tabItems = useMemo(() => (tab === "all" ? items : items.filter((i) => i.category === tab)), [items, tab]);
+  const tabWaitingCount = tabItems.filter((i) => i.isWaiting).length;
+
+  const shown = useMemo(
+    () =>
+      tabItems.filter(
+        (i) =>
+          (statusFilter === "all" || i.isWaiting) &&
+          matches(search, i.typeLabel, i.title, i.subtitle, i.contactName, i.contactMeta),
+      ),
+    [tabItems, statusFilter, search],
+  );
+
   return (
-    <div className="space-y-6">
-      <ApplicationsPanel applications={applications} types={["corporate", "school", "sponsor", "vendor", "tourism"]} title="Group and partner applications" />
-      <QuotaAppealsPanel appeals={appeals} types={["team", "corporate", "school"]} />
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter approvals by category">
+        {(
+          [
+            ["all", `All (${waitingByCategory.all})`],
+            ["partners", `Partners & Groups (${waitingByCategory.partners})`],
+            ["appeals", `Quota Appeals (${waitingByCategory.appeals})`],
+            ["volunteers", `Volunteers (${waitingByCategory.volunteers})`],
+            ["influencers", `Influencers (${waitingByCategory.influencers})`],
+          ] as const
+        ).map(([value, label]) => (
+          <ChoiceChip key={value} selected={tab === value} onClick={() => setTab(value)}>
+            {label}
+          </ChoiceChip>
+        ))}
+      </div>
+
+      <Toolbar search={search} onSearch={setSearch} placeholder="Search applicant, organisation, email, phone...">
+        <ChoiceChip selected={statusFilter === "waiting"} onClick={() => setStatusFilter("waiting")}>
+          Waiting ({tabWaitingCount})
+        </ChoiceChip>
+        <ChoiceChip selected={statusFilter === "all"} onClick={() => setStatusFilter("all")}>
+          All ({tabItems.length})
+        </ChoiceChip>
+      </Toolbar>
+
+      <AdminTable
+        columns={["Type", "Applicant / Organisation", "Contact", "Submitted", "Status", "Actions"]}
+        isEmpty={shown.length === 0}
+        empty={statusFilter === "waiting" ? "Nothing waiting for approval in this category." : "No records match."}
+        caption="Approvals queue"
+      >
+        {shown.map((item) => (
+          <tr key={item.key}>
+            <td className={td}>
+              <Badge tone="neutral">{item.typeLabel}</Badge>
+            </td>
+            <td className={td}>
+              <p className="font-semibold text-charcoal-900">{item.title}</p>
+              {item.subtitle ? <p className="text-xs text-charcoal-500">{item.subtitle}</p> : null}
+            </td>
+            <td className={`${td} text-xs`}>
+              <p className="font-medium text-charcoal-800">{item.contactName}</p>
+              <p className="text-charcoal-500">{item.contactMeta || "-"}</p>
+            </td>
+            <td className={`${td} text-xs text-charcoal-600`}>{item.submittedAt ? formatDateTime(item.submittedAt) : "-"}</td>
+            <td className={td}>
+              <StatusBadge status={item.status} />
+            </td>
+            <td className={td}>
+              {item.isWaiting ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="primary" icon={LuCheck} disabled={pending || item.approveDisabled} onClick={item.onApprove}>
+                    Approve
+                  </Button>
+                  <Button type="button" size="sm" variant="secondary" icon={LuX} disabled={pending} onClick={item.onReject}>
+                    Reject
+                  </Button>
+                </div>
+              ) : null}
+            </td>
+          </tr>
+        ))}
+      </AdminTable>
     </div>
   );
 }
 
-/** Sponsors, Vendors, Hotels, Tourism, Schools and Corporates pages. */
-export function PartnerSection({
-  slug,
-  applications,
-  appeals,
-}: {
-  slug: "sponsors" | "vendors" | "hotels" | "tourism" | "schools" | "corporates";
-  applications: ApiAdminApplications;
-  appeals: ApiQuotaAppeal[];
-}) {
-  switch (slug) {
+const PARTNER_TABS = [
+  ["all", "All"],
+  ["corporates", "Corporates"],
+  ["schools", "Schools"],
+  ["sponsors", "Sponsors"],
+  ["vendors", "Vendors"],
+  ["hotels", "Hotels"],
+  ["tourism", "Tourism"],
+] as const;
+
+type PartnerTab = (typeof PARTNER_TABS)[number][0];
+
+function renderPartnerView(tab: PartnerTab | "sponsors" | "vendors" | "hotels" | "tourism" | "schools" | "corporates", applications: ApiAdminApplications, appeals: ApiQuotaAppeal[]) {
+  switch (tab) {
+    case "all":
+      return (
+        <div className="space-y-6">
+          <ApplicationsPanel applications={applications} types={["corporate", "school", "sponsor", "vendor", "tourism"]} title="All partner & group accounts" defaultStatus="all" />
+          <QuotaAppealsPanel appeals={appeals} types={["corporate", "school"]} />
+        </div>
+      );
     case "sponsors":
-      return <ApplicationsPanel applications={applications} types={["sponsor"]} title="Sponsor applications" />;
+      return <ApplicationsPanel applications={applications} types={["sponsor"]} title="Sponsor directory" defaultStatus="all" />;
     case "vendors":
-      return <ApplicationsPanel applications={applications} types={["vendor"]} title="Vendor applications" />;
+      return <ApplicationsPanel applications={applications} types={["vendor"]} title="Vendor directory" defaultStatus="all" />;
     case "hotels":
-      return <ApplicationsPanel applications={applications} types={["tourism"]} filterRow={(_, r) => isHotel(r)} title="Hotel partners" />;
+      return <ApplicationsPanel applications={applications} types={["tourism"]} filterRow={(_, r) => isHotel(r)} title="Hotel partners" defaultStatus="all" />;
     case "tourism":
-      return <ApplicationsPanel applications={applications} types={["tourism"]} filterRow={(_, r) => !isHotel(r)} title="Tourism partners" />;
+      return <ApplicationsPanel applications={applications} types={["tourism"]} filterRow={(_, r) => !isHotel(r)} title="Tourism partners" defaultStatus="all" />;
     case "schools":
       return (
         <div className="space-y-6">
-          <ApplicationsPanel applications={applications} types={["school"]} title="School applications" />
+          <ApplicationsPanel applications={applications} types={["school"]} title="School directory" defaultStatus="all" />
           <QuotaAppealsPanel appeals={appeals} types={["school"]} />
         </div>
       );
     case "corporates":
       return (
         <div className="space-y-6">
-          <ApplicationsPanel applications={applications} types={["corporate"]} title="Corporate applications" />
+          <ApplicationsPanel applications={applications} types={["corporate"]} title="Corporate directory" defaultStatus="all" />
           <QuotaAppealsPanel appeals={appeals} types={["corporate"]} />
         </div>
       );
   }
+}
+
+/** Unified Partners & Groups view (and direct category routes). */
+export function PartnerSection({
+  slug,
+  applications,
+  appeals,
+}: {
+  slug: "partners" | "sponsors" | "vendors" | "hotels" | "tourism" | "schools" | "corporates";
+  applications: ApiAdminApplications;
+  appeals: ApiQuotaAppeal[];
+}) {
+  const [tab, setTab] = useState<PartnerTab>("all");
+  if (slug !== "partners") return renderPartnerView(slug, applications, appeals);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by partner type">
+        {PARTNER_TABS.map(([value, label]) => (
+          <ChoiceChip key={value} selected={tab === value} onClick={() => setTab(value)}>
+            {label}
+          </ChoiceChip>
+        ))}
+      </div>
+      {renderPartnerView(tab, applications, appeals)}
+    </div>
+  );
 }
 
 /** Influencer applications. Rejecting also suspends the creator's account (backend rule). */

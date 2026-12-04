@@ -254,6 +254,21 @@ export class VolunteersService {
     return this.incidentsVisibleTo(volunteer);
   }
 
+  async reappeal(userId: string) {
+    const volunteer = await this.findMine(userId);
+    if (volunteer.status !== 'rejected') {
+      throw new BadRequestException('Only rejected volunteer applications can be re-appealed.');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.volunteer.update({
+        where: { id: volunteer.id },
+        data: { status: 'pending', submittedAt: new Date() },
+      });
+      await tx.user.update({ where: { id: userId }, data: { status: 'PENDING_APPROVAL' } });
+      return updated;
+    });
+  }
+
   // ---------- Staff operations ----------
 
   async approve(volunteerId: string) {
@@ -266,9 +281,35 @@ export class VolunteersService {
     });
   }
 
+  async reject(volunteerId: string) {
+    const volunteer = await this.prisma.volunteer.findUnique({ where: { id: volunteerId } });
+    if (!volunteer) throw new NotFoundException('Volunteer not found');
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.volunteer.update({
+        where: { id: volunteerId },
+        data: {
+          status: 'rejected',
+          assignedRole: null,
+          assignedStation: null,
+          assignedSector: null,
+          supervisorName: null,
+          supervisorPhone: null,
+          shiftStart: null,
+          shiftEnd: null,
+          dutyStatus: 'OFF_DUTY',
+        },
+      });
+      if (volunteer.userId) await tx.user.update({ where: { id: volunteer.userId }, data: { status: 'PENDING_APPROVAL' } });
+      return updated;
+    });
+  }
+
   async assign(volunteerId: string, dto: AssignVolunteerDto) {
     const volunteer = await this.prisma.volunteer.findUnique({ where: { id: volunteerId } });
     if (!volunteer) throw new NotFoundException('Volunteer not found');
+    if (volunteer.status !== 'approved') {
+      throw new ForbiddenException('Approve this volunteer before assigning a station, role, or shift.');
+    }
     const text = (value: string) => value.trim() || null;
     const data: Prisma.VolunteerUpdateInput = {};
     if (dto.assignedRole !== undefined) data.assignedRole = text(dto.assignedRole);

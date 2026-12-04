@@ -40,10 +40,7 @@ export interface PriceQuote {
   coupon: string | null;
 }
 
-export function quotePrice(distance: string, addonIds: string[] = [], couponInput?: string): PriceQuote | null {
-  const category = RACE_CATEGORIES.find((c) => c.distance === distance);
-  if (!category) return null;
-
+export function quoteCategory(category: RaceCategory, addonIds: string[] = [], couponInput?: string): PriceQuote {
   const addons = [...new Set(addonIds)]
     .map((id) => ADDONS.find((a) => a.id === id))
     .filter((a): a is Addon => Boolean(a));
@@ -63,4 +60,10 @@ export function quotePrice(distance: string, addonIds: string[] = [], couponInpu
     net: Math.max(1, gross - discount),
     coupon: discount > 0 ? coupon : null,
   };
+}
+
+export function quotePrice(distance: string, addonIds: string[] = [], couponInput?: string): PriceQuote | null {
+  const category = RACE_CATEGORIES.find((c) => c.distance === distance);
+  if (!category) return null;
+  return quoteCategory(category, addonIds, couponInput);
 }

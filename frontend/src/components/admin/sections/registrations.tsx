@@ -15,7 +15,7 @@ import { AdminTable, FormActions, Toolbar, formatDateTime, matches, td, useAdmin
 import { downloadBibTemplate, downloadRunnersWorkbook, readBibRows } from "@/components/admin/exports";
 import { registeredToday } from "@/components/admin/sections/overview";
 
-type KitFilter = "all" | "pending" | "collected";
+type KitFilter = "all" | "today" | "pending" | "collected";
 
 /**
  * Registrations (all), Today's Registrations (created today) and Check-ins (kit pickup focus) share
@@ -33,7 +33,9 @@ export function RegistrationsSection({
 }) {
   const { run, confirmRun, pending, showError } = useAdminAction();
   const [search, setSearch] = useState("");
-  const [kitFilter, setKitFilter] = useState<KitFilter>(slug === "check-ins" ? "pending" : "all");
+  const [kitFilter, setKitFilter] = useState<KitFilter>(
+    slug === "check-ins" ? "pending" : slug === "todays-registrations" ? "today" : "all",
+  );
   const [bibTarget, setBibTarget] = useState<ApiRunnerRegistration | null>(null);
   const [bibInput, setBibInput] = useState("");
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -41,17 +43,19 @@ export function RegistrationsSection({
   const [bulkFile, setBulkFile] = useState("");
 
   const base = useMemo(() => (slug === "todays-registrations" ? registeredToday(runners) : runners), [slug, runners]);
+  const todaySet = useMemo(() => new Set(registeredToday(base).map((r) => r.id)), [base]);
   const collected = base.filter((r) => r.kitCollectedAt).length;
   const unassigned = base.filter((r) => !r.bibNumber).length;
 
   const rows = useMemo(
     () =>
       base.filter((r) => {
+        if (kitFilter === "today" && !todaySet.has(r.id)) return false;
         if (kitFilter === "pending" && r.kitCollectedAt) return false;
         if (kitFilter === "collected" && !r.kitCollectedAt) return false;
         return matches(search, r.fullName, r.registrationNumber, r.bibNumber, r.email, r.phone, r.distance);
       }),
-    [base, kitFilter, search],
+    [base, todaySet, kitFilter, search],
   );
 
   const autoAllot = () =>
@@ -126,10 +130,11 @@ export function RegistrationsSection({
         </Button>
       </Toolbar>
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by kit status">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter registrations">
         {(
           [
             ["all", "All"],
+            ...(slug !== "todays-registrations" ? ([["today", "Registered today"]] as const) : []),
             ["pending", "Kit pending"],
             ["collected", "Kit collected"],
           ] as const

@@ -4,9 +4,13 @@ import { useMemo, useState } from "react";
 import { LuPlus } from "react-icons/lu";
 import {
   adminCreatePaymentAction,
+  adminCreateUserAction,
+  adminDeleteEventAction,
+  adminDeleteUserAction,
   adminSetUserStatusAction,
   adminUpdatePaymentStatusAction,
   adminUpdatePermissionAction,
+  adminUpdateUserAction,
   adminUpsertEventAction,
   adminUpsertSettingAction,
 } from "@/app/actions/adminOps";
@@ -25,11 +29,11 @@ import { AdminTable, EmptyRow, FormActions, Panel, StatusBadge, Toolbar, formatD
 // Events (race categories)
 // ------------------------------------------------------------------------------------------------
 
-type EventForm = { distance: string; title: string; fee: string; minAge: string; startTime: string; cutoffMinutes: string; capacity: string; isTimed: boolean; isActive: boolean };
+type EventForm = { id?: string; originalDistance?: string; distance: string; title: string; fee: string; minAge: string; startTime: string; cutoffMinutes: string; capacity: string; isTimed: boolean; isActive: boolean };
 const EMPTY_EVENT: EventForm = { distance: "", title: "", fee: "", minAge: "", startTime: "06:00", cutoffMinutes: "", capacity: "", isTimed: true, isActive: true };
 
 export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) {
-  const { run, pending, showError } = useAdminAction();
+  const { run, confirmRun, pending, showError } = useAdminAction();
   const [mode, setMode] = useState<"closed" | "add" | "edit">("closed");
   const [form, setForm] = useState<EventForm>(EMPTY_EVENT);
   const set = (patch: Partial<EventForm>) => setForm((f) => ({ ...f, ...patch }));
@@ -37,7 +41,6 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const distance = form.distance.trim();
-    // Saving is an upsert by distance: adding must never overwrite an existing category.
     if (mode === "add" && events.some((ev) => ev.distance.toLowerCase() === distance.toLowerCase())) {
       showError(`${distance} already exists. Use Edit on that category instead.`);
       return;
@@ -45,6 +48,7 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
     run(
       () =>
         adminUpsertEventAction({
+          ...(form.id && form.originalDistance && distance !== form.originalDistance ? { id: form.id } : {}),
           distance,
           title: form.title.trim(),
           fee: Number(form.fee),
@@ -94,27 +98,46 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
               <StatusBadge status={ev.isActive ? "ACTIVE" : "PAUSED"} label={ev.isActive ? "Open" : "Paused"} />
             </td>
             <td className={td}>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  setForm({
-                    distance: ev.distance,
-                    title: ev.title,
-                    fee: String(ev.fee),
-                    minAge: String(ev.minAge),
-                    startTime: ev.startTime,
-                    cutoffMinutes: String(ev.cutoffMinutes),
-                    capacity: String(ev.capacity),
-                    isTimed: ev.isTimed,
-                    isActive: ev.isActive,
-                  });
-                  setMode("edit");
-                }}
-              >
-                Edit
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setForm({
+                      id: ev.id,
+                      originalDistance: ev.distance,
+                      distance: ev.distance,
+                      title: ev.title,
+                      fee: String(ev.fee),
+                      minAge: String(ev.minAge),
+                      startTime: ev.startTime,
+                      cutoffMinutes: String(ev.cutoffMinutes),
+                      capacity: String(ev.capacity),
+                      isTimed: ev.isTimed,
+                      isActive: ev.isActive,
+                    });
+                    setMode("edit");
+                  }}
+                >
+                  Edit
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() =>
+                    confirmRun(
+                      `Delete race category ${ev.distance} (${ev.title})? It will be removed from the homepage and admin list.`,
+                      () => adminDeleteEventAction(ev.id),
+                      `${ev.distance} deleted.`,
+                    )
+                  }
+                >
+                  Delete
+                </Button>
+              </div>
             </td>
           </tr>
         ))}
@@ -123,8 +146,8 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
       <Modal open={mode !== "closed"} onClose={() => setMode("closed")} title={mode === "edit" ? `Edit ${form.distance}` : "Add race category"} size="lg">
         <form onSubmit={submit} className="space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field htmlFor="ev-dist" label="Distance" required hint={mode === "edit" ? "The distance identifies the category and cannot be changed." : 'For example "21.1 KM".'}>
-              <TextInput id="ev-dist" value={form.distance} onChange={(e) => set({ distance: e.target.value })} required readOnly={mode === "edit"} maxLength={32} />
+            <Field htmlFor="ev-dist" label="Distance" required hint='For example "21.1 KM".'>
+              <TextInput id="ev-dist" value={form.distance} onChange={(e) => set({ distance: e.target.value })} required maxLength={32} />
             </Field>
             <Field htmlFor="ev-title" label="Title" required>
               <TextInput id="ev-title" value={form.title} onChange={(e) => set({ title: e.target.value })} required maxLength={80} />
@@ -330,28 +353,104 @@ const ROLE_LABEL: Record<string, string> = {
 };
 const roleName = (r: string | null) => (r ? (ROLE_LABEL[r] ?? r) : "No role yet");
 
+const CREATABLE_ROLES = [
+  "ORGANIZER",
+  "RUNNER",
+  "VOLUNTEER",
+  "INFLUENCER",
+  "TEAM_CAPTAIN",
+  "CORPORATE_MANAGER",
+  "SCHOOL_COORDINATOR",
+  "SPONSOR",
+  "VENDOR",
+  "TOURISM_PARTNER",
+] as const;
+
+type CreateUserForm = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  password: string;
+  role: string;
+  designation: string;
+};
+
+const EMPTY_CREATE_USER: CreateUserForm = {
+  firstName: "",
+  lastName: "",
+  email: "",
+  phone: "",
+  password: "",
+  role: "ORGANIZER",
+  designation: "Operations Admin",
+};
+
+type EditUserForm = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  role: string;
+  status: string;
+};
+
 export function UsersSection({ users, currentUserId }: { users: ApiAdminUser[]; currentUserId: string }) {
-  const { confirmRun, pending } = useAdminAction();
+  const { run, confirmRun, pending } = useAdminAction();
   const [search, setSearch] = useState("");
   const [role, setRole] = useState("ALL");
-  const roles = useMemo(() => Array.from(new Set(users.map((u) => u.role ?? "NONE"))).sort(), [users]);
-  const rows = users.filter((u) => (role === "ALL" || (u.role ?? "NONE") === role) && matches(search, u.firstName, u.lastName, u.email, u.phone, roleName(u.role)));
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createForm, setCreateForm] = useState<CreateUserForm>(EMPTY_CREATE_USER);
+  const [editing, setEditing] = useState<ApiAdminUser | null>(null);
+  const [editForm, setEditForm] = useState<EditUserForm>({ firstName: "", lastName: "", email: "", phone: "", role: "", status: "ACTIVE" });
+
+  const roles = useMemo(() => {
+    const keys = Array.from(new Set(users.map((u) => u.role ?? "NONE")));
+    return keys.sort((a, b) => (a === "NONE" ? 1 : b === "NONE" ? -1 : roleName(a).localeCompare(roleName(b))));
+  }, [users]);
+
+  const rows = useMemo(() => {
+    const filtered = users.filter(
+      (u) => (role === "ALL" || (u.role ?? "NONE") === role) && matches(search, u.firstName, u.lastName, u.email, u.phone, roleName(u.role)),
+    );
+    return [...filtered].sort((a, b) => {
+      const roleCmp = roleName(a.role).localeCompare(roleName(b.role));
+      if (roleCmp !== 0) return roleCmp;
+      return `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`);
+    });
+  }, [users, role, search]);
+
+  const openEdit = (u: ApiAdminUser) => {
+    setEditing(u);
+    setEditForm({
+      firstName: u.firstName,
+      lastName: u.lastName,
+      email: u.email ?? "",
+      phone: u.phone ?? "",
+      role: u.role ?? "",
+      status: u.status,
+    });
+  };
 
   return (
     <div className="space-y-4">
-      <Toolbar search={search} onSearch={setSearch} placeholder="Search name, email, mobile...">
-        <label className="sr-only" htmlFor="usr-role">
-          Filter by role
-        </label>
-        <Select id="usr-role" value={role} onChange={(e) => setRole(e.target.value)} className="h-9 w-auto">
-          <option value="ALL">All roles</option>
-          {roles.map((r) => (
-            <option key={r} value={r}>
-              {r === "NONE" ? "No role yet" : roleName(r)}
-            </option>
-          ))}
-        </Select>
+      <Toolbar search={search} onSearch={setSearch} placeholder="Search name, email, mobile, role...">
+        <Button type="button" size="sm" variant="primary" icon={LuPlus} onClick={() => { setCreateForm(EMPTY_CREATE_USER); setCreateOpen(true); }}>
+          Add user
+        </Button>
       </Toolbar>
+
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by role">
+        <ChoiceChip selected={role === "ALL"} onClick={() => setRole("ALL")}>
+          All ({users.length})
+        </ChoiceChip>
+        {roles.map((r) => (
+          <ChoiceChip key={r} selected={role === r} onClick={() => setRole(r)}>
+            {r === "NONE" ? "No role yet" : roleName(r)} ({users.filter((u) => (u.role ?? "NONE") === r).length})
+          </ChoiceChip>
+        ))}
+      </div>
+
       <AdminTable columns={["User", "Role", "Status", "Joined", "Actions"]} isEmpty={rows.length === 0} empty="No users match." caption="Users">
         {rows.map((u) => {
           const name = `${u.firstName} ${u.lastName}`.trim();
@@ -369,35 +468,175 @@ export function UsersSection({ users, currentUserId }: { users: ApiAdminUser[]; 
                 </p>
               </td>
               <td className={td}>
-                <Badge tone="neutral">{roleName(u.role)}</Badge>
+                <Badge tone={u.role === "SUPER_ADMIN" || u.role === "ORGANIZER" ? "brand" : "neutral"}>{roleName(u.role)}</Badge>
               </td>
               <td className={td}>
                 <StatusBadge status={u.status} />
               </td>
               <td className={`${td} text-xs text-charcoal-600`}>{formatDateTime(u.createdAt)}</td>
               <td className={td}>
-                {locked ? null : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    disabled={pending}
-                    onClick={() =>
-                      confirmRun(
-                        next === "SUSPENDED" ? `Suspend ${name}? They will be signed out and cannot sign in until reactivated.` : `Reactivate ${name}?`,
-                        () => adminSetUserStatusAction(u.id, next),
-                        next === "SUSPENDED" ? `${name} suspended.` : `${name} reactivated.`,
-                      )
-                    }
-                  >
-                    {u.status === "SUSPENDED" ? "Reactivate" : "Suspend"}
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="secondary" disabled={pending} onClick={() => openEdit(u)}>
+                    Edit
                   </Button>
-                )}
+                  {locked ? null : (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={pending}
+                        onClick={() =>
+                          confirmRun(
+                            next === "SUSPENDED" ? `Suspend ${name}? They will be signed out and cannot sign in until reactivated.` : `Reactivate ${name}?`,
+                            () => adminSetUserStatusAction(u.id, next),
+                            next === "SUSPENDED" ? `${name} suspended.` : `${name} reactivated.`,
+                          )
+                        }
+                      >
+                        {u.status === "SUSPENDED" ? "Reactivate" : "Suspend"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={pending}
+                        onClick={() =>
+                          confirmRun(
+                            `Permanently delete ${name} (${u.email})? This removes their account and role profile.`,
+                            () => adminDeleteUserAction(u.id),
+                            `${name} deleted.`,
+                          )
+                        }
+                      >
+                        Delete
+                      </Button>
+                    </>
+                  )}
+                </div>
               </td>
             </tr>
           );
         })}
       </AdminTable>
+
+      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create user">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(
+              () =>
+                adminCreateUserAction({
+                  firstName: createForm.firstName.trim(),
+                  lastName: createForm.lastName.trim(),
+                  email: createForm.email.trim(),
+                  phone: createForm.phone.trim() || undefined,
+                  password: createForm.password,
+                  role: createForm.role || undefined,
+                  designation: createForm.role === "ORGANIZER" ? createForm.designation.trim() || undefined : undefined,
+                }),
+              "User created.",
+              () => setCreateOpen(false),
+            );
+          }}
+          className="space-y-4"
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field htmlFor="usr-c-fn" label="First name" required>
+              <TextInput id="usr-c-fn" value={createForm.firstName} onChange={(e) => setCreateForm((f) => ({ ...f, firstName: e.target.value }))} required />
+            </Field>
+            <Field htmlFor="usr-c-ln" label="Last name" required>
+              <TextInput id="usr-c-ln" value={createForm.lastName} onChange={(e) => setCreateForm((f) => ({ ...f, lastName: e.target.value }))} required />
+            </Field>
+          </div>
+          <Field htmlFor="usr-c-em" label="Email" required>
+            <TextInput id="usr-c-em" type="email" value={createForm.email} onChange={(e) => setCreateForm((f) => ({ ...f, email: e.target.value }))} required />
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field htmlFor="usr-c-ph" label="Mobile (10 digits)">
+              <TextInput id="usr-c-ph" value={createForm.phone} onChange={(e) => setCreateForm((f) => ({ ...f, phone: e.target.value }))} placeholder="9876543210" />
+            </Field>
+            <Field htmlFor="usr-c-pw" label="Password (min 8 chars)" required>
+              <TextInput id="usr-c-pw" type="password" minLength={8} value={createForm.password} onChange={(e) => setCreateForm((f) => ({ ...f, password: e.target.value }))} required />
+            </Field>
+          </div>
+          <Field htmlFor="usr-c-role" label="Role">
+            <Select id="usr-c-role" value={createForm.role} onChange={(e) => setCreateForm((f) => ({ ...f, role: e.target.value }))}>
+              {CREATABLE_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {roleName(r)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {createForm.role === "ORGANIZER" ? (
+            <Field htmlFor="usr-c-desig" label="Admin designation">
+              <TextInput id="usr-c-desig" value={createForm.designation} onChange={(e) => setCreateForm((f) => ({ ...f, designation: e.target.value }))} />
+            </Field>
+          ) : null}
+          <FormActions onCancel={() => setCreateOpen(false)} submitLabel="Create user" pending={pending} />
+        </form>
+      </Modal>
+
+      <Modal open={Boolean(editing)} onClose={() => setEditing(null)} title={editing ? `Edit ${editing.firstName} ${editing.lastName}` : "Edit user"}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!editing) return;
+            const locked = editing.role === "SUPER_ADMIN" || editing.id === currentUserId;
+            run(
+              () =>
+                adminUpdateUserAction(editing.id, {
+                  firstName: editForm.firstName.trim(),
+                  lastName: editForm.lastName.trim(),
+                  email: editForm.email.trim(),
+                  phone: editForm.phone.trim(),
+                  ...(locked ? {} : { role: editForm.role || undefined, status: editForm.status }),
+                }),
+              "User updated.",
+              () => setEditing(null),
+            );
+          }}
+          className="space-y-4"
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field htmlFor="usr-e-fn" label="First name" required>
+              <TextInput id="usr-e-fn" value={editForm.firstName} onChange={(e) => setEditForm((f) => ({ ...f, firstName: e.target.value }))} required />
+            </Field>
+            <Field htmlFor="usr-e-ln" label="Last name" required>
+              <TextInput id="usr-e-ln" value={editForm.lastName} onChange={(e) => setEditForm((f) => ({ ...f, lastName: e.target.value }))} required />
+            </Field>
+          </div>
+          <Field htmlFor="usr-e-em" label="Email" required>
+            <TextInput id="usr-e-em" type="email" value={editForm.email} onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))} required />
+          </Field>
+          <Field htmlFor="usr-e-ph" label="Mobile">
+            <TextInput id="usr-e-ph" value={editForm.phone} onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))} />
+          </Field>
+          {editing && editing.role !== "SUPER_ADMIN" && editing.id !== currentUserId ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field htmlFor="usr-e-role" label="Role">
+                <Select id="usr-e-role" value={editForm.role} onChange={(e) => setEditForm((f) => ({ ...f, role: e.target.value }))}>
+                  {CREATABLE_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {roleName(r)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field htmlFor="usr-e-status" label="Status">
+                <Select id="usr-e-status" value={editForm.status} onChange={(e) => setEditForm((f) => ({ ...f, status: e.target.value }))}>
+                  <option value="ACTIVE">Active</option>
+                  <option value="PENDING_ONBOARDING">Pending onboarding</option>
+                  <option value="PENDING_APPROVAL">Pending approval</option>
+                  <option value="SUSPENDED">Suspended</option>
+                </Select>
+              </Field>
+            </div>
+          ) : null}
+          <FormActions onCancel={() => setEditing(null)} submitLabel="Save changes" pending={pending} />
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { adminApproveVolunteerAction, adminAssignVolunteerAction, adminUpdateIncidentAction } from "@/app/actions/adminOps";
+import { adminApproveVolunteerAction, adminAssignVolunteerAction, adminRejectVolunteerAction, adminUpdateIncidentAction } from "@/app/actions/adminOps";
 import type { ApiIncident, ApiVolunteer } from "@/lib/api";
 import { Badge, Button, ChoiceChip, Field, Modal, TextInput, Textarea } from "@/components/ui";
 import { AdminTable, EmptyRow, FormActions, Panel, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
@@ -103,7 +103,7 @@ const EMPTY_ASSIGN = { assignedRole: "", assignedStation: "", assignedSector: ""
 
 /** Volunteer applications: approve, and assign role, station, sector and supervisor. */
 export function VolunteersSection({ volunteers }: { volunteers: ApiVolunteer[] }) {
-  const { run, pending } = useAdminAction();
+  const { run, confirmRun, pending } = useAdminAction();
   const [search, setSearch] = useState("");
   const [target, setTarget] = useState<ApiVolunteer | null>(null);
   const [form, setForm] = useState(EMPTY_ASSIGN);
@@ -165,13 +165,32 @@ export function VolunteersSection({ volunteers }: { volunteers: ApiVolunteer[] }
               <td className={td}>
                 <div className="flex flex-wrap gap-2">
                   {status === "pending" ? (
-                    <Button type="button" size="sm" variant="primary" disabled={pending} onClick={() => run(() => adminApproveVolunteerAction(v.id), `${v.fullName} approved.`)}>
-                      Approve
+                    <>
+                      <Button type="button" size="sm" variant="primary" disabled={pending} onClick={() => run(() => adminApproveVolunteerAction(v.id), `${v.fullName} approved.`)}>
+                        Approve
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={pending}
+                        onClick={() =>
+                          confirmRun(
+                            `Reject ${v.fullName}? They will not have access to volunteer check-in, attendance, or station tools.`,
+                            () => adminRejectVolunteerAction(v.id),
+                            `${v.fullName} rejected.`,
+                          )
+                        }
+                      >
+                        Reject
+                      </Button>
+                    </>
+                  ) : null}
+                  {status === "approved" ? (
+                    <Button type="button" size="sm" variant="secondary" onClick={() => openAssign(v)}>
+                      Assign
                     </Button>
                   ) : null}
-                  <Button type="button" size="sm" variant="secondary" onClick={() => openAssign(v)}>
-                    Assign
-                  </Button>
                 </div>
               </td>
             </tr>

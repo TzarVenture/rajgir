@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -40,10 +41,104 @@ export class ListQueryDto {
   limit?: number;
 }
 
+export const USER_STATUSES = ['ACTIVE', 'PENDING_ONBOARDING', 'PENDING_APPROVAL', 'SUSPENDED'] as const;
+export const ADMIN_CREATABLE_ROLES = [
+  'ORGANIZER',
+  'RUNNER',
+  'VOLUNTEER',
+  'INFLUENCER',
+  'TEAM_CAPTAIN',
+  'CORPORATE_MANAGER',
+  'SCHOOL_COORDINATOR',
+  'SPONSOR',
+  'VENDOR',
+  'TOURISM_PARTNER',
+] as const;
+
 export class UserStatusDto {
   @ApiProperty({ enum: ['ACTIVE', 'SUSPENDED'] })
   @IsIn(['ACTIVE', 'SUSPENDED'])
   status: 'ACTIVE' | 'SUSPENDED';
+}
+
+export class CreateAdminUserDto {
+  @ApiProperty({ example: 'Aarav' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  firstName: string;
+
+  @ApiProperty({ example: 'Kumar' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  lastName: string;
+
+  @ApiProperty({ example: 'admin2@rajgirmarathon.com' })
+  @IsEmail()
+  @MaxLength(160)
+  email: string;
+
+  @ApiPropertyOptional({ example: '9876543210' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  phone?: string;
+
+  @ApiProperty({ example: 'StrongPass123!' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  password: string;
+
+  @ApiPropertyOptional({ enum: ADMIN_CREATABLE_ROLES })
+  @IsOptional()
+  @IsIn(ADMIN_CREATABLE_ROLES)
+  role?: (typeof ADMIN_CREATABLE_ROLES)[number];
+
+  @ApiPropertyOptional({ example: 'Operations Admin' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  designation?: string;
+}
+
+export class UpdateAdminUserDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  firstName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  lastName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(160)
+  email?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  phone?: string;
+
+  @ApiPropertyOptional({ enum: ADMIN_CREATABLE_ROLES })
+  @IsOptional()
+  @IsIn(ADMIN_CREATABLE_ROLES)
+  role?: (typeof ADMIN_CREATABLE_ROLES)[number];
+
+  @ApiPropertyOptional({ enum: USER_STATUSES })
+  @IsOptional()
+  @IsIn(USER_STATUSES)
+  status?: (typeof USER_STATUSES)[number];
 }
 
 export class DecisionDto {
@@ -63,6 +158,11 @@ export class QuotaAppealDecisionDto extends DecisionDto {
 }
 
 export class UpsertEventCategoryDto {
+  @ApiPropertyOptional({ description: 'Existing category ID when editing (allows changing distance)' })
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @ApiProperty({ example: '21.1 KM' })
   @IsString()
   @IsNotEmpty()
