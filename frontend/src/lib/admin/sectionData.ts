@@ -59,6 +59,7 @@ export type AdminDataKey = keyof AdminSectionData;
 
 export const EMPTY_OVERVIEW: ApiAdminOverview = {
   totalRunners: 0,
+  runnersAwaitingRace: 0,
   kitsCollectedCount: 0,
   totalVolunteers: 0,
   totalInfluencers: 0,

@@ -16,9 +16,10 @@ export default async function RunnerRegisterPage() {
   const { user, notice } = await guardRegistration("RUNNER");
   if (notice) return notice;
 
-  // Race categories, fees and age limits come from the race_categories table (admin console > Events).
+  // Race categories, fees, age limits and registration windows come from the race_categories table
+  // (admin console > Events). When no race can be entered right now, the wizard offers only
+  // "choose my race later", so people can still register and pick their race from the runner portal.
   const { ok, categories } = await loadRaceCategories();
-  const open = categories.filter((c) => !c.soldOut);
 
   return (
     <RegistrationPageShell
@@ -35,12 +36,6 @@ export default async function RunnerRegisterPage() {
       {!ok ? (
         <Notice tone="error" title="Race categories could not be loaded">
           Registration is temporarily unavailable. Please refresh the page in a moment.
-        </Notice>
-      ) : open.length === 0 ? (
-        <Notice tone="info" title={categories.length ? "All races are full" : "Registration is not open yet"}>
-          {categories.length
-            ? "Every race category has reached its capacity. Please check back later in case places become available."
-            : "Race categories have not been announced yet. Please check back soon."}
         </Notice>
       ) : (
         <Suspense fallback={<div className="mx-auto max-w-md py-20 text-center text-sm text-charcoal-500">Loading registration form...</div>}>

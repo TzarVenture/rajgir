@@ -23,14 +23,39 @@ import type {
   ApiPlatformSetting,
 } from "@/lib/api";
 import { Badge, Button, Checkbox, ChoiceChip, Field, Modal, Notice, Select, TextInput, Textarea } from "@/components/ui";
+import { formatIstDate, istInputToIso, isoToIstInput, registrationStateOf } from "@/lib/raceCategory";
 import { AdminTable, EmptyRow, FormActions, Panel, StatusBadge, Toolbar, formatDateTime, formatINR, matches, td, useAdminAction } from "@/components/admin/shared";
 
 // ------------------------------------------------------------------------------------------------
 // Events (race categories)
 // ------------------------------------------------------------------------------------------------
 
-type EventForm = { id?: string; originalDistance?: string; distance: string; title: string; fee: string; minAge: string; startTime: string; cutoffMinutes: string; capacity: string; isTimed: boolean; isActive: boolean };
-const EMPTY_EVENT: EventForm = { distance: "", title: "", fee: "", minAge: "", startTime: "06:00", cutoffMinutes: "", capacity: "", isTimed: true, isActive: true };
+type EventForm = {
+  id?: string;
+  originalDistance?: string;
+  distance: string;
+  title: string;
+  fee: string;
+  minAge: string;
+  startTime: string;
+  cutoffMinutes: string;
+  capacity: string;
+  isTimed: boolean;
+  isActive: boolean;
+  /** Registration window as datetime-local values in IST; "" = no limit. */
+  opensAt: string;
+  closesAt: string;
+};
+const EMPTY_EVENT: EventForm = { distance: "", title: "", fee: "", minAge: "", startTime: "06:00", cutoffMinutes: "", capacity: "", isTimed: true, isActive: true, opensAt: "", closesAt: "" };
+
+/** Registration status of a category for staff: paused, then the registration window, then capacity. */
+function categoryStatus(ev: ApiEventCategoryConfig, left: number): { status: string; label: string } {
+  if (!ev.isActive) return { status: "PAUSED", label: "Paused" };
+  const state = registrationStateOf(ev);
+  if (state === "NOT_YET_OPEN") return { status: "PENDING", label: `Opens ${formatIstDate(ev.registrationOpensAt!)}` };
+  if (state === "CLOSED") return { status: "CLOSED", label: "Registration closed" };
+  return left === 0 ? { status: "FULL", label: "Full" } : { status: "ACTIVE", label: "Open" };
+}
 
 export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) {
   const { run, confirmRun, pending, showError } = useAdminAction();
@@ -43,6 +68,12 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
     const distance = form.distance.trim();
     if (mode === "add" && events.some((ev) => ev.distance.toLowerCase() === distance.toLowerCase())) {
       showError(`${distance} already exists. Use Edit on that category instead.`);
+      return;
+    }
+    const registrationOpensAt = istInputToIso(form.opensAt);
+    const registrationClosesAt = istInputToIso(form.closesAt);
+    if (registrationOpensAt && registrationClosesAt && Date.parse(registrationOpensAt) >= Date.parse(registrationClosesAt)) {
+      showError("Registration must open before it closes.");
       return;
     }
     run(
@@ -58,6 +89,8 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
           capacity: Number(form.capacity),
           isTimed: form.isTimed,
           isActive: form.isActive,
+          registrationOpensAt,
+          registrationClosesAt,
         }),
       `${distance} saved.`,
       () => setMode("closed"),
@@ -83,9 +116,11 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
       <p className="text-xs text-charcoal-500">
         These categories are what the home page, races page, runner registration and school / corporate / team rosters show and accept.
         Fee and age changes apply to new registrations; existing ones keep what they paid. A category with registrations cannot be deleted: pause it
-        to close registration and hide it from the website.
+        to close registration and hide it from the website. Set registration opening and closing times (IST) to open and close entries
+        automatically: outside that window the race stays on the website but cannot be booked. Runners can always register and choose their
+        race later from their portal.
       </p>
-      <AdminTable columns={["Distance", "Title", "Fee", "Min. age", "Start / cut-off", "Registrations", "Timing", "Status", ""]} isEmpty={events.length === 0} empty="No race categories." caption="Race categories">
+      <AdminTable columns={["Distance", "Title", "Fee", "Min. age", "Start / cut-off", "Registrations", "Registration window", "Timing", "Status", ""]} isEmpty={events.length === 0} empty="No race categories." caption="Race categories">
         {events.map((ev) => {
           const used = ev.registrationsCount ?? 0;
           const left = Math.max(0, ev.capacity - used);
@@ -103,11 +138,16 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
               <br />
               <span className={left === 0 ? "font-semibold text-[#B91C1C]" : "text-charcoal-500"}>{left === 0 ? "Full" : `${left} left`}</span>
             </td>
+            <td className={`${td} text-xs`}>
+              {ev.registrationOpensAt ? `From ${formatDateTime(ev.registrationOpensAt)}` : "No opening date"}
+              <br />
+              {ev.registrationClosesAt ? `Until ${formatDateTime(ev.registrationClosesAt)}` : "No closing date"}
+            </td>
             <td className={td}>
               <Badge tone={ev.isTimed ? "info" : "neutral"}>{ev.isTimed ? "Timed" : "Not timed"}</Badge>
             </td>
             <td className={td}>
-              <StatusBadge status={ev.isActive ? "ACTIVE" : "PAUSED"} label={ev.isActive ? "Open" : "Paused"} />
+              <StatusBadge {...categoryStatus(ev, left)} />
             </td>
             <td className={td}>
               <div className="flex flex-wrap gap-2">
@@ -128,6 +168,8 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
                       capacity: String(ev.capacity),
                       isTimed: ev.isTimed,
                       isActive: ev.isActive,
+                      opensAt: isoToIstInput(ev.registrationOpensAt),
+                      closesAt: isoToIstInput(ev.registrationClosesAt),
                     });
                     setMode("edit");
                   }}
@@ -180,6 +222,12 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
             </Field>
             <Field htmlFor="ev-cut" label="Cut-off (minutes)" required>
               <TextInput id="ev-cut" type="number" min={1} step={1} value={form.cutoffMinutes} onChange={(e) => set({ cutoffMinutes: e.target.value })} required />
+            </Field>
+            <Field htmlFor="ev-opens" label="Registration opens (IST)" hint="Leave empty to open as soon as the category is open.">
+              <TextInput id="ev-opens" type="datetime-local" value={form.opensAt} onChange={(e) => set({ opensAt: e.target.value })} />
+            </Field>
+            <Field htmlFor="ev-closes" label="Registration closes (IST)" hint="Leave empty to stay open until paused or full.">
+              <TextInput id="ev-closes" type="datetime-local" value={form.closesAt} onChange={(e) => set({ closesAt: e.target.value })} />
             </Field>
           </div>
           <div className="flex flex-wrap gap-6">

@@ -3,7 +3,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   LuArrowRight,
-  LuBadgeCheck,
   LuCircleCheck,
   LuClipboardList,
   LuFootprints,
@@ -15,6 +14,8 @@ import {
 } from "react-icons/lu";
 import type { ApiRunnerRegistration } from "@/lib/api";
 import { loadRunnerDashboard } from "@/lib/dashboardData";
+import { AwaitingRaceOverview } from "@/components/dashboard/runner/RaceNotChosen";
+import { loadRaceCategories } from "@/lib/raceCategories.server";
 import { ActionItems, RegistrationMissing, type ActionItem } from "@/components/dashboard/ActionItems";
 import { authContext, requireUser } from "@/lib/auth/session";
 import {
@@ -69,6 +70,10 @@ export default async function RunnerDashboard() {
     : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
 
   if (load.kind === "not-registered") return <RegistrationMissing roleLabel="Runner" registerHref="/register/runner" />;
+  if (load.kind === "awaiting-race") {
+    const races = await loadRaceCategories();
+    return <AwaitingRaceOverview runner={load.data} categories={races.categories} categoriesLoaded={races.ok} />;
+  }
   if (load.kind !== "ok") {
     return (
       <Notice tone="error" title="We could not load your race dashboard">

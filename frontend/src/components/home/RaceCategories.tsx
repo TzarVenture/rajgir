@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { LuArrowRight, LuCheck } from "react-icons/lu";
 
 import { formatClock, formatCutoff, formatINR } from "@/lib/event";
-import type { RaceCategoryView } from "@/lib/raceCategory";
+import { registerHref, type RaceCategoryView } from "@/lib/raceCategory";
 import { Reveal } from "./Reveal";
 import { SectionHeading } from "./SectionHeading";
 
@@ -66,8 +66,8 @@ const HOLD_MS = 12000;
 export function RaceCategories({ categories, available }: { categories: RaceCategoryView[]; available: boolean }) {
   // Shortest first along the track, like walking the course outwards.
   const slides = [...categories].sort((a, b) => a.ops.distanceKm - b.ops.distanceKm);
-  // Open on the first race that still has places.
-  const [active, setActive] = useState(() => Math.max(0, slides.findIndex((s) => !s.soldOut)));
+  // Open on the first race that can be booked now.
+  const [active, setActive] = useState(() => Math.max(0, slides.findIndex((s) => s.bookable)));
   const sectionRef = useRef<HTMLElement>(null);
   const hover = useRef(false);
   const focused = useRef(false);
@@ -136,7 +136,7 @@ export function RaceCategories({ categories, available }: { categories: RaceCate
   const pct = Math.min(100, (c.ops.distanceKm / maxKm) * 100);
   const trackInsetPct = count > 1 ? 50 / count : 10;
   const trackSpanPct = count > 1 ? 100 - trackInsetPct * 2 : 0;
-  const lowStock = !c.soldOut && c.spotsLeft <= Math.max(25, Math.round(c.capacity * 0.05));
+  const lowStock = c.bookable && c.spotsLeft <= Math.max(25, Math.round(c.capacity * 0.05));
 
   const onKey = (e: React.KeyboardEvent, p: number) => {
     const dir = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -198,8 +198,8 @@ export function RaceCategories({ categories, available }: { categories: RaceCate
               <div key={`t-${c.id}`} className="rda-slide" style={{ "--i": 0 } as React.CSSProperties}>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full px-2.5 py-0.5 text-[12px] font-medium" style={{ background: `${accent}1a`, color: accent }}>{c.badge}</span>
-                  {c.soldOut ? (
-                    <span className="rounded-full bg-[#FEE2E2] px-2.5 py-0.5 text-[12px] font-medium text-[#B91C1C]">Sold out</span>
+                  {c.unavailableLabel ? (
+                    <span className="rounded-full bg-[#FEE2E2] px-2.5 py-0.5 text-[12px] font-medium text-[#B91C1C]">{c.unavailableLabel}</span>
                   ) : lowStock ? (
                     <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[12px] font-medium text-[#92400E]">Only {c.spotsLeft} places left</span>
                   ) : null}
@@ -230,8 +230,20 @@ export function RaceCategories({ categories, available }: { categories: RaceCate
                     </li>
                   ))}
                 </ul>
-                {c.soldOut ? (
-                  <p className="mt-5 text-[13.5px] font-medium text-[var(--rd-mute)]">This race is full. Choose another distance.</p>
+                {!c.bookable ? (
+                  <>
+                    <p className="mt-5 text-[13.5px] font-medium text-[var(--rd-mute)]">
+                      {c.registrationState === "NOT_YET_OPEN"
+                        ? `Registration for this race ${c.unavailableLabel?.toLowerCase()}.`
+                        : c.registrationState === "CLOSED"
+                          ? "Registration for this race has closed."
+                          : "This race is full."}{" "}
+                      Sign up now and choose your race from your runner portal.
+                    </p>
+                    <Link href={registerHref(c)} className="rd-btn mt-3">
+                      Register, choose race later <LuArrowRight aria-hidden />
+                    </Link>
+                  </>
                 ) : (
                   <Link href={`/register/runner?distance=${encodeURIComponent(c.distance)}`} className="rd-btn rd-btn-primary mt-5" style={{ background: accent }}>
                     Register for {c.distance.replace(/\s*KM$/i, "K")} <LuArrowRight aria-hidden />

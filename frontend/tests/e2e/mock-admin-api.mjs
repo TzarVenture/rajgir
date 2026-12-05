@@ -8,6 +8,7 @@ export function adminFixtures() {
   return {
     overview: {
       totalRunners: 2,
+      runnersAwaitingRace: 4,
       kitsCollectedCount: 1,
       totalVolunteers: 1,
       totalInfluencers: 1,

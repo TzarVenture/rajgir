@@ -57,7 +57,26 @@ cd backend  && npm test                       # auth API over HTTP (fake Supabas
 cd frontend && npm test                       # auth library unit tests
 cd frontend && npm run build && npm run test:e2e   # full login/refresh/logout journeys vs. a mock API
 ```
-None of the tests touch Supabase or the database.
+None of the tests touch Supabase or the database. Backend tests that need real PostgreSQL behaviour
+(row locks, unique races, cascades) run only when `TEST_DATABASE_URL` points at a **throwaway**
+database with the migrations applied; they are skipped otherwise. Never point it at a shared database.
+
+---
+
+## Race Categories and "Choose My Race Later"
+
+- **Race categories** are managed by staff in the admin console (Events) and stored in `race_categories`.
+  Each one can have a **registration window** (`registration_opens_at` / `registration_closes_at`,
+  entered in IST, either side optional). Outside the window, when paused, or when full, a race stays
+  visible but cannot be booked. The API enforces this under the category row lock; the website shows
+  "Opens 1 Jan 2027", "Registration closed" or "Sold out".
+- **Choose later:** a runner can register without a race (always possible, and the only option when no
+  race is open). Their details are saved in `runner_drafts`; they have no registration number, bib or
+  payment yet. In the runner portal they pick a race at `/dashboard/runner/race`
+  (`POST /runners/me/race`), which turns the draft into a normal `runner_registrations` entry
+  (pending payment) in one transaction, and they go on to pay as usual.
+- Staff see how many runners have not chosen a race on the admin dashboard, and can send them a
+  campaign (audience "Runners who have not chosen a race yet").
 
 ---
 

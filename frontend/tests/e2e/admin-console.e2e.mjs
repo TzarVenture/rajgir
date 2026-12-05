@@ -163,9 +163,10 @@ describe("access", () => {
   });
 
   it("/admin opens the dashboard", async () => {
-    const { chain, status } = await staff.visit("/admin");
+    const { chain, status, html } = await staff.visit("/admin");
     assert.equal(status, 200);
     assert.equal(chain.at(-1), "/admin/dashboard");
+    assert.match(text(html), /Runners yet to choose a race 4/, "runners who chose their race later are flagged for a reminder");
   });
 
   it("unknown or nested admin paths are 404, not a blank console", async () => {

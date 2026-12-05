@@ -24,7 +24,7 @@ export default async function RunnerProfilePage() {
     : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
 
   if (load.kind === "not-registered") return <RegistrationMissing roleLabel="Runner" registerHref="/register/runner" />;
-  if (load.kind !== "ok") {
+  if (load.kind !== "ok" && load.kind !== "awaiting-race") {
     return (
       <Notice tone="error" title="We could not load your profile details">
         {load.kind === "error" ? load.message : "This account holds a different registration."} If this keeps happening, contact{" "}
@@ -34,7 +34,9 @@ export default async function RunnerProfilePage() {
   }
 
   const r: ApiRunnerRegistration = load.data;
-  const limited = load.limited;
+  const limited = load.kind === "ok" && load.limited;
+  // Runner who chose "pick my race later": details saved, no race or registration number yet.
+  const raceChosen = load.kind === "ok";
 
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -57,7 +59,7 @@ export default async function RunnerProfilePage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="brand">{r.distance} {r.raceTitle}</Badge>
+          <Badge tone="brand">{raceChosen ? `${r.distance} ${r.raceTitle}` : "Race not chosen yet"}</Badge>
           <Badge tone="success">
             <LuBadgeCheck className="h-3.5 w-3.5" aria-hidden /> Registered Runner
           </Badge>
@@ -84,9 +86,9 @@ export default async function RunnerProfilePage() {
           pincode: r.pincode,
           country: r.country || "India",
           runningClub: r.runningClub || "",
-          registrationNumber: r.registrationNumber,
-          distance: r.distance,
-          raceTitle: r.raceTitle,
+          registrationNumber: raceChosen ? r.registrationNumber : "not issued yet",
+          distance: raceChosen ? r.distance : "Race not chosen yet",
+          raceTitle: raceChosen ? r.raceTitle : "",
           dateOfBirth: r.dateOfBirth,
           gender: r.gender,
         }}

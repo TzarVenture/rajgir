@@ -30,12 +30,23 @@ export interface PublicRaceCategory extends CategorySource {
   isActive: boolean;
   /** Places still available; 0 means sold out. */
   spotsLeft: number;
+  /** Registration window (ISO date-times); null or absent = no limit on that side. */
+  registrationOpensAt?: string | null;
+  registrationClosesAt?: string | null;
 }
+
+/** Whether a category takes entries now, by its registration window (mirrors the API rule). */
+export type RegistrationState = "OPEN" | "NOT_YET_OPEN" | "CLOSED";
 
 /** A category ready for display: database facts + derived race-day details + presentation copy. */
 export interface RaceCategoryView extends PublicRaceCategory {
   ops: CategoryOps;
   soldOut: boolean;
+  registrationState: RegistrationState;
+  /** Open for entries right now: inside the registration window and not sold out. */
+  bookable: boolean;
+  /** Why it cannot be booked ("Sold out", "Opens 1 Jan 2027", "Registration closed"); null when bookable. */
+  unavailableLabel: string | null;
   badge: string;
   elevation: string;
   inclusions: string[];
@@ -166,9 +177,74 @@ function copyFor(c: PublicRaceCategory) {
   };
 }
 
-export function toRaceCategoryView(c: PublicRaceCategory): RaceCategoryView {
+/**
+ * Registration state from the window, evaluated when the page renders (so a cached category list
+ * cannot keep a closed race bookable). Same rule as the API, which has the final say.
+ */
+export function registrationStateOf(
+  c: { registrationOpensAt?: string | null; registrationClosesAt?: string | null },
+  now: number = Date.now(),
+): RegistrationState {
+  const opens = c.registrationOpensAt ? Date.parse(c.registrationOpensAt) : NaN;
+  const closes = c.registrationClosesAt ? Date.parse(c.registrationClosesAt) : NaN;
+  if (Number.isFinite(opens) && now < opens) return "NOT_YET_OPEN";
+  if (Number.isFinite(closes) && now >= closes) return "CLOSED";
+  return "OPEN";
+}
+
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/** Admin form value ("YYYY-MM-DDTHH:MM", a datetime-local input read as IST) to an ISO date-time; "" -> null. */
+export function istInputToIso(value: string): string | null {
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) ? `${value}:00+05:30` : null;
+}
+
+/** ISO date-time to the admin form value (datetime-local, in IST); null/invalid -> "". */
+export function isoToIstInput(iso: string | null | undefined): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(t) ? new Date(t + IST_OFFSET_MS).toISOString().slice(0, 16) : "";
+}
+
+/** "1 Jan 2027" in IST (the event's time zone). */
+export function formatIstDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
+}
+
+/**
+ * Display view of a category. `now` is an option object (not a bare number) so that passing this
+ * function straight to Array.map cannot turn the element index into the current time.
+ */
+export function toRaceCategoryView(c: PublicRaceCategory, { now = Date.now() }: { now?: number } = {}): RaceCategoryView {
   const spotsLeft = Math.max(0, Number.isFinite(c.spotsLeft) ? c.spotsLeft : c.capacity);
-  return { ...c, spotsLeft, soldOut: spotsLeft === 0, ops: categoryOps(c), ...copyFor(c) };
+  const soldOut = spotsLeft === 0;
+  const registrationState = registrationStateOf(c, now);
+  const unavailableLabel =
+    registrationState === "NOT_YET_OPEN"
+      ? `Opens ${formatIstDate(c.registrationOpensAt!)}`
+      : registrationState === "CLOSED"
+        ? "Registration closed"
+        : soldOut
+          ? "Sold out"
+          : null;
+  return {
+    ...c,
+    spotsLeft,
+    soldOut,
+    registrationState,
+    bookable: unavailableLabel === null,
+    unavailableLabel,
+    ops: categoryOps(c),
+    ...copyFor(c),
+  };
+}
+
+/**
+ * Where a "Register" link for a race goes: straight to that race when it can be booked, otherwise to
+ * the registration form with "choose my race later" (so a closed or full race never pre-selects a
+ * different one, and the runner can still sign up and pick a race when one opens).
+ */
+export function registerHref(c: Pick<RaceCategoryView, "distance" | "bookable">): string {
+  return c.bookable ? `/register/runner?distance=${encodeURIComponent(c.distance)}` : "/register/runner?race=later";
 }
 
 /**

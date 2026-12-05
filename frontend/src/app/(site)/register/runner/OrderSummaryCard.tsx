@@ -20,6 +20,8 @@ interface OrderSummaryCardProps {
   onNextStep: () => void;
   isSubmitting: boolean;
   canProceed: boolean;
+  /** Label of the final-step button (default "Complete registration"). */
+  submitLabel?: string;
 }
 
 export default function OrderSummaryCard({
@@ -37,6 +39,7 @@ export default function OrderSummaryCard({
   onNextStep,
   isSubmitting,
   canProceed,
+  submitLabel = "Complete registration",
 }: OrderSummaryCardProps) {
   const [couponInput, setCouponInput] = useState("");
   const [couponMsg, setCouponMsg] = useState("");
@@ -199,7 +202,7 @@ export default function OrderSummaryCard({
           disabled={!canProceed || isSubmitting}
           iconRight={currentStep < totalSteps ? LuArrowRight : LuCircleCheck}
         >
-          {isSubmitting ? "Confirming registration" : currentStep < totalSteps ? "Continue to next step" : "Complete registration"}
+          {isSubmitting ? "Confirming registration" : currentStep < totalSteps ? "Continue to next step" : submitLabel}
         </Button>
 
         <p className="mt-3 flex items-center justify-center gap-2 text-xs text-charcoal-500">

@@ -8,6 +8,8 @@ const USERS = [
   { id: "u-sponsor", email: "sponsor@example.com", password: "correct-horse", firstName: "Asha", lastName: "Verma", phone: "9876543210", role: "SPONSOR", status: "PENDING_APPROVAL", emailVerified: true },
   { id: "u-staff", email: "staff@example.com", password: "correct-horse", firstName: "Ravi", lastName: "Staff", phone: "9876543211", role: "ORGANIZER", status: "ACTIVE", emailVerified: true },
   { id: "u-unverified", email: "unverified@example.com", password: "correct-horse", firstName: "Uma", lastName: "New", phone: "9876543212", role: null, status: "PENDING_ONBOARDING", emailVerified: false },
+  // A runner account (used by the "choose my race later" e2e test, which serves its runner endpoints).
+  { id: "u-runner", email: "runner@example.com", password: "correct-horse", firstName: "Neha", lastName: "Runner", phone: "9876543213", role: "RUNNER", status: "ACTIVE", emailVerified: true },
 ];
 
 /**
@@ -100,8 +102,9 @@ export function startMockApi(options = {}) {
 
     if (path === "/auth/me") return send(200, publicUser(user));
     if (path === "/auth/logout" && req.method === "POST") { state.sessions.delete(token); return send(200, { success: true }); }
-    if (path === "/registrations/me") return send(200, { registered: false });
+    // Extra routes first, so a test can serve its own registrations/me.
     if (options.routes && (await options.routes({ req, path, body, user, send }))) return;
+    if (path === "/registrations/me") return send(200, { registered: false });
 
     return send(404, { statusCode: 404, message: `mock: ${req.method} ${path} not implemented` });
   });

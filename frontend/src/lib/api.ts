@@ -47,6 +47,27 @@ export interface ApiUser {
   mustChangePassword?: boolean;
 }
 
+/**
+ * Result of a runner registration. With a race: registration number, price and payment follow.
+ * With "choose my race later" (raceLater): the details are saved, and there is no registration
+ * number, race or payment until the runner picks a race in the portal.
+ */
+export interface ApiRunnerRegisterResult {
+  success: boolean;
+  raceLater?: boolean;
+  registrationNumber: string | null;
+  runnerName: string;
+  bibName: string;
+  distance: string | null;
+  raceTitle: string | null;
+  email: string | null;
+  paymentStatus: string | null;
+  qrToken: string | null;
+}
+
+/** registrations/me status of a runner who saved their details but has not chosen a race yet. */
+export const RUNNER_AWAITING_RACE = "AWAITING_RACE";
+
 /** The signed-in user's registration, or { registered: false }. */
 export type MyRegistration =
   | { registered: false }
@@ -419,31 +440,15 @@ export const api = {
 
   runners: {
     registerWithAccount: (payload: { account: unknown; registration: unknown }) =>
-      post<{
-        success: boolean;
-        registrationNumber: string;
-        runnerName: string;
-        bibName: string;
-        distance: string;
-        raceTitle: string;
-        email: string;
-        paymentStatus: string | null;
-        qrToken: string | null;
-        session?: ApiSession;
-      }>("runners/register-with-account", payload),
+      post<ApiRunnerRegisterResult & { session?: ApiSession | null }>("runners/register-with-account", payload),
 
-    register: (payload: unknown, ctx: CallContext) =>
-      post<{
-        success: boolean;
-        registrationNumber: string;
-        runnerName: string;
-        bibName: string;
-        distance: string;
-        raceTitle: string;
-        email: string;
-        paymentStatus: string | null;
-        qrToken: string | null;
-      }>("runners/register", payload, ctx),
+    register: (payload: unknown, ctx: CallContext) => post<ApiRunnerRegisterResult>("runners/register", payload, ctx),
+
+    /** A runner who registered with "choose my race later" enters a race; payment follows as usual. */
+    chooseRace: (
+      payload: { categoryDistance: string; selectedAddons?: string[]; couponCode?: string; estimatedFinishTime?: string },
+      ctx: CallContext,
+    ) => post<ApiRunnerRegisterResult>("runners/me/race", payload, ctx),
 
     /** Owner or staff only. */
     get: (registrationNumber: string, ctx: CallContext) =>
@@ -705,6 +710,9 @@ export interface ApiEventCategoryConfig {
   capacity: number;
   isTimed: boolean;
   isActive: boolean;
+  /** Registration window (ISO date-times); null = no limit on that side. Older APIs omit them. */
+  registrationOpensAt?: string | null;
+  registrationClosesAt?: string | null;
   /** Admin list only: registrations using this category (a category in use cannot be deleted). */
   registrationsCount?: number;
   /** Public list only: places still available. */
@@ -850,6 +858,8 @@ export interface ApiPlatformSetting {
 
 export interface ApiAdminOverview {
   totalRunners: number;
+  /** Runners who registered with "choose my race later" and have not picked a race yet (older APIs omit it). */
+  runnersAwaitingRace?: number;
   kitsCollectedCount: number;
   totalVolunteers: number;
   totalInfluencers: number;

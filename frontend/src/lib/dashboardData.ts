@@ -1,4 +1,4 @@
-import { api, type ApiRunnerRegistration, type ApiVolunteer, type ApiVolunteerDashboard, type CallContext } from "@/lib/api";
+import { RUNNER_AWAITING_RACE, api, type ApiRunnerRegistration, type ApiVolunteer, type ApiVolunteerDashboard, type CallContext } from "@/lib/api";
 
 /**
  * Loads the data behind the runner and volunteer dashboards.
@@ -19,6 +19,13 @@ export type DashboardLoad<T> =
   | { kind: "other-role"; role: string }
   | { kind: "error"; message: string };
 
+/**
+ * The runner dashboards can also be in "awaiting-race": the runner registered with "choose my race
+ * later", so their details are saved but there is no race, registration number or payment yet.
+ * `data` carries the saved details in the registration shape (race fields empty).
+ */
+export type RunnerDashboardLoad = DashboardLoad<ApiRunnerRegistration> | { kind: "awaiting-race"; data: ApiRunnerRegistration };
+
 const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
 const strOrNull = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 const num = (v: unknown): number => (typeof v === "number" ? v : Number(v) || 0);
@@ -30,7 +37,7 @@ async function registrationFallback(ctx: CallContext, role: "RUNNER" | "VOLUNTEE
   }
   if (!mine.data.registered) return { kind: "not-registered" as const };
   if (mine.data.role !== role) return { kind: "other-role" as const, role: mine.data.role };
-  return { kind: "profile" as const, profile: mine.data.profile };
+  return { kind: "profile" as const, profile: mine.data.profile, status: mine.data.status };
 }
 
 function runnerFromProfile(p: Record<string, unknown>): ApiRunnerRegistration {
@@ -110,12 +117,13 @@ function volunteerFromProfile(p: Record<string, unknown>): ApiVolunteer {
   };
 }
 
-export async function loadRunnerDashboard(ctx: CallContext): Promise<DashboardLoad<ApiRunnerRegistration>> {
+export async function loadRunnerDashboard(ctx: CallContext): Promise<RunnerDashboardLoad> {
   const res = await api.runners.me(ctx);
   if (res.success && res.data) return { kind: "ok", data: res.data, limited: false };
 
   const fb = await registrationFallback(ctx, "RUNNER");
   if (fb.kind !== "profile") return fb;
+  if (fb.status === RUNNER_AWAITING_RACE) return { kind: "awaiting-race", data: runnerFromProfile(fb.profile) };
   return { kind: "ok", data: runnerFromProfile(fb.profile), limited: true };
 }
 

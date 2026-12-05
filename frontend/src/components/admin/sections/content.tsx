@@ -249,6 +249,7 @@ const CHANNELS = ["EMAIL", "SMS", "WHATSAPP", "PUSH"];
 /** Audiences the API can count (anything else is treated as "all users" by the API). */
 const AUDIENCES = [
   ["ALL_RUNNERS", "All runners"],
+  ["RUNNERS_AWAITING_RACE", "Runners who have not chosen a race yet"],
   ["VOLUNTEERS", "All volunteers"],
   ["ALL_USERS", "Everyone with an account"],
 ] as const;

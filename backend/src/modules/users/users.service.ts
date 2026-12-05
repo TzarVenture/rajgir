@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AccountStatus, Prisma, Role, User } from '@prisma/client';
 import type { User as SupabaseAuthUser } from '@supabase/supabase-js';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -7,6 +7,7 @@ import { ROLE_LABELS, STAFF_ROLES } from '../../common/constants/roles';
 
 const PROFILE_INCLUDE = {
   runnerRegistration: { include: { raceCategory: { select: { id: true, distance: true, title: true, isTimed: true, startTime: true, cutoffMinutes: true, minAge: true } } } },
+  runnerDraft: true,
   volunteer: true,
   influencer: true,
   teamProfile: true,
@@ -19,18 +20,26 @@ const PROFILE_INCLUDE = {
 
 type ProfileKey = keyof typeof PROFILE_INCLUDE;
 
-/** Which user relation holds the registration for each role. */
-const PROFILE_FOR_ROLE: Record<string, ProfileKey> = {
-  RUNNER: "runnerRegistration",
-  VOLUNTEER: "volunteer",
-  INFLUENCER: "influencer",
-  TEAM_CAPTAIN: "teamProfile",
-  CORPORATE_MANAGER: "corporateProfile",
-  SCHOOL_COORDINATOR: "schoolProfile",
-  SPONSOR: "sponsorProfile",
-  VENDOR: "vendorProfile",
-  TOURISM_PARTNER: "tourismProfile",
-};
+/**
+ * Which user relation holds the registration for each role, checked in this order. A runner has
+ * either a race entry (runnerRegistration) or, when they chose to pick their race later, a draft
+ * (runnerDraft): both count as their runner registration.
+ */
+const ROLE_PROFILES: ReadonlyArray<readonly [Role, ProfileKey]> = [
+  [Role.RUNNER, "runnerRegistration"],
+  [Role.RUNNER, "runnerDraft"],
+  [Role.VOLUNTEER, "volunteer"],
+  [Role.INFLUENCER, "influencer"],
+  [Role.TEAM_CAPTAIN, "teamProfile"],
+  [Role.CORPORATE_MANAGER, "corporateProfile"],
+  [Role.SCHOOL_COORDINATOR, "schoolProfile"],
+  [Role.SPONSOR, "sponsorProfile"],
+  [Role.VENDOR, "vendorProfile"],
+  [Role.TOURISM_PARTNER, "tourismProfile"],
+];
+
+/** Registration status of a runner who saved their details but has not chosen a race yet. */
+export const RUNNER_AWAITING_RACE = "AWAITING_RACE";
 
 /** Safe user shape returned to the frontend. */
 export interface PublicUser {
@@ -124,8 +133,6 @@ export function normalizeMobile(input: string): string | null {
 
 @Injectable()
 export class UsersService {
-  private readonly logger = new Logger(UsersService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly supabase: SupabaseService,
@@ -277,9 +284,13 @@ export class UsersService {
   ): Promise<{ role: Role; status: string; profile: Record<string, unknown>; user: UserIdentity } | null> {
     const user = await this.getUserById(userId);
     const identity = identityOf(user);
-    for (const [role, key] of Object.entries(PROFILE_FOR_ROLE) as [Role, ProfileKey][]) {
+    for (const [role, key] of ROLE_PROFILES) {
       const profile = user[key] as Record<string, unknown> | null;
       if (profile) {
+        if (key === "runnerDraft") {
+          // Details saved, race not chosen yet: nothing to pay, no registration number.
+          return { role, status: RUNNER_AWAITING_RACE, profile: { ...profile, raceChosen: false, ...identity }, user: identity };
+        }
         const profileStatus = (profile.status ?? profile.paymentStatus ?? "submitted") as string;
         // A runner's QR / check-in token is only handed out once the payment is confirmed.
         let shown: Record<string, unknown> =
@@ -358,12 +369,14 @@ export class UsersService {
       throw new ForbiddenException("This account is suspended. Please contact support.");
     }
 
-    for (const [existingRole, key] of Object.entries(PROFILE_FOR_ROLE) as [Role, ProfileKey][]) {
+    for (const [existingRole, key] of ROLE_PROFILES) {
       if (user[key]) {
         throw new ConflictException(
-          existingRole === role
-            ? "You have already submitted this registration."
-            : `This account is already registered as ${ROLE_LABELS[existingRole]}. Each account can hold one registration. Use a different account to register as ${ROLE_LABELS[role]}.`,
+          key === "runnerDraft" && role === Role.RUNNER
+            ? "Your runner details are already saved. Choose your race from your runner portal."
+            : existingRole === role
+              ? "You have already submitted this registration."
+              : `This account is already registered as ${ROLE_LABELS[existingRole]}. Each account can hold one registration. Use a different account to register as ${ROLE_LABELS[role]}.`,
         );
       }
     }

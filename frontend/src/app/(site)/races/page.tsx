@@ -7,7 +7,7 @@ import { Countdown } from "@/components/home/Countdown";
 import { Badge, Card, LinkButton, Notice } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { EVENT, formatClock, formatCutoff, formatDate, formatINR } from "@/lib/event";
-import { firstStartTime } from "@/lib/raceCategory";
+import { firstStartTime, registerHref } from "@/lib/raceCategory";
 import { loadRaceCategories } from "@/lib/raceCategories.server";
 
 export const metadata: Metadata = {
@@ -117,7 +117,7 @@ export default async function RacesPage() {
                   <Card key={c.id} className="flex flex-col">
                     <div className="flex items-start justify-between gap-3">
                       <p className="font-barlow text-4xl font-bold leading-none text-charcoal-900">{c.distance}</p>
-                      {c.soldOut ? <Badge tone="error">Sold out</Badge> : <Badge tone="brand">{c.badge}</Badge>}
+                      {c.unavailableLabel ? <Badge tone="error">{c.unavailableLabel}</Badge> : <Badge tone="brand">{c.badge}</Badge>}
                     </div>
                     <p className="mt-2 text-sm font-semibold text-charcoal-800">{c.title}</p>
                     <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
@@ -145,8 +145,8 @@ export default async function RacesPage() {
                       <LuMountain className="h-4 w-4" aria-hidden />
                       {c.elevation}
                     </p>
-                    <Link href={`/register/runner?distance=${encodeURIComponent(c.distance)}`} className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-[#8A5A06] hover:text-[#C78A12]">
-                      Register for {c.distance}
+                    <Link href={registerHref(c)} className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-[#8A5A06] hover:text-[#C78A12]">
+                      {c.bookable ? `Register for ${c.distance}` : "Register, choose race later"}
                       <LuArrowRight className="h-4 w-4" aria-hidden />
                     </Link>
                   </Card>
