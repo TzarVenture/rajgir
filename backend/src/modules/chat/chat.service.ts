@@ -1,0 +1,418 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, type ChatChannel, type Role } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import {
+  canPostInGroupChannel,
+  canSeeGroupChannel,
+  canUseChat,
+  checkBody,
+  dmKeyFor,
+  isStaff,
+  isUuid,
+  REPORT_EVIDENCE_MESSAGES,
+  type ChatActor,
+} from './chat.rules';
+
+/** The quoted message shown above a reply. */
+export interface ChatReplyView {
+  id: string;
+  body: string | null;
+  deleted: boolean;
+  sender: { id: string; name: string } | null;
+}
+
+export interface ChatMessageView {
+  id: string;
+  channelId: string;
+  /** null once a moderator or the author removed it. */
+  body: string | null;
+  deleted: boolean;
+  createdAt: string;
+  sender: { id: string; name: string; staff: boolean } | null;
+  replyTo: ChatReplyView | null;
+}
+
+export interface ChatChannelView {
+  id: string;
+  kind: 'PUBLIC' | 'ROLE' | 'DIRECT';
+  name: string;
+  description: string | null;
+  canPost: boolean;
+  unread: number;
+  /** DIRECT only: the other person. */
+  peer: { id: string; name: string } | null;
+  /** DIRECT only: when the other person last read this chat (drives the read ticks). */
+  peerReadAt: string | null;
+}
+
+type SenderRow = { id: string; firstName: string; lastName: string; role: Role | null } | null;
+type MessageRow = {
+  id: string;
+  channelId: string;
+  body: string;
+  createdAt: Date;
+  deletedAt: Date | null;
+  sender: SenderRow;
+  replyTo: { id: string; body: string; deletedAt: Date | null; sender: SenderRow } | null;
+};
+
+const fullName = (u: { firstName: string; lastName: string }) => `${u.firstName} ${u.lastName}`.trim();
+const senderSelect = { select: { id: true, firstName: true, lastName: true, role: true } } as const;
+const messageSelect = {
+  id: true,
+  channelId: true,
+  body: true,
+  createdAt: true,
+  deletedAt: true,
+  sender: senderSelect,
+  replyTo: { select: { id: true, body: true, deletedAt: true, sender: senderSelect } },
+} as const;
+
+export function toMessageView(m: MessageRow): ChatMessageView {
+  const deleted = m.deletedAt !== null;
+  return {
+    id: m.id,
+    channelId: m.channelId,
+    body: deleted ? null : m.body,
+    deleted,
+    createdAt: m.createdAt.toISOString(),
+    sender: m.sender ? { id: m.sender.id, name: fullName(m.sender), staff: isStaff(m.sender.role) } : null,
+    replyTo: m.replyTo
+      ? {
+          id: m.replyTo.id,
+          deleted: m.replyTo.deletedAt !== null,
+          body: m.replyTo.deletedAt !== null ? null : m.replyTo.body,
+          sender: m.replyTo.sender ? { id: m.replyTo.sender.id, name: fullName(m.replyTo.sender) } : null,
+        }
+      : null,
+  };
+}
+
+/**
+ * All chat rules. The signed-in person is always re-read from the database (never trusted from a token or a
+ * socket), so a suspended or deleted account stops being able to read or send immediately.
+ */
+@Injectable()
+export class ChatService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** The current account, or Forbidden when it may not use chat. */
+  async actor(userId: string): Promise<ChatActor> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true, status: true } });
+    if (!user || !canUseChat(user)) throw new ForbiddenException('Chat is not available for this account.');
+    return user;
+  }
+
+  /** Ids of every channel the person may read right now (used to subscribe their socket). */
+  async visibleChannelIds(userId: string): Promise<string[]> {
+    const actor = await this.actor(userId);
+    return (await this.visibleChannels(actor)).map((c) => c.id);
+  }
+
+  private async visibleChannels(actor: ChatActor): Promise<ChatChannel[]> {
+    const [groups, directs] = await Promise.all([
+      this.prisma.chatChannel.findMany({ where: { kind: { not: 'DIRECT' }, isArchived: false }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
+      this.prisma.chatChannel.findMany({ where: { kind: 'DIRECT', members: { some: { userId: actor.id } } } }),
+    ]);
+    return [...groups.filter((c) => canSeeGroupChannel(actor, c)), ...directs];
+  }
+
+  async listChannels(userId: string): Promise<{ channels: ChatChannelView[]; directs: ChatChannelView[] }> {
+    const actor = await this.actor(userId);
+    const channels = await this.visibleChannels(actor);
+    const ids = channels.map((c) => c.id);
+
+    const directIds = channels.filter((c) => c.kind === 'DIRECT').map((c) => c.id);
+    const peers = directIds.length
+      ? await this.prisma.chatMember.findMany({
+          where: { channelId: { in: directIds }, userId: { not: userId } },
+          select: { channelId: true, lastReadAt: true, user: { select: { id: true, firstName: true, lastName: true } } },
+        })
+      : [];
+    const peerOf = new Map(peers.map((p) => [p.channelId, { id: p.user.id, name: fullName(p.user), readAt: p.lastReadAt }]));
+    const unread = await this.unreadByChannel(userId, ids);
+
+    const views = channels.map(
+      (c): ChatChannelView => ({
+        id: c.id,
+        kind: c.kind,
+        name: c.kind === 'DIRECT' ? (peerOf.get(c.id)?.name ?? 'Direct message') : c.name,
+        description: c.description,
+        canPost: c.kind === 'DIRECT' || canPostInGroupChannel(actor, c),
+        unread: unread.get(c.id) ?? 0,
+        peer: peerOf.has(c.id) ? { id: peerOf.get(c.id)!.id, name: peerOf.get(c.id)!.name } : null,
+        peerReadAt: c.kind === 'DIRECT' ? (peerOf.get(c.id)?.readAt.toISOString() ?? null) : null,
+      }),
+    );
+    return { channels: views.filter((v) => v.kind !== 'DIRECT'), directs: views.filter((v) => v.kind === 'DIRECT') };
+  }
+
+  /**
+   * Unread counts for the given channels in one query. Only channels the person has a read marker for count (they
+   * have opened them at least once); messages from before "Clear chat" never count.
+   */
+  private async unreadByChannel(userId: string, channelIds: string[]): Promise<Map<string, number>> {
+    if (channelIds.length === 0) return new Map();
+    const rows = await this.prisma.$queryRaw<{ channel_id: string; n: number }[]>(Prisma.sql`
+      SELECT m.channel_id, COUNT(*)::int AS n
+      FROM chat_messages m
+      JOIN chat_members cm ON cm.channel_id = m.channel_id AND cm.user_id = ${userId}::uuid
+      WHERE m.channel_id IN (${Prisma.join(channelIds.map((id) => Prisma.sql`${id}::uuid`))})
+        AND m.deleted_at IS NULL
+        AND m.sender_id IS DISTINCT FROM ${userId}::uuid
+        AND m.created_at > GREATEST(cm.last_read_at, COALESCE(cm.cleared_at, '-infinity'::timestamptz))
+      GROUP BY m.channel_id
+    `);
+    return new Map(rows.map((r) => [r.channel_id, Number(r.n)]));
+  }
+
+  /** Total unread messages across everything this person can see (the badge on the Chat menu). */
+  async unreadTotal(userId: string): Promise<{ unread: number }> {
+    const actor = await this.actor(userId);
+    const ids = (await this.visibleChannels(actor)).map((c) => c.id);
+    let total = 0;
+    for (const n of (await this.unreadByChannel(userId, ids)).values()) total += n;
+    return { unread: total };
+  }
+
+  /** The people this person has a (not blocked) direct chat with: the only people whose online state they may see. */
+  async directPeerIds(userId: string): Promise<string[]> {
+    const [members, blocks] = await Promise.all([
+      this.prisma.chatMember.findMany({
+        where: { userId: { not: userId }, channel: { kind: 'DIRECT', members: { some: { userId } } } },
+        select: { userId: true },
+      }),
+      this.prisma.chatBlock.findMany({
+        where: { OR: [{ blockerId: userId }, { blockedId: userId }] },
+        select: { blockerId: true, blockedId: true },
+      }),
+    ]);
+    const blocked = new Set(blocks.flatMap((b) => [b.blockerId, b.blockedId]));
+    return members.map((m) => m.userId).filter((id) => !blocked.has(id));
+  }
+
+  /** The channel if this person may read it; otherwise NotFound (we do not reveal that it exists). */
+  private async readableChannel(actor: ChatActor, channelId: string): Promise<ChatChannel> {
+    const channel = await this.prisma.chatChannel.findUnique({ where: { id: channelId } });
+    if (!channel) throw new NotFoundException('Conversation not found.');
+    if (channel.kind === 'DIRECT') {
+      const member = await this.prisma.chatMember.findUnique({ where: { channelId_userId: { channelId, userId: actor.id } } });
+      if (!member) throw new NotFoundException('Conversation not found.');
+      return channel;
+    }
+    if (!canSeeGroupChannel(actor, channel)) throw new NotFoundException('Conversation not found.');
+    return channel;
+  }
+
+  async messages(userId: string, channelId: string, before?: string, limit = 50): Promise<{ messages: ChatMessageView[]; hasMore: boolean }> {
+    const actor = await this.actor(userId);
+    await this.readableChannel(actor, channelId);
+    const member = await this.prisma.chatMember.findUnique({ where: { channelId_userId: { channelId, userId } }, select: { clearedAt: true } });
+    const take = Math.min(Math.max(Math.trunc(limit) || 50, 1), 50);
+    let cursor: Date | undefined;
+    if (before) {
+      const anchor = await this.prisma.chatMessage.findFirst({ where: { id: before, channelId }, select: { createdAt: true } });
+      if (!anchor) throw new BadRequestException('Unknown message to page from.');
+      cursor = anchor.createdAt;
+    }
+    const createdAt = { ...(cursor ? { lt: cursor } : {}), ...(member?.clearedAt ? { gt: member.clearedAt } : {}) };
+    const rows = await this.prisma.chatMessage.findMany({
+      where: { channelId, ...(Object.keys(createdAt).length ? { createdAt } : {}) },
+      orderBy: { createdAt: 'desc' },
+      take: take + 1,
+      select: messageSelect,
+    });
+    const hasMore = rows.length > take;
+    return { messages: rows.slice(0, take).reverse().map(toMessageView), hasMore };
+  }
+
+  /** Saves a message after every rule has passed. Throws a user-readable error otherwise. */
+  async send(userId: string, channelId: string, rawBody: unknown, replyToId?: unknown): Promise<ChatMessageView> {
+    const actor = await this.actor(userId);
+    const channel = await this.readableChannel(actor, channelId);
+    const checked = checkBody(rawBody);
+    if ('reason' in checked) throw new BadRequestException(checked.reason);
+
+    if (channel.kind === 'DIRECT') {
+      const others = await this.prisma.chatMember.findMany({ where: { channelId, userId: { not: userId } }, select: { userId: true } });
+      const peerId = others[0]?.userId;
+      if (!peerId) throw new ForbiddenException('This conversation is no longer available.');
+      const peer = await this.prisma.user.findUnique({ where: { id: peerId }, select: { id: true, role: true, status: true } });
+      if (!peer || !canUseChat(peer)) throw new ForbiddenException('This person cannot receive messages right now.');
+      const block = await this.prisma.chatBlock.findFirst({
+        where: { OR: [{ blockerId: userId, blockedId: peerId }, { blockerId: peerId, blockedId: userId }] },
+        select: { blockerId: true },
+      });
+      if (block) throw new ForbiddenException('You cannot message this person.');
+    } else if (!canPostInGroupChannel(actor, channel)) {
+      throw new ForbiddenException('Only the organisers can post in this channel.');
+    }
+
+    let replyTo: string | null = null;
+    if (replyToId !== undefined && replyToId !== null) {
+      // The quoted message must be in this same conversation (never quote across chats).
+      const target = isUuid(replyToId) ? await this.prisma.chatMessage.findFirst({ where: { id: replyToId, channelId }, select: { id: true } }) : null;
+      if (!target) throw new BadRequestException('The message you are replying to is not in this conversation.');
+      replyTo = target.id;
+    }
+
+    const row = await this.prisma.chatMessage.create({
+      data: { channelId, senderId: userId, body: checked.body, replyToId: replyTo },
+      select: messageSelect,
+    });
+    // Sending counts as having read everything up to now.
+    await this.markRead(userId, channelId).catch(() => undefined);
+    return toMessageView(row);
+  }
+
+  /** Returns when it was read and whether the chat is a direct one (only direct chats show read receipts). */
+  async markRead(userId: string, channelId: string): Promise<{ readAt: Date; direct: boolean }> {
+    const actor = await this.actor(userId);
+    const channel = await this.readableChannel(actor, channelId);
+    const now = new Date();
+    await this.prisma.chatMember.upsert({
+      where: { channelId_userId: { channelId, userId } },
+      create: { channelId, userId, lastReadAt: now },
+      update: { lastReadAt: now },
+    });
+    return { readAt: now, direct: channel.kind === 'DIRECT' };
+  }
+
+  /** "Clear chat": hides everything sent so far from this person only. Direct chats only. */
+  async clearChat(userId: string, channelId: string): Promise<void> {
+    const actor = await this.actor(userId);
+    const channel = await this.readableChannel(actor, channelId);
+    if (channel.kind !== 'DIRECT') throw new BadRequestException('Only direct chats can be cleared.');
+    const now = new Date();
+    await this.prisma.chatMember.update({ where: { channelId_userId: { channelId, userId } }, data: { clearedAt: now, lastReadAt: now } });
+  }
+
+  /** Reports the other person in a direct chat. Saves the latest messages as evidence for the moderators. */
+  async report(userId: string, channelId: string, reason: string, description?: string): Promise<{ id: string }> {
+    const actor = await this.actor(userId);
+    const channel = await this.readableChannel(actor, channelId);
+    if (channel.kind !== 'DIRECT') throw new BadRequestException('Only direct chats can be reported.');
+    const other = await this.prisma.chatMember.findFirst({ where: { channelId, userId: { not: userId } }, select: { userId: true } });
+    if (!other) throw new NotFoundException('Conversation not found.');
+
+    const open = await this.prisma.chatReport.findFirst({
+      where: { reporterId: userId, reportedUserId: other.userId, status: { in: ['PENDING', 'UNDER_REVIEW'] } },
+      select: { id: true },
+    });
+    if (open) throw new ConflictException('You already reported this person. We are reviewing it.');
+
+    // Evidence ignores "Clear chat" and removed messages stay visible to moderators (flagged as removed).
+    const latest = await this.prisma.chatMessage.findMany({
+      where: { channelId },
+      orderBy: { createdAt: 'desc' },
+      take: REPORT_EVIDENCE_MESSAGES,
+      select: { id: true, body: true, createdAt: true, deletedAt: true, sender: senderSelect },
+    });
+    const evidence = latest.reverse().map((m) => ({
+      id: m.id,
+      senderId: m.sender?.id ?? null,
+      senderName: m.sender ? fullName(m.sender) : 'Former member',
+      body: m.body,
+      deleted: m.deletedAt !== null,
+      createdAt: m.createdAt.toISOString(),
+    }));
+
+    const row = await this.prisma.chatReport.create({
+      data: { reporterId: userId, reportedUserId: other.userId, channelId, reason, description: description?.trim() || null, evidence },
+      select: { id: true },
+    });
+    return { id: row.id };
+  }
+
+  /** Opens (or creates) the private chat with another person. Returns the channel id. */
+  async openDirect(userId: string, otherUserId: string): Promise<{ channelId: string; created: boolean }> {
+    const actor = await this.actor(userId);
+    if (otherUserId === userId) throw new BadRequestException('You cannot message yourself.');
+    const other = await this.prisma.user.findUnique({ where: { id: otherUserId }, select: { id: true, role: true, status: true } });
+    if (!other || !canUseChat(other)) throw new NotFoundException('That person is not available for chat.');
+    const block = await this.prisma.chatBlock.findFirst({
+      where: { OR: [{ blockerId: userId, blockedId: otherUserId }, { blockerId: otherUserId, blockedId: userId }] },
+      select: { blockerId: true },
+    });
+    if (block) throw new ForbiddenException('You cannot message this person.');
+
+    const dmKey = dmKeyFor(actor.id, otherUserId);
+    const existing = await this.prisma.chatChannel.findUnique({ where: { dmKey }, select: { id: true } });
+    if (existing) return { channelId: existing.id, created: false };
+    try {
+      const channel = await this.prisma.chatChannel.create({
+        data: {
+          kind: 'DIRECT',
+          name: 'Direct message',
+          dmKey,
+          members: { create: [{ userId: actor.id }, { userId: otherUserId }] },
+        },
+        select: { id: true },
+      });
+      return { channelId: channel.id, created: true };
+    } catch (e) {
+      // Both people opened the chat at the same moment: the other request won; use its channel.
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        const winner = await this.prisma.chatChannel.findUnique({ where: { dmKey }, select: { id: true } });
+        if (winner) return { channelId: winner.id, created: false };
+      }
+      throw e;
+    }
+  }
+
+  /** Ids of the two people in a direct chat (to subscribe their sockets). */
+  async memberIds(channelId: string): Promise<string[]> {
+    const rows = await this.prisma.chatMember.findMany({ where: { channelId }, select: { userId: true } });
+    return rows.map((r) => r.userId);
+  }
+
+  async searchPeople(userId: string, query: string): Promise<{ id: string; name: string; role: Role | null }[]> {
+    await this.actor(userId);
+    const q = query.trim().replace(/\s+/g, ' ');
+    if (q.length < 2) return [];
+    const words = q.split(' ').slice(0, 3);
+    const users = await this.prisma.user.findMany({
+      where: {
+        id: { not: userId },
+        // Same accounts that may use chat: approved or waiting for approval (suspended / unfinished sign-ups are hidden).
+        status: { in: ['ACTIVE', 'PENDING_APPROVAL'] },
+        role: { not: null },
+        AND: words.map((w) => ({ OR: [{ firstName: { contains: w, mode: 'insensitive' as const } }, { lastName: { contains: w, mode: 'insensitive' as const } }] })),
+      },
+      select: { id: true, firstName: true, lastName: true, role: true },
+      orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+      take: 10,
+    });
+    return users.map((u) => ({ id: u.id, name: fullName(u), role: u.role }));
+  }
+
+  async block(userId: string, targetId: string): Promise<void> {
+    await this.actor(userId);
+    if (targetId === userId) throw new BadRequestException('You cannot block yourself.');
+    const target = await this.prisma.user.findUnique({ where: { id: targetId }, select: { id: true } });
+    if (!target) throw new NotFoundException('Person not found.');
+    await this.prisma.chatBlock.upsert({
+      where: { blockerId_blockedId: { blockerId: userId, blockedId: targetId } },
+      create: { blockerId: userId, blockedId: targetId },
+      update: {},
+    });
+  }
+
+  async unblock(userId: string, targetId: string): Promise<void> {
+    await this.actor(userId);
+    await this.prisma.chatBlock.deleteMany({ where: { blockerId: userId, blockedId: targetId } });
+  }
+
+  /** The author or a staff member removes a message (kept in the database, hidden from readers). */
+  async remove(userId: string, messageId: string): Promise<{ channelId: string; messageId: string }> {
+    const actor = await this.actor(userId);
+    const message = await this.prisma.chatMessage.findUnique({ where: { id: messageId }, select: { id: true, channelId: true, senderId: true, deletedAt: true } });
+    if (!message) throw new NotFoundException('Message not found.');
+    await this.readableChannel(actor, message.channelId);
+    if (message.senderId !== userId && !isStaff(actor.role)) throw new ForbiddenException('You can only remove your own messages.');
+    if (!message.deletedAt) {
+      await this.prisma.chatMessage.update({ where: { id: messageId }, data: { deletedAt: new Date(), deletedById: userId } });
+    }
+    return { channelId: message.channelId, messageId };
+  }
+}

@@ -78,6 +78,13 @@ model User {
   superAdminProfile  SuperAdminProfile?
   createdAdmins      AdminProfile[]      @relation("AdminCreatedBy")
   supportTickets     SupportTicket[]
+  chatMemberships    ChatMember[]
+  chatMessages       ChatMessage[]      @relation("ChatMessageSender")
+  chatBlocksMade     ChatBlock[]        @relation("ChatBlocker")
+  chatBlocksReceived ChatBlock[]        @relation("ChatBlocked")
+  chatReportsMade     ChatReport[]       @relation("ChatReporter")
+  chatReportsAgainst  ChatReport[]       @relation("ChatReported")
+  chatReportsResolved ChatReport[]       @relation("ChatReportResolver")
 
   @@index([email])
   @@index([phone])
@@ -616,4 +623,129 @@ model PaymentEvent {
   processedAt     DateTime? @map("processed_at") @db.Timestamptz(6)
 
   @@map("payment_events")
+}
+
+// ---------------------------------------------------------------------------
+// Live chat (text only). One table of "channels" covers group rooms and 1-to-1 chats (kind DIRECT).
+// ---------------------------------------------------------------------------
+
+enum ChatChannelKind {
+  PUBLIC // anyone signed in may read and post
+  ROLE   // only the roles in allowed_roles (staff always allowed)
+  DIRECT // private chat between exactly two users
+}
+
+model ChatChannel {
+  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug         String?         @unique @db.VarChar(64)
+  name         String          @db.VarChar(80)
+  description  String?         @db.VarChar(200)
+  kind         ChatChannelKind @default(PUBLIC)
+  /// Roles allowed in a ROLE channel (staff are always allowed). Empty for PUBLIC and DIRECT.
+  allowedRoles Role[]          @map("allowed_roles")
+  /// Only staff may post (announcements). Everyone allowed in the channel can still read.
+  staffOnlyPost Boolean        @default(false) @map("staff_only_post")
+  isArchived   Boolean         @default(false) @map("is_archived")
+  /// DIRECT only: "<smaller user id>:<larger user id>", so a pair of people has exactly one chat.
+  dmKey        String?         @unique @map("dm_key") @db.VarChar(80)
+  sortOrder    Int             @default(0) @map("sort_order")
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  members      ChatMember[]
+  messages     ChatMessage[]
+  reports      ChatReport[]
+
+  @@index([kind, isArchived])
+  @@map("chat_channels")
+}
+
+/// Per-user state in a channel: when they last read it (unread counts). DIRECT chats: the two participants.
+model ChatMember {
+  channelId  String      @map("channel_id") @db.Uuid
+  channel    ChatChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  userId     String      @map("user_id") @db.Uuid
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadAt DateTime    @default(now()) @map("last_read_at") @db.Timestamptz(6)
+  /// "Clear chat": this person no longer sees messages sent before this moment (the other person still does).
+  clearedAt  DateTime?   @map("cleared_at") @db.Timestamptz(6)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([channelId, userId])
+  @@index([userId])
+  @@map("chat_members")
+}
+
+model ChatMessage {
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channelId   String      @map("channel_id") @db.Uuid
+  channel     ChatChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  /// Kept (null) if the sender's account is deleted, so the conversation history stays readable.
+  senderId    String?     @map("sender_id") @db.Uuid
+  sender      User?       @relation("ChatMessageSender", fields: [senderId], references: [id], onDelete: SetNull)
+  body        String      @db.VarChar(1000)
+  /// The message this one quotes (same channel). Cleared if the quoted message row is ever removed.
+  replyToId   String?     @map("reply_to_id") @db.Uuid
+  replyTo     ChatMessage?  @relation("ChatReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies     ChatMessage[] @relation("ChatReply")
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt   DateTime?   @map("deleted_at") @db.Timestamptz(6)
+  deletedById String?     @map("deleted_by_id") @db.Uuid
+
+  @@index([replyToId])
+  @@index([channelId, createdAt])
+  @@index([senderId])
+  @@map("chat_messages")
+}
+
+/// blocker does not want direct messages from blocked.
+model ChatBlock {
+  blockerId String   @map("blocker_id") @db.Uuid
+  blocker   User     @relation("ChatBlocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String   @map("blocked_id") @db.Uuid
+  blocked   User     @relation("ChatBlocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("chat_blocks")
+}
+
+enum ChatReportStatus {
+  PENDING
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum ChatReportAction {
+  NONE
+  WARNING
+  USER_SUSPENDED
+}
+
+/// A person reporting someone they chat with. `evidence` is a snapshot of the latest messages taken when the report was made.
+model ChatReport {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reporterId     String           @map("reporter_id") @db.Uuid
+  reporter       User             @relation("ChatReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUserId String           @map("reported_user_id") @db.Uuid
+  reportedUser   User             @relation("ChatReported", fields: [reportedUserId], references: [id], onDelete: Cascade)
+  channelId      String?          @map("channel_id") @db.Uuid
+  channel        ChatChannel?     @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  reason         String           @db.VarChar(80)
+  description    String?          @db.VarChar(1000)
+  evidence       Json             @default("[]")
+  status         ChatReportStatus @default(PENDING)
+  actionTaken    ChatReportAction @default(NONE) @map("action_taken")
+  adminNotes     String?          @map("admin_notes") @db.VarChar(1000)
+  resolvedById   String?          @map("resolved_by_id") @db.Uuid
+  resolvedBy     User?            @relation("ChatReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolvedAt     DateTime?        @map("resolved_at") @db.Timestamptz(6)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([reportedUserId])
+  @@index([reporterId])
+  @@map("chat_reports")
 }
