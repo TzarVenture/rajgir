@@ -48,6 +48,7 @@ export const ADMIN_NAV: DashNavItem[] = [
     ["cms", "CMS", "document", "Pages, blocks, banners, blog, news and media library."],
     ["notifications", "Notifications", "bell", "Email, SMS, WhatsApp and push templates and campaigns."],
     ["support", "Support Tickets", "help", "Support inbox and ticket assignment."],
+    ["chat-reports", "Chat Reports", "chat", "Reported chats with the saved messages; warn or suspend the account."],
     ["reports", "Reports", "spreadsheet", "On-demand Excel reports and exports."],
   ]),
   ...group("Platform")([
