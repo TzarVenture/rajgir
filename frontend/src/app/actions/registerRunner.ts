@@ -12,6 +12,8 @@ export interface RegisterRunnerResult {
   qrToken?: string;
   error?: string;
   fieldErrors?: Record<string, string>;
+  /** True when the account now has a session. False means the email must be verified first. */
+  signedIn?: boolean;
 }
 
 /**
@@ -60,6 +62,7 @@ export async function submitRunnerRegistration(rawData: unknown): Promise<Regist
   };
 
   let res;
+  let signedIn = true;
   if (pending) {
     res = await api.runners.registerWithAccount({
       account: {
@@ -73,6 +76,7 @@ export async function submitRunnerRegistration(rawData: unknown): Promise<Regist
     });
     if (res.success && res.data) {
       await clearPendingRegistration();
+      signedIn = Boolean(res.data.session);
       if (res.data.session) {
         await saveSession(res.data.session);
       }
@@ -92,6 +96,7 @@ export async function submitRunnerRegistration(rawData: unknown): Promise<Regist
     registrationNumber: res.data.registrationNumber,
     paymentStatus: res.data.paymentStatus ?? undefined,
     qrToken: res.data.qrToken ?? undefined,
+    signedIn,
   };
 }
 

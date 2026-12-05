@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { postRegistrationPath } from "@/lib/auth/paths";
 import { LuArrowRight, LuStore } from "react-icons/lu";
 import { AppUser } from "@/lib/auth/session";
 import { submitVendorRegistration } from "@/app/actions/registerGroup";
@@ -47,7 +48,7 @@ export default function VendorRegisterForm({ user }: VendorRegisterFormProps) {
         throw new Error(res.error || "Failed to submit vendor application.");
       }
 
-      router.push("/pending");
+      router.replace(postRegistrationPath("VENDOR", res.signedIn ?? true, user.email));
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred during submission.");
       setIsSubmitting(false);

@@ -1,5 +1,6 @@
 "use client";
 
+import { postRegistrationPath } from "@/lib/auth/paths";
 import React, { useState } from "react";
 import { LuArrowRight, LuCircleCheck, LuMegaphone, LuUserRound } from "react-icons/lu";
 import { submitInfluencerRegistration } from "@/app/actions/registerPeople";
@@ -24,6 +25,7 @@ interface InfluencerRegisterFormProps {
 }
 
 export default function InfluencerRegisterForm({ user }: InfluencerRegisterFormProps) {
+  const [signedIn, setSignedIn] = useState(true);
   const [formData, setFormData] = useState({
     stageName: "",
     city: "Patna",
@@ -57,6 +59,7 @@ export default function InfluencerRegisterForm({ user }: InfluencerRegisterFormP
         throw new Error(result.error || "Failed to submit influencer proposal.");
       }
 
+      setSignedIn(result.signedIn ?? true);
       setSubmitted(true);
     } catch (err: any) {
       setSubmitError(err.message || "Failed to submit proposal. Please try again.");
@@ -94,8 +97,8 @@ export default function InfluencerRegisterForm({ user }: InfluencerRegisterFormP
           </dl>
 
           <div className="mt-6 flex justify-center">
-            <LinkButton href="/pending" iconRight={LuArrowRight}>
-              Check application status
+            <LinkButton href={postRegistrationPath("INFLUENCER", signedIn, user.email)} iconRight={LuArrowRight}>
+              {signedIn ? "Go to my creator dashboard" : "Verify your email to continue"}
             </LinkButton>
           </div>
         </div>

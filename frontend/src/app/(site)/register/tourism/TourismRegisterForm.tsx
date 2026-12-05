@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { postRegistrationPath } from "@/lib/auth/paths";
 import { LuArrowRight, LuHotel } from "react-icons/lu";
 import { AppUser } from "@/lib/auth/session";
 import { submitTourismRegistration } from "@/app/actions/registerGroup";
@@ -57,7 +58,7 @@ export default function TourismRegisterForm({ user }: TourismRegisterFormProps) 
         throw new Error(res.error || "Failed to submit tourism partnership application.");
       }
 
-      router.push("/pending");
+      router.replace(postRegistrationPath("TOURISM_PARTNER", res.signedIn ?? true, user.email));
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred during submission.");
       setIsSubmitting(false);

@@ -1,5 +1,6 @@
 "use client";
 
+import { postRegistrationPath } from "@/lib/auth/paths";
 import React, { useState } from "react";
 import { LuArrowRight, LuCheck, LuCircleCheck, LuCopy, LuUsers } from "react-icons/lu";
 import { submitTeamRegistration } from "@/app/actions/registerGroup";
@@ -31,6 +32,7 @@ export default function TeamRegisterForm({ user }: TeamRegisterFormProps) {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState(true);
   const [successData, setSuccessData] = useState<{ teamJoinCode: string; teamName: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -65,6 +67,7 @@ export default function TeamRegisterForm({ user }: TeamRegisterFormProps) {
         throw new Error(res.error || "Failed to register team. Please try again.");
       }
 
+      setSignedIn(res.signedIn ?? true);
       setSuccessData({
         teamJoinCode: res.data?.teamJoinCode || "ACTIVE",
         teamName: formData.teamName,
@@ -117,8 +120,8 @@ export default function TeamRegisterForm({ user }: TeamRegisterFormProps) {
           </div>
 
           <div className="mt-6 flex justify-center">
-            <LinkButton href="/dashboard" iconRight={LuArrowRight}>
-              Enter team captain dashboard
+            <LinkButton href={postRegistrationPath("TEAM_CAPTAIN", signedIn, user.email)} iconRight={LuArrowRight}>
+              {signedIn ? "Enter team captain dashboard" : "Verify your email to continue"}
             </LinkButton>
           </div>
         </div>

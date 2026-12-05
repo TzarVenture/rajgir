@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cookieSecure, decodeSession, encodeSession, needsRefresh } from "@/lib/auth/cookie";
 import { loginUrl, safeRedirect } from "@/lib/auth/redirect";
 import { classifyMeResponse, clientIpFromHeaders } from "@/lib/auth/sessionState";
-import { homePath } from "@/lib/auth/paths";
+import { homePath, postRegistrationPath } from "@/lib/auth/paths";
 
 describe("session cookie encoding", () => {
   it("round-trips tokens", () => {
@@ -97,10 +97,19 @@ describe("post-login destination", () => {
   it("routes each account state to one place", () => {
     assert.equal(homePath(user(null, "PENDING_ONBOARDING", false)), "/verify-email");
     assert.equal(homePath(user(null, "PENDING_ONBOARDING")), "/register");
-    assert.equal(homePath(user("RUNNER", "ACTIVE")), "/races");
-    assert.equal(homePath(user("ORGANIZER", "ACTIVE")), "/dashboard");
-    assert.equal(homePath(user("VOLUNTEER", "PENDING_APPROVAL")), "/dashboard");
-    assert.equal(homePath(user("SPONSOR", "PENDING_APPROVAL")), "/pending");
+    assert.equal(homePath(user("RUNNER", "ACTIVE")), "/dashboard/runner");
+    assert.equal(homePath(user("TEAM_CAPTAIN", "ACTIVE")), "/dashboard/team");
+    assert.equal(homePath(user("ORGANIZER", "ACTIVE")), "/admin/dashboard");
+    assert.equal(homePath(user("VOLUNTEER", "PENDING_APPROVAL")), "/dashboard/volunteer");
+    assert.equal(homePath(user("SPONSOR", "PENDING_APPROVAL")), "/dashboard/sponsor");
+    assert.equal(homePath(user("CORPORATE_MANAGER", "PENDING_APPROVAL")), "/dashboard/corporate");
     assert.equal(homePath(user("RUNNER", "PENDING_ONBOARDING")), "/register/runner");
+  });
+
+  it("sends people to their portal after registering, or to verify their email first", () => {
+    assert.equal(postRegistrationPath("SCHOOL_COORDINATOR", true, "a@b.co"), "/dashboard/school");
+    assert.equal(postRegistrationPath("VENDOR", true), "/dashboard/vendor");
+    assert.equal(postRegistrationPath("TOURISM_PARTNER", false, "a+b@b.co"), "/verify-email?email=a%2Bb%40b.co");
+    assert.equal(postRegistrationPath("RUNNER", false), "/verify-email");
   });
 });

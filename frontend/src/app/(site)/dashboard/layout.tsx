@@ -3,6 +3,7 @@ import { registerPathForRole } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
 import SiteHeader from "@/components/layout/SiteHeader";
 import { PortalShell } from "@/components/dashboard/PortalShell";
+import { Notice } from "@/components/ui";
 import type { DashboardNavItem } from "@/components/dashboard/DashboardShell";
 import { DashboardSupportDrawer } from "@/components/dashboard/support/DashboardSupportDrawer";
 
@@ -116,6 +117,11 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
     <div className="flex min-h-screen w-full flex-col bg-white font-manrope text-charcoal-900">
       <SiteHeader />
       <PortalShell items={items}>
+        {user.status === "PENDING_APPROVAL" ? (
+          <Notice tone="warning" title="Your application is under review" className="mb-4">
+            The organizing committee is reviewing your registration. You can look around now, and we will email you as soon as it is approved.
+          </Notice>
+        ) : null}
         {children}
         <DashboardSupportDrawer
           context={{

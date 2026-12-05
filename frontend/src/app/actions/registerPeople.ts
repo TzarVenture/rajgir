@@ -1,7 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { api } from "@/lib/api";
 import { authContext, clearPendingRegistration, getPendingRegistration, saveSession } from "@/lib/auth/session";
 
@@ -9,6 +7,8 @@ import { authContext, clearPendingRegistration, getPendingRegistration, saveSess
 export interface PeopleResult {
   success: boolean;
   error?: string;
+  /** True when the account now has a session. False means the email must be verified first. */
+  signedIn?: boolean;
 }
 
 function pick(source: Record<string, unknown>, keys: string[]): Record<string, unknown> {
@@ -38,6 +38,7 @@ export async function submitVolunteerRegistration(form: Record<string, unknown>)
   ]);
 
   let res;
+  let signedIn = true;
   if (pending) {
     res = await api.volunteers.registerWithAccount({
       account: {
@@ -51,6 +52,7 @@ export async function submitVolunteerRegistration(form: Record<string, unknown>)
     });
     if (res.success && res.data) {
       await clearPendingRegistration();
+      signedIn = Boolean(res.data.session);
       if (res.data.session) await saveSession(res.data.session);
     }
   } else if (ctx) {
@@ -60,7 +62,7 @@ export async function submitVolunteerRegistration(form: Record<string, unknown>)
   }
 
   if (!res.success) return { success: false, error: res.error ?? "We could not submit your application." };
-  return { success: true };
+  return { success: true, signedIn };
 }
 
 export async function submitInfluencerRegistration(form: Record<string, unknown>): Promise<PeopleResult> {
@@ -81,6 +83,7 @@ export async function submitInfluencerRegistration(form: Record<string, unknown>
   ]);
 
   let res;
+  let signedIn = true;
   if (pending) {
     res = await api.influencers.registerWithAccount({
       account: {
@@ -94,6 +97,7 @@ export async function submitInfluencerRegistration(form: Record<string, unknown>
     });
     if (res.success && res.data) {
       await clearPendingRegistration();
+      signedIn = Boolean(res.data.session);
       if (res.data.session) await saveSession(res.data.session);
     }
   } else if (ctx) {
@@ -103,5 +107,5 @@ export async function submitInfluencerRegistration(form: Record<string, unknown>
   }
 
   if (!res.success) return { success: false, error: res.error ?? "We could not submit your proposal." };
-  return { success: true };
+  return { success: true, signedIn };
 }
