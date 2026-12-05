@@ -7,6 +7,7 @@ import { MEMBER_HOME, MEMBER_ROUTES, isMemberRouteActive } from "@/lib/navigatio
 import type { HeaderUser } from "./HeaderAuth";
 import { NotificationBell } from "./NotificationBell";
 import { ProfileMenu } from "./ProfileMenu";
+import { ChatUnreadBadge } from "@/components/chat/ChatUnreadBadge";
 
 /** Desktop height of the member header in px (2px gold line + 72px row + 1px border). Dashboard sidebars sit below it: keep in sync with the `lg:top-[75px]` classes in DashboardShell. */
 export const MEMBER_HEADER_HEIGHT = 75;
@@ -43,6 +44,7 @@ export default function MemberHeader({ user, hasPreviewBanner = false }: { user:
                 <Link key={r.href} href={r.href} aria-current={active ? "page" : undefined} className={routeClass(active)}>
                   <Icon className="h-[18px] w-[18px]" aria-hidden />
                   {r.label}
+                  {r.href === "/chat" ? <ChatUnreadBadge /> : null}
                 </Link>
               );
             })}
@@ -72,6 +74,7 @@ export default function MemberHeader({ user, hasPreviewBanner = false }: { user:
                 >
                   <Icon className="h-4 w-4" aria-hidden />
                   {r.label}
+                  {r.href === "/chat" ? <ChatUnreadBadge /> : null}
                 </Link>
               </li>
             );

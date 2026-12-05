@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ExecutionContext, Injectable } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { clientIpOf } from '../http/client-ip';
 
@@ -11,6 +11,12 @@ import { clientIpOf } from '../http/client-ip';
  */
 @Injectable()
 export class AppThrottlerGuard extends ThrottlerGuard {
+  /** HTTP only: WebSocket gateways (chat) apply their own per-user limits and have no HTTP response to throttle. */
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    if (context.getType() !== 'http') return true;
+    return super.canActivate(context);
+  }
+
   protected async getTracker(req: Record<string, any>): Promise<string> {
     return clientIpOf(req);
   }

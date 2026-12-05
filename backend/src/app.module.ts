@@ -14,6 +14,7 @@ import { SupabaseModule } from './modules/supabase/supabase.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { SupportModule } from './modules/support/support.module';
+import { ChatModule } from './modules/chat/chat.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { SupportModule } from './modules/support/support.module';
     VolunteersModule,
     InfluencersModule,
     AdminModule,
+    ChatModule,
   ],
   // Rate limit -> authentication (unless @Public) -> roles, for every route.
   providers: [...GLOBAL_GUARDS],

@@ -12,11 +12,13 @@
     "test:e2e": "node --test --test-concurrency=1 tests/e2e/auth-flow.e2e.mjs tests/e2e/admin-console.e2e.mjs"
   },
   "dependencies": {
+    "emoji-picker-react": "^5.1.4",
     "next": "16.4.3",
     "qrcode": "^1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-icons": "^5.7.0",
+    "socket.io-client": "^4.8.4",
     "xlsx": "^0.18.5",
     "zod": "^3.23.8"
   },

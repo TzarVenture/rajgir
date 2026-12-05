@@ -407,6 +407,18 @@ export const api = {
     listMine: (ctx: CallContext) => get<ApiMyTicket[]>("support/tickets/me", ctx),
   },
 
+  /** Live chat. The browser reaches these only through app/api/chat (which holds the session); see lib/chat/proxy.ts. */
+  chat: {
+    /** Forwards one allow-listed chat call as the signed-in user. */
+    call: (method: "GET" | "POST" | "DELETE", endpoint: string, body: unknown, ctx: CallContext) =>
+      request<unknown>(endpoint, {
+        method,
+        headers: contextHeaders(ctx),
+        body: method === "POST" ? JSON.stringify(body ?? {}) : undefined,
+        cache: "no-store",
+      }),
+  },
+
   payments: {
     /** Creates (or reuses) the gateway order for the signed-in runner's own registration. */
     createRunnerOrder: (ctx: CallContext) => post<ApiPaymentOrder>("payments/runner/order", {}, ctx),
@@ -560,6 +572,17 @@ export const api = {
       get<ApiAdminOverview>("admin/overview", ctx),
     users: (ctx: CallContext, limit = 500) =>
       get<ApiAdminUser[]>("admin/users?limit=" + limit, ctx),
+    chatReports: (query: { status?: ApiChatReportStatus; page?: number }, ctx: CallContext) => {
+      const params = new URLSearchParams({ limit: "15" });
+      if (query.status) params.set("status", query.status);
+      if (query.page && query.page > 1) params.set("page", String(query.page));
+      return get<ApiChatReportList>(`admin/chat-reports?${params.toString()}`, ctx);
+    },
+    resolveChatReport: (
+      id: string,
+      payload: { status: "RESOLVED" | "UNDER_REVIEW" | "DISMISSED"; actionTaken: ApiChatReportAction; adminNotes?: string },
+      ctx: CallContext,
+    ) => send<{ id: string }>("PATCH", `admin/chat-reports/${id}/resolve`, payload, ctx),
     createUser: (
       payload: {
         firstName: string;
@@ -860,6 +883,32 @@ export interface ApiAdminOverview {
   totalRevenue: number;
   categoryBreakdown: { distance: string; count: number }[];
   tshirtBreakdown: { size: string; count: number }[];
+}
+
+export type ApiChatReportStatus = "PENDING" | "UNDER_REVIEW" | "RESOLVED" | "DISMISSED";
+export type ApiChatReportAction = "NONE" | "WARNING" | "USER_SUSPENDED";
+
+export interface ApiChatReport {
+  id: string;
+  reporter: { id: string; name: string; role: string | null };
+  reportedUser: { id: string; name: string; role: string | null };
+  reason: string;
+  description: string | null;
+  /** The latest messages of the chat, saved when the report was made. */
+  evidence: Array<{ id: string; senderId: string | null; senderName: string; body: string; deleted: boolean; createdAt: string }>;
+  status: ApiChatReportStatus;
+  actionTaken: ApiChatReportAction;
+  adminNotes: string | null;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+export interface ApiChatReportList {
+  total: number;
+  page: number;
+  totalPages: number;
+  reports: ApiChatReport[];
 }
 
 export interface ApiAdminUser {
