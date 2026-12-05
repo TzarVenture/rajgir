@@ -1,7 +1,7 @@
 "use client";
 
 import { postRegistrationPath } from "@/lib/auth/paths";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -14,9 +14,9 @@ import {
   LuShirt,
   LuUser,
 } from "react-icons/lu";
-import type { ApiEventCategoryConfig } from "@/lib/api";
-import { raceCategories, availableAddons } from "@/lib/schemas/runnerRegistration";
-import { EVENT, ageOnRaceDay, categoryOps, formatCutoff, formatDate } from "@/lib/event";
+import type { RaceCategoryView } from "@/lib/raceCategory";
+import { availableAddons } from "@/lib/schemas/runnerRegistration";
+import { EVENT, ageOnRaceDay, formatCutoff, formatDate } from "@/lib/event";
 import BibPreview from "./BibPreview";
 import TShirtSizeModal from "./TShirtSizeModal";
 import OrderSummaryCard from "./OrderSummaryCard";
@@ -50,6 +50,8 @@ const STEPS = [
 
 interface RunnerRegistrationWizardProps {
   user?: AppUser;
+  /** Open race categories from the database (at least one). */
+  categories: RaceCategoryView[];
 }
 
 /** Step heading block: icon tile, title, description. */
@@ -76,7 +78,7 @@ function ReviewRow({ label, children, last }: { label: string; children: React.R
   );
 }
 
-export default function RunnerRegistrationWizard({ user }: RunnerRegistrationWizardProps = {}) {
+export default function RunnerRegistrationWizard({ user, categories: categoryList }: RunnerRegistrationWizardProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -86,77 +88,20 @@ export default function RunnerRegistrationWizard({ user }: RunnerRegistrationWiz
   const accountEmail = user?.email || "";
   const accountPhone = user?.phone || "";
 
-  interface DynamicCategory {
-    distance: string;
-    title: string;
-    fee: number;
-    minAge: number;
-    cutoff: string;
-    badge: string;
-    inclusions: readonly string[];
-    isTimed: boolean;
-  }
+  // Open race categories from the race_categories table (admin console > Events), loaded on the server
+  // by page.tsx. Fee, minimum age, cut-off, timing and places left all come from there; the API
+  // re-checks everything (price, age, open/closed, capacity) when the registration is submitted.
+  const categories = categoryList.map((c) => ({ ...c, cutoff: formatCutoff(c.cutoffMinutes) }));
+  const bookable = categories.filter((c) => !c.soldOut);
 
-  const [categories, setCategories] = useState<DynamicCategory[]>(() =>
-    raceCategories.map((c) => ({
-      distance: c.distance,
-      title: c.title,
-      fee: c.fee,
-      minAge: c.minAge,
-      cutoff: c.cutoff,
-      badge: c.badge,
-      inclusions: c.inclusions,
-      isTimed: categoryOps(c.distance).timed,
-    })),
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/events", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: ApiEventCategoryConfig[] | null) => {
-        if (cancelled || !Array.isArray(data) || data.length === 0) return;
-        const active = data.filter((ev) => ev.isActive);
-        if (active.length === 0) return;
-        const merged = active
-          .map((ev) => {
-            const preset = raceCategories.find((c) => c.distance.toLowerCase() === ev.distance.trim().toLowerCase());
-            return {
-              distance: ev.distance,
-              title: ev.title,
-              fee: ev.fee,
-              minAge: ev.minAge,
-              cutoff: formatCutoff(ev.cutoffMinutes),
-              badge: preset?.badge ?? (ev.isTimed ? "Timed Run" : "Community Run"),
-              inclusions:
-                preset?.inclusions ??
-                (ev.isTimed
-                  ? ["RFID Timing Chip on Bib", "Official Dry-Fit Race Jersey", "Finisher Medal & E-Certificate"]
-                  : ["Official Event T-Shirt", "Finisher Souvenir Medal", "Participation E-Certificate"]),
-              isTimed: ev.isTimed,
-            };
-          })
-          .sort((a, b) => Number.parseFloat(b.distance) - Number.parseFloat(a.distance));
-        setCategories(merged);
-        setSelectedDistance((prev) =>
-          merged.some((m) => m.distance === prev) ? prev : (merged[0]?.distance ?? prev),
-        );
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Initial distance from URL query (e.g. ?distance=21.1 or ?distance=42.2)
-  const queryDist = searchParams.get("distance") || searchParams.get("dist");
-  const initialCategory = (() => {
-    if (!queryDist) return categories[1] || categories[0];
-    const matched = categories.find((c) =>
-      c.distance.toLowerCase().startsWith(queryDist.toLowerCase())
-    );
-    return matched || categories[1] || categories[0];
-  })();
+  // Initial distance from the URL (e.g. ?distance=21.1 KM from the home page), else the first open race.
+  const queryDist = (searchParams.get("distance") || searchParams.get("dist") || "").trim().toLowerCase();
+  const initialCategory =
+    (queryDist &&
+      (bookable.find((c) => c.distance.toLowerCase() === queryDist) ??
+        bookable.find((c) => c.distance.toLowerCase().startsWith(queryDist)))) ||
+    bookable[0] ||
+    categories[0];
 
   const [currentStep, setCurrentStep] = useState(1);
   const [selectedDistance, setSelectedDistance] = useState<string>(initialCategory.distance);
@@ -191,7 +136,10 @@ export default function RunnerRegistrationWizard({ user }: RunnerRegistrationWiz
   // Age on race day: same rule as the API (lib/event.ts).
   const calculatedAge = formData.dateOfBirth ? ageOnRaceDay(formData.dateOfBirth) : 0;
   const currentCategory = categories.find((c) => c.distance === selectedDistance) || categories[0];
-  const currentOps = categoryOps(currentCategory.distance);
+  const currentOps = currentCategory.ops;
+  // Example finish time for the hint, at an easy 6 min/km over this category's distance.
+  const exampleMinutes = Math.round(currentOps.distanceKm * 6);
+  const exampleFinish = `${Math.floor(exampleMinutes / 60)}:${String(exampleMinutes % 60).padStart(2, "0")}`;
 
   // Coupon calculations
   const calculateDiscount = (gross: number, code: string): number => {
@@ -418,7 +366,7 @@ export default function RunnerRegistrationWizard({ user }: RunnerRegistrationWiz
                 {categories.map((cat) => {
                   const isSelected = selectedDistance === cat.distance;
                   return (
-                    <ChoiceCard key={cat.distance} selected={isSelected} onClick={() => setSelectedDistance(cat.distance)} className="flex flex-col justify-between">
+                    <ChoiceCard key={cat.id} selected={isSelected} disabled={cat.soldOut} onClick={() => setSelectedDistance(cat.distance)} className="flex flex-col justify-between">
                       <div>
                         <div className="mb-3 flex items-center justify-between gap-2">
                           <Badge tone={isSelected ? "brand" : "neutral"}>{cat.badge}</Badge>
@@ -443,8 +391,8 @@ export default function RunnerRegistrationWizard({ user }: RunnerRegistrationWiz
 
                       <div className="mt-4 flex items-center justify-between border-t border-charcoal-200 pt-3 text-sm font-semibold">
                         <span className="text-charcoal-500">Cutoff: {cat.cutoff}</span>
-                        <span className={isSelected ? "text-brand-red" : "text-charcoal-600"}>
-                          {isSelected ? "Selected" : "Select category"}
+                        <span className={cat.soldOut ? "text-charcoal-500" : isSelected ? "text-brand-red" : "text-charcoal-600"}>
+                          {cat.soldOut ? "Sold out" : isSelected ? "Selected" : cat.spotsLeft <= 25 ? `Only ${cat.spotsLeft} left` : "Select category"}
                         </span>
                       </div>
                     </ChoiceCard>
@@ -458,7 +406,7 @@ export default function RunnerRegistrationWizard({ user }: RunnerRegistrationWiz
                   label="Expected finish time (optional)"
                   htmlFor="rr-estimatedFinishTime"
                   error={fieldErrors.estimatedFinishTime}
-                  hint={`HH:MM, e.g. ${selectedDistance === "42.2 KM" ? "4:30" : selectedDistance === "21.1 KM" ? "2:05" : "0:58"}. Cut-off ${formatCutoff(currentOps.cutoffMinutes)}.`}
+                  hint={`HH:MM, e.g. ${exampleFinish} (about 6 min/km). Cut-off ${formatCutoff(currentOps.cutoffMinutes)}.`}
                   className="max-w-xs"
                 >
                   <TextInput

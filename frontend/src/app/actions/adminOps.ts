@@ -1,8 +1,9 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { api, type CallContext } from "@/lib/api";
 import { authContext } from "@/lib/auth/session";
+import { RACE_CATEGORIES_TAG } from "@/lib/raceCategories.server";
 import type { ActionResult } from "@/app/actions/dashboard";
 
 /**
@@ -165,11 +166,24 @@ export async function adminUpsertEventAction(payload: {
   isTimed: boolean;
   isActive: boolean;
 }): Promise<ActionResult> {
-  return adminAction((ctx) => api.admin.upsertEvent(payload, ctx), "Could not save event category.");
+  const res = await adminAction((ctx) => api.admin.upsertEvent(payload, ctx), "Could not save event category.");
+  if (res.success) refreshPublicCategories();
+  return res;
 }
 
 export async function adminDeleteEventAction(id: string): Promise<ActionResult> {
-  return adminAction((ctx) => api.admin.deleteEvent(id, ctx), "Could not delete event category.");
+  const res = await adminAction((ctx) => api.admin.deleteEvent(id, ctx), "Could not delete event category.");
+  if (res.success) refreshPublicCategories();
+  return res;
+}
+
+/**
+ * Race categories are shown on the home page, races page, registration and organisation rosters.
+ * After a change, expire their cached copy so the next visitor sees it straight away.
+ */
+function refreshPublicCategories() {
+  updateTag(RACE_CATEGORIES_TAG);
+  revalidatePath("/", "layout");
 }
 
 export async function adminCreatePaymentAction(payload: Record<string, unknown>): Promise<ActionResult> {

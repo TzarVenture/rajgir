@@ -165,20 +165,25 @@ export function ChoiceCard({
   onClick,
   children,
   className,
+  disabled = false,
 }: {
   selected: boolean;
   onClick: () => void;
   children: ReactNode;
   className?: string;
+  /** Not selectable (e.g. a sold-out race). */
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       aria-pressed={selected}
       className={cn(
         "w-full rounded-card border p-4 text-left transition-colors",
         "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-red",
+        "disabled:cursor-not-allowed disabled:opacity-60",
         selected ? "border-brand-red bg-[#FFF5F5] shadow-[0_2px_8px_rgba(17,24,39,0.05)]" : "border-charcoal-200 bg-white hover:border-charcoal-300",
         className
       )}

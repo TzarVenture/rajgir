@@ -93,9 +93,9 @@ model RunnerRegistration {
   registrationNumber String   @unique @map("registration_number") @db.VarChar(32)
   
   // Race Info
-  distance           String   @db.VarChar(16)
-  raceTitle          String   @map("race_title") @db.VarChar(64)
-  baseFee            Int      @map("base_fee")
+  raceCategoryId     String              @map("race_category_id") @db.Uuid
+  raceCategory       EventCategoryConfig @relation(fields: [raceCategoryId], references: [id], onDelete: Restrict)
+  baseFee            Int                 @map("base_fee")
   
   // Participant details (name, email and mobile come from the linked User)
   dateOfBirth        DateTime @map("date_of_birth") @db.Date
@@ -151,7 +151,7 @@ model RunnerRegistration {
   paymentOrders       PaymentOrder[]
 
   @@index([registrationNumber])
-  @@index([distance])
+  @@index([raceCategoryId])
   @@map("runner_registrations")
 }
 
@@ -459,10 +459,11 @@ model EventCategoryConfig {
   capacity      Int      @default(2000)
   isTimed       Boolean  @default(true) @map("is_timed")
   isActive      Boolean  @default(true) @map("is_active")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  registrations RunnerRegistration[]
 
-  @@map("event_categories")
+  @@map("race_categories")
 }
 
 model PaymentTransaction {

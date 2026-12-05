@@ -2,7 +2,17 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { LANDMARKS, MAP_HEIGHT, MAP_WIDTH, ROUTE, ROUTE_POINTS, buildRoute, elevationAt, pointAt, routeFraction } from "@/lib/home/course";
 import { raceStart, timeLeft } from "@/lib/home/countdown";
-import { CATEGORY_OPS } from "@/lib/event";
+import { categoryOps, parseDistanceKm } from "@/lib/raceCategory";
+
+/** Sample category rows as staff might configure them (including a non-standard 35 KM). */
+const CATEGORY_OPS = [
+  { distance: "42.2 KM", startTime: "05:00", cutoffMinutes: 360, isTimed: true },
+  { distance: "21.1 KM", startTime: "06:00", cutoffMinutes: 210, isTimed: true },
+  { distance: "35 KM", startTime: "05:30", cutoffMinutes: 300, isTimed: true },
+  { distance: "10 KM", startTime: "06:45", cutoffMinutes: 100, isTimed: true },
+  { distance: "5 KM", startTime: "07:30", cutoffMinutes: 60, isTimed: false },
+  { distance: "2 KM", startTime: "08:00", cutoffMinutes: 45, isTimed: false },
+].map(categoryOps);
 
 describe("course map geometry", () => {
   it("starts at the first control point and ends at the last", () => {

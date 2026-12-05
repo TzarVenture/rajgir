@@ -6,8 +6,9 @@ import SiteFooter from "@/components/layout/SiteFooter";
 import { Countdown } from "@/components/home/Countdown";
 import { Badge, Card, LinkButton, Notice } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
-import { CATEGORY_OPS, EVENT, formatClock, formatCutoff, formatDate, formatINR } from "@/lib/event";
-import { raceCategories } from "@/lib/schemas/runnerRegistration";
+import { EVENT, formatClock, formatCutoff, formatDate, formatINR } from "@/lib/event";
+import { firstStartTime } from "@/lib/raceCategory";
+import { loadRaceCategories } from "@/lib/raceCategories.server";
 
 export const metadata: Metadata = {
   title: "Races | Rajgir Marathon",
@@ -22,12 +23,14 @@ const ANNOUNCEMENTS = [
 ];
 
 /**
- * Races: the default page after signing in. Real facts (dates, distances, start times, fees) come from lib/event and the
- * registration categories; the announcements and course highlights are SAMPLE content until the real feeds exist.
+ * Races: the default page after signing in. Race categories (distances, start times, cut-offs, fees, ages, places left)
+ * come from the race_categories table; event dates from lib/event; the announcements and course highlights are SAMPLE content until the real feeds exist.
  */
 export default async function RacesPage() {
   const user = await requireUser("/races");
   const registeredRunner = user.role === "RUNNER" && user.status === "ACTIVE";
+  const { ok: categoriesOk, categories } = await loadRaceCategories();
+  const displayCategories = categories.map((c) => ({ ...c, cutoff: formatCutoff(c.cutoffMinutes) }));
   const firstName = user.name.split(" ")[0];
 
   return (
@@ -57,7 +60,7 @@ export default async function RacesPage() {
               </div>
               <div className="shrink-0">
                 <p className="mb-2 text-xs font-bold uppercase tracking-wider text-charcoal-500">Race starts in</p>
-                <Countdown tone="light" />
+                <Countdown tone="light" startTime={firstStartTime(categories)} />
               </div>
             </div>
           </section>
@@ -103,14 +106,18 @@ export default async function RacesPage() {
               Race categories
             </h2>
             <p className="mt-1 text-sm text-charcoal-600">Start times and cut-offs are provisional until the race handbook is published.</p>
+            {displayCategories.length === 0 ? (
+              <Notice tone={categoriesOk ? "info" : "error"} className="mt-5">
+                {categoriesOk ? "Race categories will be announced soon." : "Race categories could not be loaded right now. Please refresh the page in a moment."}
+              </Notice>
+            ) : null}
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {raceCategories.map((c) => {
-                const ops = CATEGORY_OPS.find((o) => o.distance === c.distance);
+              {displayCategories.map((c) => {
                 return (
-                  <Card key={c.distance} className="flex flex-col">
+                  <Card key={c.id} className="flex flex-col">
                     <div className="flex items-start justify-between gap-3">
                       <p className="font-barlow text-4xl font-bold leading-none text-charcoal-900">{c.distance}</p>
-                      <Badge tone="brand">{c.badge}</Badge>
+                      {c.soldOut ? <Badge tone="error">Sold out</Badge> : <Badge tone="brand">{c.badge}</Badge>}
                     </div>
                     <p className="mt-2 text-sm font-semibold text-charcoal-800">{c.title}</p>
                     <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
@@ -118,12 +125,12 @@ export default async function RacesPage() {
                         <dt className="text-xs uppercase tracking-wider text-charcoal-400">Start</dt>
                         <dd className="mt-0.5 inline-flex items-center gap-1.5 font-semibold text-charcoal-800">
                           <LuClock className="h-4 w-4 text-[#C78A12]" aria-hidden />
-                          {ops ? formatClock(ops.startTime) : "TBA"}
+                          {formatClock(c.startTime)}
                         </dd>
                       </div>
                       <div>
                         <dt className="text-xs uppercase tracking-wider text-charcoal-400">Cut-off</dt>
-                        <dd className="mt-0.5 font-semibold text-charcoal-800">{ops ? formatCutoff(ops.cutoffMinutes) : c.cutoff}</dd>
+                        <dd className="mt-0.5 font-semibold text-charcoal-800">{c.cutoff}</dd>
                       </div>
                       <div>
                         <dt className="text-xs uppercase tracking-wider text-charcoal-400">Min. age</dt>
@@ -172,7 +179,7 @@ export default async function RacesPage() {
                     <div>
                       <p className="font-semibold text-charcoal-900">Race day</p>
                       <p className="text-sm text-charcoal-600">
-                        {formatDate(EVENT.raceDate, { weekday: "long", day: "numeric", month: "long" })} · first start {formatClock(CATEGORY_OPS[0].startTime)} · {EVENT.startFinish}
+                        {formatDate(EVENT.raceDate, { weekday: "long", day: "numeric", month: "long" })} · {firstStartTime(categories) ? <>first start {formatClock(firstStartTime(categories)!)} · </> : null}{EVENT.startFinish}
                       </p>
                     </div>
                   </li>

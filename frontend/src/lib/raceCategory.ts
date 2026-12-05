@@ -1,0 +1,197 @@
+import type { CategoryOps } from "@/lib/event";
+
+/**
+ * Race categories come from one place: the race_categories table, managed by staff in the admin
+ * console (Events). The website never hard-codes which races exist, their fees, minimum ages,
+ * start times, cut-offs, capacity or whether they are open.
+ *
+ * This module turns a category row into everything the pages need. Values that are not stored in
+ * the database (timing checkpoints, bib colour, training-plan length) are DERIVED from the stored
+ * distance / timing fields, so any category an admin creates (e.g. "35 KM") works everywhere.
+ * Descriptive copy for the original races is kept as optional decoration; any other category gets
+ * neutral copy built from its own data.
+ */
+
+/** The category fields every consumer needs (a public category, an admin row or a runner's category). */
+export interface CategorySource {
+  distance: string;
+  startTime: string;
+  cutoffMinutes: number;
+  isTimed: boolean;
+}
+
+/** Public category as returned by GET /events (open categories only). */
+export interface PublicRaceCategory extends CategorySource {
+  id: string;
+  title: string;
+  fee: number;
+  minAge: number;
+  capacity: number;
+  isActive: boolean;
+  /** Places still available; 0 means sold out. */
+  spotsLeft: number;
+}
+
+/** A category ready for display: database facts + derived race-day details + presentation copy. */
+export interface RaceCategoryView extends PublicRaceCategory {
+  ops: CategoryOps;
+  soldOut: boolean;
+  badge: string;
+  elevation: string;
+  inclusions: string[];
+}
+
+/** Kilometres from a distance label: "21.1 KM" -> 21.0975, "42.2 KM" -> 42.195, "35 KM" -> 35. */
+export function parseDistanceKm(distance: string): number {
+  const km = parseFloat(distance.replace(",", "."));
+  if (!Number.isFinite(km) || km <= 0) return 0;
+  if (Math.abs(km - 42.2) < 0.06) return 42.195;
+  if (Math.abs(km - 21.1) < 0.06) return 21.0975;
+  return km;
+}
+
+/** Bib colours already printed for the original races; other categories take the next free colour. */
+const KNOWN_BIB: Record<string, [string, string]> = {
+  "42.2": ["#E31B23", "#FFFFFF"],
+  "21.1": ["#1D4ED8", "#FFFFFF"],
+  "10": ["#15803D", "#FFFFFF"],
+  "5": ["#F5A623", "#111827"],
+  "3": ["#7C3AED", "#FFFFFF"],
+};
+const EXTRA_BIB: Array<[string, string]> = [
+  ["#0F766E", "#FFFFFF"],
+  ["#BE185D", "#FFFFFF"],
+  ["#9A3412", "#FFFFFF"],
+  ["#334155", "#FFFFFF"],
+  ["#4D7C0F", "#FFFFFF"],
+];
+
+const kmKey = (distance: string) => String(parseFloat(distance) || distance);
+
+function bibFor(distance: string): [string, string] {
+  const known = KNOWN_BIB[kmKey(distance)];
+  if (known) return known;
+  let hash = 0;
+  for (const ch of distance) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return EXTRA_BIB[hash % EXTRA_BIB.length];
+}
+
+/** Timing mats every 5 km, a "Half" mat on routes longer than a half marathon, and the finish. */
+function checkpointsFor(km: number, timed: boolean): { label: string; km: number }[] {
+  if (!timed || km <= 0) return [];
+  const points: { label: string; km: number }[] = [];
+  // A mat every 5 km, except within 1.5 km of the finish; on long routes the 20K mat sits at halfway.
+  for (let k = 5; k < km - 1.5; k += 5) {
+    if (km > 25 && k === 20) points.push({ label: "Half", km: 21.0975 });
+    else points.push({ label: `${k}K`, km: k });
+  }
+  points.push({ label: "Finish", km });
+  return points;
+}
+
+/** Coach-set training volumes for the original distances; other distances are scaled by formula. */
+const KNOWN_LOAD: Record<string, { planWeeks: number; peakWeeklyKm: number; peakLongRunKm: number }> = {
+  "42.2": { planWeeks: 16, peakWeeklyKm: 60, peakLongRunKm: 32 },
+  "21.1": { planWeeks: 12, peakWeeklyKm: 40, peakLongRunKm: 18 },
+  "10": { planWeeks: 8, peakWeeklyKm: 30, peakLongRunKm: 12 },
+  "5": { planWeeks: 6, peakWeeklyKm: 20, peakLongRunKm: 7 },
+  "3": { planWeeks: 4, peakWeeklyKm: 12, peakLongRunKm: 4 },
+};
+
+/** Suggested build-up length and peak volumes, scaled to the distance. */
+function trainingLoadFor(distance: string, km: number): { planWeeks: number; peakWeeklyKm: number; peakLongRunKm: number } {
+  const known = KNOWN_LOAD[kmKey(distance)];
+  if (known) return known;
+  const planWeeks = km >= 30 ? 16 : km >= 15 ? 12 : km >= 8 ? 8 : km >= 4 ? 6 : 4;
+  const peakWeeklyKm = Math.round(Math.min(70, Math.max(12, km * 1.45 + 2)));
+  const peakLongRunKm = Math.round(Math.min(32, Math.max(4, km * 0.78)));
+  return { planWeeks, peakWeeklyKm, peakLongRunKm };
+}
+
+/** Race-day details for a category, from its database fields. */
+export function categoryOps(source: CategorySource): CategoryOps {
+  const distanceKm = parseDistanceKm(source.distance);
+  const [bibColor, bibInk] = bibFor(source.distance);
+  return {
+    distance: source.distance,
+    startTime: source.startTime,
+    cutoffMinutes: source.cutoffMinutes,
+    timed: source.isTimed,
+    distanceKm,
+    checkpoints: checkpointsFor(distanceKm, source.isTimed),
+    bibColor,
+    bibInk,
+    ...trainingLoadFor(source.distance, distanceKm),
+  };
+}
+
+/** Descriptive copy for the original races (decoration only; facts always come from the database). */
+const COPY: Record<string, { badge: string; elevation: string; inclusions: string[] }> = {
+  "42.2": {
+    badge: "Flagship AIMS Timed",
+    elevation: "Rolling Hills & Valley",
+    inclusions: ["RFID Timing Chip on Bib", "Official Dry-Fit Race Jersey", "Heavy Finisher Alloy Medal", "Post-Race Hot Recovery Buffet", "Verified Digital E-Certificate", "On-Route Hydration & Energy Fruits"],
+  },
+  "21.1": {
+    badge: "Popular Timed",
+    elevation: "Moderate Scenic Incline",
+    inclusions: ["RFID Timing Chip on Bib", "Official Dry-Fit Race Jersey", "Heavy Finisher Alloy Medal", "Energy Stations & Electrolytes", "Verified Digital E-Certificate", "Post-Race Breakfast"],
+  },
+  "10": {
+    badge: "Speed Timed Run",
+    elevation: "Forested Heritage Trail",
+    inclusions: ["RFID Electronic Timing Bib", "Official Technical Running Tee", "Finisher Souvenir Medal", "Post-Race Refreshments", "Digital Certificate"],
+  },
+  "5": {
+    badge: "Non-Timed / Community",
+    elevation: "Flat Valley Route",
+    inclusions: ["Official Event T-Shirt", "Finisher Souvenir Medal", "Participation E-Certificate", "Heritage Refreshments"],
+  },
+  "3": {
+    badge: "Open for All Ages",
+    elevation: "Flat Scenic Circuit",
+    inclusions: ["Event Participation Tee", "Fun Run Medal", "Heritage Breakfast Box", "Digital Certificate"],
+  },
+};
+
+function copyFor(c: PublicRaceCategory) {
+  const known = COPY[kmKey(c.distance)];
+  if (known) return known;
+  return {
+    badge: c.isTimed ? "Chip Timed" : "Non-Timed",
+    elevation: "Rajgir heritage route",
+    inclusions: c.isTimed
+      ? ["RFID Timing Chip on Bib", "Official Race T-Shirt", "Finisher Medal", "Digital E-Certificate", "On-Route Hydration"]
+      : ["Official Event T-Shirt", "Finisher Medal", "Participation E-Certificate", "Refreshments"],
+  };
+}
+
+export function toRaceCategoryView(c: PublicRaceCategory): RaceCategoryView {
+  const spotsLeft = Math.max(0, Number.isFinite(c.spotsLeft) ? c.spotsLeft : c.capacity);
+  return { ...c, spotsLeft, soldOut: spotsLeft === 0, ops: categoryOps(c), ...copyFor(c) };
+}
+
+/**
+ * Race details for a runner's own registration, from the category stored with it (start time,
+ * cut-off and timing come from the database). If the category could not be loaded the runner still
+ * sees their distance, with timing marked as not confirmed rather than borrowed from another race.
+ */
+export function runnerRaceDetails(r: {
+  distance: string;
+  raceCategory?: { distance: string; startTime: string; cutoffMinutes: number; isTimed: boolean } | null;
+}): { ops: CategoryOps; badge: string; elevation: string; inclusions: string[]; confirmed: boolean } {
+  const source: CategorySource = r.raceCategory ?? { distance: r.distance, startTime: "06:00", cutoffMinutes: 0, isTimed: false };
+  const ops = categoryOps(source);
+  const copy = copyFor({ ...source, id: "", title: "", fee: 0, minAge: 0, capacity: 0, isActive: true, spotsLeft: 0 });
+  return { ops, ...copy, confirmed: Boolean(r.raceCategory) };
+}
+
+/** Earliest gun time among the categories ("HH:MM"), for the race-day countdown. */
+export function firstStartTime(categories: Array<{ startTime: string }>): string | undefined {
+  return categories.map((c) => c.startTime).filter((t) => /^\d{2}:\d{2}$/.test(t)).sort()[0];
+}
+
+/** Longest race first (the order used everywhere on the site). */
+export function sortCategories<T extends { distance: string; fee: number }>(list: T[]): T[] {
+  return [...list].sort((a, b) => parseDistanceKm(b.distance) - parseDistanceKm(a.distance) || b.fee - a.fee);
+}

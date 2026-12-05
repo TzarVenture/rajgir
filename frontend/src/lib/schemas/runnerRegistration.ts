@@ -1,87 +1,7 @@
 import { z } from "zod";
 
-export const raceCategories = [
-  {
-    distance: "42.2 KM",
-    title: "Full Heritage Marathon",
-    badge: "Flagship AIMS Timed",
-    fee: 1999,
-    minAge: 18,
-    cutoff: "6 Hours",
-    elevation: "Rolling Hills & Valley",
-    inclusions: [
-      "RFID Timing Chip on Bib",
-      "Official Dry-Fit Race Jersey",
-      "Heavy Finisher Alloy Medal",
-      "Post-Race Hot Recovery Buffet",
-      "Verified Digital E-Certificate",
-      "On-Route Hydration & Energy Fruits",
-    ],
-  },
-  {
-    distance: "21.1 KM",
-    title: "Half Marathon",
-    badge: "Popular Timed",
-    fee: 1499,
-    minAge: 18,
-    cutoff: "3.5 Hours",
-    elevation: "Moderate Scenic Incline",
-    inclusions: [
-      "RFID Timing Chip on Bib",
-      "Official Dry-Fit Race Jersey",
-      "Heavy Finisher Alloy Medal",
-      "Energy Stations & Electrolytes",
-      "Verified Digital E-Certificate",
-      "Post-Race Breakfast",
-    ],
-  },
-  {
-    distance: "10 KM",
-    title: "Rajgir Hill Challenge",
-    badge: "Speed Timed Run",
-    fee: 999,
-    minAge: 15,
-    cutoff: "100 Mins",
-    elevation: "Forested Heritage Trail",
-    inclusions: [
-      "RFID Electronic Timing Bib",
-      "Official Technical Running Tee",
-      "Finisher Souvenir Medal",
-      "Post-Race Refreshments",
-      "Digital Certificate",
-    ],
-  },
-  {
-    distance: "5 KM",
-    title: "Heritage Dream Run",
-    badge: "Non-Timed / Community",
-    fee: 699,
-    minAge: 10,
-    cutoff: "60 Mins",
-    elevation: "Flat Valley Route",
-    inclusions: [
-      "Official Event T-Shirt",
-      "Finisher Souvenir Medal",
-      "Participation E-Certificate",
-      "Heritage Refreshments",
-    ],
-  },
-  {
-    distance: "3 KM",
-    title: "Family & Kids Fun Run",
-    badge: "Open for All Ages",
-    fee: 499,
-    minAge: 5,
-    cutoff: "45 Mins",
-    elevation: "Flat Scenic Circuit",
-    inclusions: [
-      "Event Participation Tee",
-      "Fun Run Medal",
-      "Heritage Breakfast Box",
-      "Digital Certificate",
-    ],
-  },
-] as const;
+// Race categories are not defined here: they come from the race_categories table (admin console >
+// Events) via lib/raceCategories.server.ts. Add-ons and their prices are below (the API prices them).
 
 export const availableAddons = [
   {
@@ -112,9 +32,8 @@ export const availableAddons = [
 
 export const runnerRegistrationSchema = z.object({
   // Category
-  distance: z.enum(["42.2 KM", "21.1 KM", "10 KM", "5 KM", "3 KM"], {
-    errorMap: () => ({ message: "Please select a valid race category" }),
-  }),
+  // Any category staff have created; the API checks it exists, is open, has places and the runner's age.
+  distance: z.string().trim().min(1, "Please select a race category").max(32),
   raceTitle: z.string().min(1),
   baseFee: z.number().positive(),
 
@@ -122,7 +41,8 @@ export const runnerRegistrationSchema = z.object({
   dateOfBirth: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Please enter a valid date of birth (YYYY-MM-DD)"),
-  ageOnRaceDay: z.number().int().min(5, "Minimum age for the run is 5 years"),
+  // The minimum age is per category (race_categories.min_age) and enforced by the API.
+  ageOnRaceDay: z.number().int().min(0),
   gender: z.enum(["Male", "Female", "Other"], {
     errorMap: () => ({ message: "Select your gender" }),
   }),

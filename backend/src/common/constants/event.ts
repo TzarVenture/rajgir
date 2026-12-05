@@ -17,12 +17,7 @@ export function ageOnRaceDay(dob: Date): number {
   return Math.max(0, age);
 }
 
-/** Categories with chip timing, official results and start-wave seeding. */
-export const TIMED_DISTANCES = ['42.2 KM', '21.1 KM', '10 KM'];
-
-export function isTimedDistance(distance: string): boolean {
-  return TIMED_DISTANCES.includes(distance);
-}
+// Whether a race is chip-timed is stored per category (race_categories.is_timed), set by staff.
 
 /**
  * Volunteer check-in is open from 3 days before race day until the day after (IST),

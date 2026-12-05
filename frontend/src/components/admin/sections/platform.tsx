@@ -80,8 +80,16 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
           Add category
         </Button>
       </Toolbar>
-      <AdminTable columns={["Distance", "Title", "Fee", "Min. age", "Start / cut-off", "Capacity", "Timing", "Status", ""]} isEmpty={events.length === 0} empty="No race categories." caption="Race categories">
-        {events.map((ev) => (
+      <p className="text-xs text-charcoal-500">
+        These categories are what the home page, races page, runner registration and school / corporate / team rosters show and accept.
+        Fee and age changes apply to new registrations; existing ones keep what they paid. A category with registrations cannot be deleted: pause it
+        to close registration and hide it from the website.
+      </p>
+      <AdminTable columns={["Distance", "Title", "Fee", "Min. age", "Start / cut-off", "Registrations", "Timing", "Status", ""]} isEmpty={events.length === 0} empty="No race categories." caption="Race categories">
+        {events.map((ev) => {
+          const used = ev.registrationsCount ?? 0;
+          const left = Math.max(0, ev.capacity - used);
+          return (
           <tr key={ev.id}>
             <td className={`${td} font-bold text-charcoal-900`}>{ev.distance}</td>
             <td className={td}>{ev.title}</td>
@@ -90,7 +98,11 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
             <td className={`${td} text-xs`}>
               {ev.startTime} / {ev.cutoffMinutes} min
             </td>
-            <td className={td}>{ev.capacity}</td>
+            <td className={`${td} text-xs`}>
+              <span className="font-semibold text-charcoal-900">{used}</span> / {ev.capacity}
+              <br />
+              <span className={left === 0 ? "font-semibold text-[#B91C1C]" : "text-charcoal-500"}>{left === 0 ? "Full" : `${left} left`}</span>
+            </td>
             <td className={td}>
               <Badge tone={ev.isTimed ? "info" : "neutral"}>{ev.isTimed ? "Timed" : "Not timed"}</Badge>
             </td>
@@ -126,10 +138,11 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
                   type="button"
                   size="sm"
                   variant="secondary"
-                  disabled={pending}
+                  disabled={pending || used > 0}
+                  title={used > 0 ? `${used} registration${used === 1 ? "" : "s"} use this category. Pause it instead.` : undefined}
                   onClick={() =>
                     confirmRun(
-                      `Delete race category ${ev.distance} (${ev.title})? It will be removed from the homepage and admin list.`,
+                      `Delete race category ${ev.distance} (${ev.title})? It will disappear from the website and can no longer be chosen.`,
                       () => adminDeleteEventAction(ev.id),
                       `${ev.distance} deleted.`,
                     )
@@ -140,7 +153,8 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
               </div>
             </td>
           </tr>
-        ))}
+          );
+        })}
       </AdminTable>
 
       <Modal open={mode !== "closed"} onClose={() => setMode("closed")} title={mode === "edit" ? `Edit ${form.distance}` : "Add race category"} size="lg">

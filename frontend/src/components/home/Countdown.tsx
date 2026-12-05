@@ -10,16 +10,16 @@ const pad = (n: number) => String(n).padStart(2, "0");
  * Live countdown to the flagship start. Renders placeholders on the server and starts ticking after mount, so the
  * server and browser HTML always match. `tone="glass"` is for dark photo backgrounds.
  */
-export function Countdown({ tone = "glass", className = "" }: { tone?: "glass" | "light"; className?: string }) {
+export function Countdown({ tone = "glass", className = "", startTime }: { tone?: "glass" | "light"; className?: string; /** Earliest category start "HH:MM". */ startTime?: string }) {
   const [left, setLeft] = useState<TimeLeft | null>(null);
 
   useEffect(() => {
-    const target = raceStart();
+    const target = raceStart(startTime);
     const update = () => setLeft(timeLeft(target, Date.now()));
     update();
     const id = setInterval(update, 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [startTime]);
 
   const cells: { label: string; value: string }[] = [
     { label: "Days", value: left ? String(left.days) : "--" },

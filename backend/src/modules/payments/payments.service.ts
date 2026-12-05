@@ -103,7 +103,7 @@ export class PaymentsService {
     return this.prisma.$transaction(async (tx) => {
       const order = await tx.paymentOrder.findUnique({
         where: { providerOrderId },
-        include: { registration: { include: { user: { select: IDENTITY_SELECT } } } },
+        include: { registration: { include: { user: { select: IDENTITY_SELECT }, raceCategory: { select: { distance: true } } } } },
       });
       if (!order) throw new NotFoundException('Payment order not found.');
 
@@ -125,7 +125,7 @@ export class PaymentsService {
           registrationNumber: reg.registrationNumber,
           payerName: displayName(reg.user),
           payerEmail: reg.user.email,
-          distance: reg.distance,
+          distance: reg.raceCategory.distance,
           amount: reg.netAmount,
           gstAmount: gstShareOfInclusive(reg.netAmount),
           method: (method ?? 'RAZORPAY').toUpperCase().slice(0, 32),
