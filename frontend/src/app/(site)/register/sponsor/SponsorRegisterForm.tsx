@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { postRegistrationPath } from "@/lib/auth/paths";
 import { LuArrowRight, LuAward } from "react-icons/lu";
 import { AppUser } from "@/lib/auth/session";
 import { submitSponsorRegistration } from "@/app/actions/registerGroup";
@@ -53,7 +54,7 @@ export default function SponsorRegisterForm({ user }: SponsorRegisterFormProps) 
         throw new Error(res.error || "Failed to submit sponsorship proposal.");
       }
 
-      router.push("/pending");
+      router.replace(postRegistrationPath("SPONSOR", res.signedIn ?? true, user.email));
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred during submission.");
       setIsSubmitting(false);

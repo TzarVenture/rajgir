@@ -1,5 +1,6 @@
 "use client";
 
+import { postRegistrationPath } from "@/lib/auth/paths";
 import React, { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -300,7 +301,7 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
 
       if (result.success && result.registrationNumber) {
         // The registration is saved as pending; the next step is paying for it.
-        router.push(PAY_PAGE);
+        router.push(result.signedIn === false ? postRegistrationPath("RUNNER", false, accountEmail) : PAY_PAGE);
       } else {
         setGlobalError(result.error || "Failed to submit registration. Please try again.");
         if (result.fieldErrors) {

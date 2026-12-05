@@ -1,5 +1,6 @@
 "use client";
 
+import { postRegistrationPath } from "@/lib/auth/paths";
 import React, { useState } from "react";
 import { LuArrowRight, LuCalendar, LuCircleCheck, LuHandHeart, LuMessageSquare, LuPhone } from "react-icons/lu";
 import { submitVolunteerRegistration } from "@/app/actions/registerPeople";
@@ -29,6 +30,7 @@ interface VolunteerRegisterFormProps {
 }
 
 export default function VolunteerRegisterForm({ user }: VolunteerRegisterFormProps) {
+  const [signedIn, setSignedIn] = useState(true);
   const [formData, setFormData] = useState({
     tShirtSize: "M",
     emergencyContactName: "",
@@ -77,6 +79,7 @@ export default function VolunteerRegisterForm({ user }: VolunteerRegisterFormPro
         throw new Error(result.error || "Failed to submit volunteer registration.");
       }
 
+      setSignedIn(result.signedIn ?? true);
       setSubmitted(true);
     } catch (err: any) {
       setSubmitError(err.message || "Failed to submit registration. Please try again.");
@@ -114,8 +117,8 @@ export default function VolunteerRegisterForm({ user }: VolunteerRegisterFormPro
           </dl>
 
           <div className="mt-6 flex justify-center">
-            <LinkButton href="/dashboard/volunteer" iconRight={LuArrowRight}>
-              Go to my volunteer dashboard
+            <LinkButton href={postRegistrationPath("VOLUNTEER", signedIn, user.email)} iconRight={LuArrowRight}>
+              {signedIn ? "Go to my volunteer dashboard" : "Verify your email to continue"}
             </LinkButton>
           </div>
         </div>

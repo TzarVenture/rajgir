@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { postRegistrationPath } from "@/lib/auth/paths";
 import { LuArrowRight, LuBuilding2 } from "react-icons/lu";
 import { submitCorporateRegistration } from "@/app/actions/registerGroup";
 import {
@@ -73,8 +74,7 @@ export default function CorporateRegisterForm({ user }: CorporateRegisterFormPro
         throw new Error(res.error || "Failed to submit corporate registration.");
       }
 
-      // Vetted B2B track -> route to pending review confirmation
-      router.push("/pending");
+      router.replace(postRegistrationPath("CORPORATE_MANAGER", res.signedIn ?? true, user.email));
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred during submission.");
       setIsSubmitting(false);

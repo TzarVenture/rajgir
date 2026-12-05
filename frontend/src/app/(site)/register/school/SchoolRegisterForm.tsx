@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { postRegistrationPath } from "@/lib/auth/paths";
 import { LuArrowRight, LuGraduationCap } from "react-icons/lu";
 import { AppUser } from "@/lib/auth/session";
 import { submitSchoolRegistration } from "@/app/actions/registerGroup";
@@ -67,7 +68,7 @@ export default function SchoolRegisterForm({ user }: SchoolRegisterFormProps) {
         throw new Error(res.error || "Failed to submit institutional registration.");
       }
 
-      router.push("/pending");
+      router.replace(postRegistrationPath("SCHOOL_COORDINATOR", res.signedIn ?? true, user.email));
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred during submission.");
       setIsSubmitting(false);

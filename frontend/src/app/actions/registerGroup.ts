@@ -11,6 +11,8 @@ export interface RegisterResult<T = unknown> {
   success: boolean;
   data?: T;
   error?: string;
+  /** True when the account now has a session. False means the email must be verified first. */
+  signedIn?: boolean;
 }
 
 async function submit<T>(
@@ -39,7 +41,7 @@ async function submit<T>(
     if (res.data?.session) {
       await saveSession(res.data.session);
     }
-    return { success: true, data: res.data as T };
+    return { success: true, data: res.data as T, signedIn: Boolean(res.data?.session) };
   }
 
   if (!ctx) return { success: false, error: "Please sign in to complete your registration." };
@@ -48,7 +50,7 @@ async function submit<T>(
   if (!res.success) {
     return { success: false, error: res.error ?? "We could not submit your registration. Please try again." };
   }
-  return { success: true, data: res.data };
+  return { success: true, data: res.data, signedIn: true };
 }
 
 export async function submitTeamRegistration(payload: {
