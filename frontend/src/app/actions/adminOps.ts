@@ -165,6 +165,9 @@ export async function adminUpsertEventAction(payload: {
   capacity: number;
   isTimed: boolean;
   isActive: boolean;
+  /** ISO date-times; null = no limit on that side. */
+  registrationOpensAt: string | null;
+  registrationClosesAt: string | null;
 }): Promise<ActionResult> {
   const res = await adminAction((ctx) => api.admin.upsertEvent(payload, ctx), "Could not save event category.");
   if (res.success) refreshPublicCategories();

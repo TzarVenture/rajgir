@@ -15,7 +15,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SupabaseService, isTransientAuthError } from '../supabase/supabase.service';
 import { UsersService, cleanNamePart, normalizeEmail, normalizeMobile, toPublicUser } from '../users/users.service';
 import { Role } from '@prisma/client';
-import type { AdminSetupDto, ChangePasswordDto, DeleteAccountDto, LoginDto, ResetPasswordDto, SignupDto, VerifyEmailDto } from './dto/auth.dto';
+import type { AdminSetupDto, ChangePasswordDto, LoginDto, ResetPasswordDto, SignupDto, VerifyEmailDto } from './dto/auth.dto';
 
 export interface SessionTokens {
   accessToken: string;
@@ -291,6 +291,8 @@ export class AuthService {
         await tx.raceResult.deleteMany({ where: { registrationId: runner.id } });
         await tx.runnerRegistration.delete({ where: { userId } });
       }
+      // Saved runner details of a runner who had not chosen a race yet.
+      await tx.runnerDraft.deleteMany({ where: { userId } });
       // Delete volunteer records if any
       const vol = await tx.volunteer.findUnique({ where: { userId } });
       if (vol) {

@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
-import { api } from "@/lib/api";
+import { RUNNER_AWAITING_RACE, api } from "@/lib/api";
 import { AlreadyRegisteredNotice, OtherRegistrationNotice } from "@/components/registration/RegistrationNotice";
 import { getRoleOption, registerPathForRole, type RoleValue } from "@/lib/auth/roles";
 import { authContext, getPendingRegistration, getSession, requireUser, type AppUser } from "@/lib/auth/session";
-import { PAY_PAGE, isPaid } from "@/lib/payments";
+import { PAY_PAGE, RUNNER_CHOOSE_RACE_PAGE, isPaid } from "@/lib/payments";
 
 /**
  * Shared check for every registration page (/register/runner, /register/volunteer, ...).
@@ -33,8 +33,12 @@ export async function guardRegistration(role: RoleValue): Promise<{ user: AppUse
 
     if (mine?.success && mine.data?.registered) {
       const { role: currentRole, status } = mine.data;
-      // A runner whose payment is still pending is sent to pay (their registration is already saved).
-      if (role === "RUNNER" && currentRole === "RUNNER" && !isPaid(status)) redirect(PAY_PAGE);
+      if (role === "RUNNER" && currentRole === "RUNNER") {
+        // Details saved with "choose my race later": the race is picked in the runner portal.
+        if (status === RUNNER_AWAITING_RACE) redirect(RUNNER_CHOOSE_RACE_PAGE);
+        // A runner whose payment is still pending is sent to pay (their registration is already saved).
+        if (!isPaid(status)) redirect(PAY_PAGE);
+      }
       if (currentRole === role) {
         return { user, notice: <AlreadyRegisteredNotice name={user.name} role={currentRole} status={status} /> };
       }

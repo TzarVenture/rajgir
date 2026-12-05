@@ -5,16 +5,27 @@ import {
   IsBoolean,
   IsArray,
   Matches,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateRunnerDto {
-  @ApiProperty({ example: '21.1 KM' })
+  @ApiPropertyOptional({
+    example: false,
+    description:
+      'True when the runner chooses their race later (from the runner portal). Only the personal details are saved: no race, price or place, and nothing to pay yet.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  raceLater?: boolean;
+
+  @ApiPropertyOptional({ example: '21.1 KM', description: 'Required unless raceLater is true; must be absent when it is.' })
+  @ValidateIf((o: CreateRunnerDto) => !o.raceLater)
   @IsString()
-  @IsNotEmpty()
-  categoryDistance: string;
+  @IsNotEmpty({ message: 'Choose a race category, or choose to pick your race later.' })
+  categoryDistance?: string;
 
   // Name, email and mobile are not accepted here: they come from the signed-in account (users table).
 
@@ -150,3 +161,29 @@ export class RegisterRunnerWithAccountDto {
   registration: CreateRunnerDto;
 }
 
+/**
+ * A runner who chose "pick my race later" enters a race from their portal. Their personal details
+ * were saved at registration; only the race choices are sent here (the API prices everything).
+ */
+export class ChooseRaceDto {
+  @ApiProperty({ example: '21.1 KM' })
+  @IsString()
+  @IsNotEmpty()
+  categoryDistance: string;
+
+  @ApiPropertyOptional({ example: ['hoodie'] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  selectedAddons?: string[];
+
+  @ApiPropertyOptional({ example: 'EARLYBIRD' })
+  @IsOptional()
+  @IsString()
+  couponCode?: string;
+
+  @ApiPropertyOptional({ example: '01:55', description: 'Expected finish time HH:MM (timed categories only).' })
+  @IsOptional()
+  @Matches(/^\d{1,2}:[0-5]\d$/, { message: 'Expected finish time must look like HH:MM' })
+  estimatedFinishTime?: string;
+}

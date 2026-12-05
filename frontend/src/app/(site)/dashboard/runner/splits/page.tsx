@@ -1,9 +1,10 @@
 import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { LuArrowLeft, LuTimer, LuFlag } from "react-icons/lu";
+import { LuArrowLeft, LuTimer } from "react-icons/lu";
 import type { ApiRunnerRegistration } from "@/lib/api";
 import { loadRunnerDashboard } from "@/lib/dashboardData";
+import { ChooseRaceFirst } from "@/components/dashboard/runner/RaceNotChosen";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { authContext, requireUser } from "@/lib/auth/session";
 import {
@@ -38,6 +39,7 @@ export default async function RunnerSplitsPage() {
     : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
 
   if (load.kind === "not-registered") return <RegistrationMissing roleLabel="Runner" registerHref="/register/runner" />;
+  if (load.kind === "awaiting-race") return <ChooseRaceFirst feature="race-day schedule and results" />;
   if (load.kind !== "ok") {
     return (
       <Notice tone="error" title="We could not load your race data">

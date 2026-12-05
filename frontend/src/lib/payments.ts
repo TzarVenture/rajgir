@@ -3,6 +3,9 @@ import type { ApiPaymentOrder } from "@/lib/api";
 /** Where a runner with an unpaid registration goes to pay. */
 export const PAY_PAGE = "/register/runner/pay";
 
+/** Where a runner who registered with "choose my race later" picks their race (then pays as usual). */
+export const RUNNER_CHOOSE_RACE_PAGE = "/dashboard/runner/race";
+
 /** Only CONFIRMED means paid. PENDING, anything else and a missing status all mean "not paid yet". */
 export const isPaid = (paymentStatus?: string | null): boolean => paymentStatus === "CONFIRMED";
 

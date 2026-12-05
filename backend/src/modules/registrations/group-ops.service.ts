@@ -5,13 +5,13 @@ import {
   Injectable,
   Logger,
   NotFoundException,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Prisma, RegistrationSource, Role } from '@prisma/client';
 import { ageOnRaceDay } from '../../common/constants/event';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SupabaseService } from '../supabase/supabase.service';
 import { reserveCategoryPlaces } from '../runners/race-capacity';
+import { registrationClosedMessage, registrationState } from '../runners/registration-window';
 import { quoteCategory } from '../runners/pricing';
 import {
   IDENTITY_SELECT,
@@ -207,10 +207,13 @@ export class GroupOpsService {
 
     const seenEmails = new Set<string>();
     const seenPhones = new Set<string>();
-    const activeCategories = await this.prisma.eventCategoryConfig.findMany({
-      where: { isActive: true },
-      orderBy: { fee: 'desc' },
-    });
+    // Categories taking entries now: active and inside their registration window.
+    const activeCategories = (
+      await this.prisma.eventCategoryConfig.findMany({
+        where: { isActive: true },
+        orderBy: { fee: 'desc' },
+      })
+    ).filter((c) => registrationState(c) === 'OPEN');
     const availableLabels = activeCategories.map((c) => c.distance).join(', ') || 'none';
 
     const prepared = inputs.map((dto, index) => {
@@ -459,6 +462,8 @@ export class GroupOpsService {
     if (categoryChanged) {
       const cat = await this.prisma.eventCategoryConfig.findUnique({ where: { distance: dto.categoryDistance!.trim() } });
       if (!cat || !cat.isActive) throw new BadRequestException('Invalid or inactive race category.');
+      const closed = registrationClosedMessage(cat.distance, cat);
+      if (closed) throw new BadRequestException(closed);
       nextCategoryId = cat.id;
       nextDistance = cat.distance;
       nextRaceTitle = cat.title;

@@ -15,5 +15,5 @@ export async function loadRaceCategories(): Promise<{ ok: boolean; categories: R
   const res = await api.events.listCached(RACE_CATEGORIES_TAG).catch(() => null);
   if (!res?.success || !Array.isArray(res.data)) return { ok: false, categories: [] };
   const open = (res.data as PublicRaceCategory[]).filter((c) => c.isActive);
-  return { ok: true, categories: sortCategories(open).map(toRaceCategoryView) };
+  return { ok: true, categories: sortCategories(open).map((c) => toRaceCategoryView(c)) };
 }

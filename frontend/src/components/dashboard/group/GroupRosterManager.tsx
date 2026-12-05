@@ -89,10 +89,9 @@ export function GroupRosterManager({
   const router = useRouter();
   const [runners, setRunners] = useState<ApiManagedRunner[]>(initial.runners);
   const [quota, setQuota] = useState(initial.quota);
-  // Categories a runner can be added to (open and not full); the server re-checks age, capacity and
-  // open/closed on every add and edit.
-  const bookable = categories.filter((c) => !c.soldOut);
-  const availableDistances = bookable.map((c) => c.distance);
+  // Categories a runner can be added to (open, inside the registration window and not full); the
+  // server re-checks age, capacity and the window on every add and edit.
+  const availableDistances = categories.filter((c) => c.bookable).map((c) => c.distance);
   const timedDistances = new Set(categories.filter((c) => c.isTimed).map((c) => c.distance));
   const categoryLabel = (distance: string) => {
     const c = categories.find((x) => x.distance === distance);

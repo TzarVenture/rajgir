@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { AccountStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SupabaseService } from '../supabase/supabase.service';
+import { registrationState } from '../runners/registration-window';
 import { IDENTITY_SELECT, cleanNamePart, displayName, identityOf, normalizeEmail, normalizeMobile } from '../users/users.service';
 import type {
   AppealType,
@@ -68,6 +69,7 @@ export class AdminService {
       runnersByCategory,
       tshirtCounts,
       allCategories,
+      runnersAwaitingRace,
     ] = await Promise.all([
       this.prisma.runnerRegistration.count(),
       this.prisma.runnerRegistration.count({ where: { kitCollectedAt: { not: null } } }),
@@ -92,11 +94,14 @@ export class AdminService {
       this.prisma.runnerRegistration.groupBy({ by: ['raceCategoryId'], _count: { id: true } }),
       this.prisma.runnerRegistration.groupBy({ by: ['tshirtSize'], _count: { id: true } }),
       this.prisma.eventCategoryConfig.findMany({ select: { id: true, distance: true } }),
+      this.prisma.runnerDraft.count(),
     ]);
     const distanceById = new Map(allCategories.map((c) => [c.id, c.distance]));
 
     return {
       totalRunners: runnersCount,
+      /** Runners who registered with "choose my race later" and have not picked a race yet (not in totalRunners). */
+      runnersAwaitingRace,
       kitsCollectedCount,
       totalVolunteers: volunteersCount,
       totalInfluencers: influencersCount,
@@ -308,6 +313,7 @@ export class AdminService {
 
     await this.prisma.$transaction(async (tx) => {
       await tx.runnerRegistration.deleteMany({ where: { userId } });
+      await tx.runnerDraft.deleteMany({ where: { userId } });
       const vol = await tx.volunteer.findUnique({ where: { userId } });
       if (vol) {
         await tx.volunteerAttendance.deleteMany({ where: { volunteerId: vol.id } });
@@ -561,10 +567,12 @@ export class AdminService {
   }
 
   /**
-   * Public list for the website (home page, races page, registration, organisation rosters): open
-   * categories only, longest first, with the places still available. Internal counts are not exposed.
+   * Public list for the website (home page, races page, registration, organisation rosters): active
+   * categories only, longest first, with the places still available and the registration window.
+   * A category outside its window is still listed (the website shows "opens on" / "registration
+   * closed") but `registrationState` says it takes no entries. Internal counts are not exposed.
    */
-  async listPublicEventCategories() {
+  async listPublicEventCategories(now: Date = new Date()) {
     const all = await this.listEventCategories();
     return all
       .filter((ev) => ev.isActive)
@@ -572,6 +580,7 @@ export class AdminService {
       .map(({ registrationsCount, createdAt: _c, updatedAt: _u, ...c }) => ({
         ...c,
         spotsLeft: Math.max(0, c.capacity - registrationsCount),
+        registrationState: registrationState(c, now),
       }));
   }
 
@@ -588,7 +597,13 @@ export class AdminService {
       capacity: dto.capacity,
       isTimed: dto.isTimed,
       isActive: dto.isActive,
+      // Absent = keep the current value; null = no limit on that side.
+      ...(dto.registrationOpensAt !== undefined ? { registrationOpensAt: dto.registrationOpensAt ? new Date(dto.registrationOpensAt) : null } : {}),
+      ...(dto.registrationClosesAt !== undefined ? { registrationClosesAt: dto.registrationClosesAt ? new Date(dto.registrationClosesAt) : null } : {}),
     };
+    if (fields.registrationOpensAt && fields.registrationClosesAt && fields.registrationOpensAt >= fields.registrationClosesAt) {
+      throw new BadRequestException('Registration must open before it closes.');
+    }
 
     try {
       const rec = dto.id
@@ -746,6 +761,9 @@ export class AdminService {
     let recipientCount = 0;
     if (dto.audience === 'ALL_RUNNERS') {
       recipientCount = await this.prisma.runnerRegistration.count();
+    } else if (dto.audience === 'RUNNERS_AWAITING_RACE') {
+      // Reminder audience: runners who chose "pick my race later" and have not picked one yet.
+      recipientCount = await this.prisma.runnerDraft.count();
     } else if (dto.audience === 'VOLUNTEERS') {
       recipientCount = await this.prisma.volunteer.count();
     } else {

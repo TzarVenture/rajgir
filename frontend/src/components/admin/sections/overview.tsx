@@ -65,6 +65,8 @@ export function DashboardSection({ overview, runners }: { overview: ApiAdminOver
     { label: "50+ runner quota appeals", count: overview.pendingQuotaAppealsCount, href: "/admin/approvals" },
     { label: "Open incidents and SOS alerts", count: overview.openIncidentsCount, href: "/admin/live-race" },
     { label: "Kits not yet collected", count: Math.max(0, overview.totalRunners - overview.kitsCollectedCount), href: "/admin/check-ins" },
+    // Signed up as runners but have not picked a race: remind them (campaign audience "Runners who have not chosen a race yet").
+    { label: "Runners yet to choose a race", count: overview.runnersAwaitingRace ?? 0, href: "/admin/notifications" },
   ];
   return (
     <div className="space-y-6">
