@@ -64,7 +64,7 @@ export function ProfileMenu({ name, role, status }: { name: string; role?: strin
         }`}
       >
         <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-b from-[#F0343C] to-[#CF1018] text-xs font-bold text-white">{initials}</span>
-        <span className="hidden max-w-[120px] truncate text-[13px] font-bold text-[#2B2417] lg:block">{name.split(" ")[0]}</span>
+        <span className="hidden max-w-[120px] truncate text-[13px] font-bold text-[#2B2417] sm:block">{name.split(" ")[0]}</span>
         <LuChevronDown className={`h-4 w-4 text-[#7A6A4F] transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
       </button>
 

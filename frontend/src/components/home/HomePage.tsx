@@ -17,7 +17,6 @@ import { RolesHub } from "@/components/home/RolesHub";
 import { Newsletter } from "@/components/home/Newsletter";
 import { Partners } from "@/components/home/Partners";
 import { RaceCategories } from "@/components/home/RaceCategories";
-import { QuickBand } from "@/components/home/QuickBand";
 import { WhyRajgir } from "@/components/home/WhyRajgir";
 import type { RaceCategoryView } from "@/lib/raceCategory";
 
@@ -45,7 +44,6 @@ export function HomePage({ categories, categoriesAvailable }: { categories: Race
         <HeroBento categories={categories} />
         <FactsMarquee />
 
-        <QuickBand categories={categories} />
         <RaceCategories categories={categories} available={categoriesAvailable} />
         <RolesHub categories={categories} />
         <HowItWorks />
