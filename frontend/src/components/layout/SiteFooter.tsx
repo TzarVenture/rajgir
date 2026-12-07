@@ -6,8 +6,10 @@ import { usePathname } from "next/navigation";
 import { FaFacebookF, FaInstagram, FaYoutube } from "react-icons/fa";
 import { FaXTwitter } from "react-icons/fa6";
 import { LuArrowRight, LuCalendarDays, LuChevronDown, LuMail, LuMapPin } from "react-icons/lu";
+import { useHeaderUser } from "@/components/layout/HeaderAuth";
 import { EVENT } from "@/lib/event";
 import { FOOTER_GROUPS } from "@/lib/navigation";
+import { MEMBER_HOME } from "@/lib/navigation/memberNav";
 
 const SOCIALS = [
   { label: "Instagram", href: "https://www.instagram.com/rajgirmarathon", Icon: FaInstagram },
@@ -26,9 +28,11 @@ const LINK = "text-[14px] leading-6 text-white/70 transition-colors hover:text-w
  */
 export default function SiteFooter() {
   const pathname = usePathname();
+  const user = useHeaderUser();
   const [open, setOpen] = useState<string | null>(null);
   const year = new Date().getFullYear();
   const showCta = pathname !== "/";
+  const logoHref = user ? MEMBER_HOME : "/";
 
   return (
     <footer className="w-full bg-[#111111] text-white">
@@ -55,7 +59,7 @@ export default function SiteFooter() {
         <div className="grid gap-10 lg:grid-cols-12">
           {/* Brand, contact, socials */}
           <div className="lg:col-span-4">
-            <Link href="/" aria-label="Rajgir Marathon home" className="inline-flex">
+            <Link href={logoHref} aria-label="Rajgir Marathon home" className="inline-flex">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/images/rajgir_new_logo.png" alt="Rajgir Marathon" className="h-20 w-auto object-contain sm:h-24" />
             </Link>

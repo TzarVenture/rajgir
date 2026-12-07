@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LuArrowRight, LuCalendarDays, LuClock, LuFlag, LuMapPin, LuMegaphone, LuMountain, LuTicket } from "react-icons/lu";
+import { LuArrowRight, LuCalendarDays, LuClock, LuMapPin, LuMegaphone, LuMountain, LuTicket } from "react-icons/lu";
 import SiteHeader from "@/components/layout/SiteHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
 import { Countdown } from "@/components/home/Countdown";
@@ -66,8 +66,8 @@ export default async function RacesPage() {
           </section>
 
           {/* Your race */}
-          <section aria-label="Your race" className="mt-6">
-            {registeredRunner ? (
+          {registeredRunner ? (
+            <section aria-label="Your race" className="mt-6">
               <Card className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-3">
                   <span className="mt-0.5 flex h-10 w-10 items-center justify-center rounded-full bg-[#FBF3E0] text-[#B7791F]">
@@ -82,23 +82,8 @@ export default async function RacesPage() {
                   Open my dashboard
                 </LinkButton>
               </Card>
-            ) : (
-              <Card className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start gap-3">
-                  <span className="mt-0.5 flex h-10 w-10 items-center justify-center rounded-full bg-[#FBF3E0] text-[#B7791F]">
-                    <LuFlag className="h-5 w-5" aria-hidden />
-                  </span>
-                  <div>
-                    <p className="font-bold text-charcoal-900">Choose your race</p>
-                    <p className="text-sm text-charcoal-600">Pick a distance below and register in a few minutes.</p>
-                  </div>
-                </div>
-                <LinkButton href="/register/runner" variant="primary" size="md" iconRight={LuArrowRight}>
-                  Register as a runner
-                </LinkButton>
-              </Card>
-            )}
-          </section>
+            </section>
+          ) : null}
 
           {/* Categories */}
           <section aria-labelledby="categories" className="mt-10">
