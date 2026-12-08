@@ -30,6 +30,13 @@ export interface ChatChannel {
   peer: { id: string; name: string } | null;
   /** DIRECT only: when the other person last read the chat (read ticks). */
   peerReadAt: string | null;
+  /** DIRECT only: newest message shown as the list preview (body is null when it was removed). */
+  lastMessage: { body: string | null; at: string; mine: boolean } | null;
+}
+
+export interface ChatBlocked {
+  id: string;
+  name: string;
 }
 
 export interface ChatPerson {

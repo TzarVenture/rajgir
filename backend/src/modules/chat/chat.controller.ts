@@ -98,6 +98,12 @@ export class ChatController {
     await this.chat.block(auth.dbUser.id, dto.userId);
   }
 
+  @Get('blocks')
+  @ApiOperation({ summary: 'People I have blocked' })
+  blocked(@CurrentUser() auth: AuthContext) {
+    return this.chat.blockedPeople(auth.dbUser.id);
+  }
+
   @Delete('blocks/:userId')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Unblock a person' })

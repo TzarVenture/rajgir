@@ -291,4 +291,28 @@ describe('ChatService: replies, clearing, reports, unread, receipts', () => {
     await chat.block(c.id, a.id);
     assert.deepEqual(await chat.directPeerIds(a.id), [b.id]);
   });
+
+  it('lists chats newest first with a last-message preview, and lists who I blocked', async () => {
+    const { db, chat, a, b } = await dm();
+    const c = db.addUser('Chitra');
+    const ab = (await chat.openDirect(a.id, b.id)).channelId;
+    const ac = (await chat.openDirect(a.id, c.id)).channelId;
+    await chat.send(a.id, ab, 'older');
+    await new Promise((r) => setTimeout(r, 5));
+    await chat.send(c.id, ac, 'newer from Chitra');
+
+    const { directs } = await chat.listChannels(a.id);
+    assert.deepEqual(directs.map((d) => d.id), [ac, ab]);
+    assert.equal(directs[0].lastMessage?.body, 'newer from Chitra');
+    assert.equal(directs[0].lastMessage?.mine, false);
+    assert.equal(directs[1].lastMessage?.mine, true);
+
+    await chat.clearChat(a.id, ab);
+    assert.equal((await chat.listChannels(a.id)).directs.find((d) => d.id === ab)?.lastMessage, null);
+
+    await chat.block(a.id, c.id);
+    assert.deepEqual((await chat.blockedPeople(a.id)).map((p) => p.id), [c.id]);
+    await chat.unblock(a.id, c.id);
+    assert.deepEqual(await chat.blockedPeople(a.id), []);
+  });
 });

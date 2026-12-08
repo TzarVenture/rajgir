@@ -95,7 +95,21 @@ export class FakeChatPrisma {
   }
 
   /** The unread-count query: values are [userId, ...channelIds, userId] (see ChatService.unreadByChannel). */
-  $queryRaw = async (sql: { values: unknown[] }) => {
+  $queryRaw = async (sql: { values: unknown[]; sql?: string }) => {
+    if (String(sql.sql ?? '').includes('DISTINCT ON')) {
+      // Newest visible message per chat: values are [userId, ...channelIds].
+      const uid = sql.values[0] as string;
+      const rows: any[] = [];
+      for (const id of sql.values.slice(1) as string[]) {
+        const member = this.members.find((m) => m.channelId === id && m.userId === uid);
+        if (!member) continue;
+        const newest = this.messages
+          .filter((m) => m.channelId === id && (!member.clearedAt || m.createdAt > member.clearedAt))
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+        if (newest) rows.push({ channel_id: id, body: newest.body, created_at: newest.createdAt, sender_id: newest.senderId, deleted_at: newest.deletedAt });
+      }
+      return rows;
+    }
     const userId = sql.values[0] as string;
     const channelIds = sql.values.slice(1, -1) as string[];
     const rows: { channel_id: string; n: number }[] = [];
@@ -120,7 +134,10 @@ export class FakeChatPrisma {
   };
 
   chatBlock = {
-    findMany: async ({ where }: any) => this.blocks.filter((b) => where.OR.some((o: any) => (o.blockerId && o.blockerId === b.blockerId) || (o.blockedId && o.blockedId === b.blockedId))),
+    findMany: async ({ where }: any) =>
+      where.blockerId
+        ? this.blocks.filter((b) => b.blockerId === where.blockerId).map((b) => ({ ...b, blocked: this.users.find((u) => u.id === b.blockedId) }))
+        : this.blocks.filter((b) => where.OR.some((o: any) => (o.blockerId && o.blockerId === b.blockerId) || (o.blockedId && o.blockedId === b.blockedId))),
     findFirst: async ({ where }: any) => this.blocks.find((b) => where.OR.some((o: any) => o.blockerId === b.blockerId && o.blockedId === b.blockedId)) ?? null,
     upsert: async ({ create }: any) => {
       if (!this.blocks.some((b) => b.blockerId === create.blockerId && b.blockedId === create.blockedId)) this.blocks.push(create);

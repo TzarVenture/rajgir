@@ -16,6 +16,7 @@ describe("chat proxy allow-list", () => {
     assert.deepEqual(resolveChatCall("DELETE", ["messages", ID], q()), { method: "DELETE", endpoint: `chat/messages/${ID}` });
     assert.deepEqual(resolveChatCall("GET", ["people"], q("q=asha")), { method: "GET", endpoint: "chat/people?q=asha" });
     assert.deepEqual(resolveChatCall("GET", ["unread"], q()), { method: "GET", endpoint: "chat/unread" });
+    assert.deepEqual(resolveChatCall("GET", ["blocks"], q()), { method: "GET", endpoint: "chat/blocks" });
     assert.deepEqual(resolveChatCall("POST", ["channels", ID, "clear"], q()), { method: "POST", endpoint: `chat/channels/${ID}/clear` });
     assert.deepEqual(resolveChatCall("POST", ["channels", ID, "report"], q()), { method: "POST", endpoint: `chat/channels/${ID}/report` });
   });
