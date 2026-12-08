@@ -1,4 +1,4 @@
-import type { ChatChannel, ChatMessage, ChatPerson } from "./types";
+import type { ChatBlocked, ChatChannel, ChatMessage, ChatPerson } from "./types";
 
 /** Calls the chat API through app/api/chat (browser side). Throws Error with a readable message on failure. */
 async function call<T>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<T> {
@@ -28,6 +28,7 @@ export const chatApi = {
   clear: (channelId: string) => call<void>("POST", `channels/${channelId}/clear`, {}),
   report: (channelId: string, reason: string, description?: string) => call<{ id: string }>("POST", `channels/${channelId}/report`, { reason, description }),
   unread: () => call<{ unread: number }>("GET", "unread"),
+  blocked: () => call<ChatBlocked[]>("GET", "blocks"),
   block: (userId: string) => call<void>("POST", "blocks", { userId }),
   unblock: (userId: string) => call<void>("DELETE", `blocks/${userId}`),
   remove: (messageId: string) => call<void>("DELETE", `messages/${messageId}`),

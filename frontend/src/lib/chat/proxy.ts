@@ -24,6 +24,7 @@ const RULES: Rule[] = [
   { method: "POST", path: new RegExp(`^channels/${UUID}/report$`) },
   { method: "POST", path: /^direct$/ },
   { method: "GET", path: /^people$/, query: ["q"] },
+  { method: "GET", path: /^blocks$/ },
   { method: "POST", path: /^blocks$/ },
   { method: "DELETE", path: new RegExp(`^blocks/${UUID}$`) },
   { method: "DELETE", path: new RegExp(`^messages/${UUID}$`) },

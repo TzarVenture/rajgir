@@ -50,6 +50,13 @@ export default function Composer({ disabled, reply, onCancelReply, onSend, onTyp
     [],
   );
 
+  /** Grow the box with its text (up to its max height). */
+  function autoGrow(el: HTMLTextAreaElement | null) {
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }
+
   function signalTyping() {
     const now = Date.now();
     if (now - lastTyping.current > TYPING_REPEAT_MS) {
@@ -73,6 +80,7 @@ export default function Composer({ disabled, reply, onCancelReply, onSend, onTyp
     setEmojiOpen(false);
     onSend(body);
     setText("");
+    if (boxRef.current) boxRef.current.style.height = "auto";
   }
 
   function insertEmoji(emoji: string) {
@@ -94,16 +102,17 @@ export default function Composer({ disabled, reply, onCancelReply, onSend, onTyp
         e.preventDefault();
         submit();
       }}
-      className="relative border-t border-[var(--rd-line)] bg-white px-4 py-3 sm:px-6"
+      className="relative shrink-0 border-t border-[var(--rd-line)] bg-white px-3 py-3 sm:px-6"
     >
+      <div className="w-full">
       {reply ? (
         <div className="mb-2">
           <ReplyQuote reply={reply.preview} senderLabel={reply.label} onCancel={onCancelReply} />
         </div>
       ) : null}
       {emojiOpen ? (
-        <div className="absolute bottom-full left-4 sm:left-6 z-20 mb-2 overflow-hidden rounded-xl border border-[var(--rd-line)] shadow-lg">
-          <EmojiPicker onEmojiClick={(d) => insertEmoji(d.emoji)} width={300} height={350} lazyLoadEmojis skinTonesDisabled previewConfig={{ showPreview: false }} />
+        <div className="absolute bottom-full left-0 z-20 mb-2 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-[var(--rd-line)] shadow-lg">
+          <EmojiPicker onEmojiClick={(d) => insertEmoji(d.emoji)} width="100%" height={350} lazyLoadEmojis skinTonesDisabled previewConfig={{ showPreview: false }} />
         </div>
       ) : null}
       <div className="flex items-end gap-2">
@@ -121,6 +130,7 @@ export default function Composer({ disabled, reply, onCancelReply, onSend, onTyp
           value={text}
           onChange={(e) => {
             setText(e.target.value.slice(0, MAX_MESSAGE_LENGTH));
+            autoGrow(e.target);
             if (e.target.value.trim()) signalTyping();
             else stopTyping();
           }}
@@ -154,6 +164,7 @@ export default function Composer({ disabled, reply, onCancelReply, onSend, onTyp
           {text.length}/{MAX_MESSAGE_LENGTH}
         </p>
       ) : null}
+      </div>
     </form>
   );
 }

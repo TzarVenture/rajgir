@@ -43,6 +43,8 @@ export interface ChatChannelView {
   peer: { id: string; name: string } | null;
   /** DIRECT only: when the other person last read this chat (drives the read ticks). */
   peerReadAt: string | null;
+  /** DIRECT only: the newest message I can see (for the list preview); null for an empty chat. */
+  lastMessage: { body: string | null; at: string; mine: boolean } | null;
 }
 
 type SenderRow = { id: string; firstName: string; lastName: string; role: Role | null } | null;
@@ -131,6 +133,7 @@ export class ChatService {
       : [];
     const peerOf = new Map(peers.map((p) => [p.channelId, { id: p.user.id, name: fullName(p.user), readAt: p.lastReadAt }]));
     const unread = await this.unreadByChannel(userId, ids);
+    const last = await this.lastMessages(userId, directIds);
 
     const views = channels.map(
       (c): ChatChannelView => ({
@@ -142,9 +145,26 @@ export class ChatService {
         unread: unread.get(c.id) ?? 0,
         peer: peerOf.has(c.id) ? { id: peerOf.get(c.id)!.id, name: peerOf.get(c.id)!.name } : null,
         peerReadAt: c.kind === 'DIRECT' ? (peerOf.get(c.id)?.readAt.toISOString() ?? null) : null,
+        lastMessage: last.get(c.id) ?? null,
       }),
     );
-    return { channels: views.filter((v) => v.kind !== 'DIRECT'), directs: views.filter((v) => v.kind === 'DIRECT') };
+    // Newest conversation first; chats with no messages yet go last.
+    const directs = views.filter((v) => v.kind === 'DIRECT').sort((a, b) => (b.lastMessage?.at ?? '').localeCompare(a.lastMessage?.at ?? ''));
+    return { channels: views.filter((v) => v.kind !== 'DIRECT'), directs };
+  }
+
+  /** The newest visible message of each given chat in one query (messages before "Clear chat" are not shown). */
+  private async lastMessages(userId: string, channelIds: string[]): Promise<Map<string, { body: string | null; at: string; mine: boolean }>> {
+    if (channelIds.length === 0) return new Map();
+    const rows = await this.prisma.$queryRaw<{ channel_id: string; body: string; created_at: Date; sender_id: string | null; deleted_at: Date | null }[]>(Prisma.sql`
+      SELECT DISTINCT ON (m.channel_id) m.channel_id, m.body, m.created_at, m.sender_id, m.deleted_at
+      FROM chat_messages m
+      JOIN chat_members cm ON cm.channel_id = m.channel_id AND cm.user_id = ${userId}::uuid
+      WHERE m.channel_id IN (${Prisma.join(channelIds.map((id) => Prisma.sql`${id}::uuid`))})
+        AND (cm.cleared_at IS NULL OR m.created_at > cm.cleared_at)
+      ORDER BY m.channel_id, m.created_at DESC
+    `);
+    return new Map(rows.map((r) => [r.channel_id, { body: r.deleted_at ? null : r.body, at: new Date(r.created_at).toISOString(), mine: r.sender_id === userId }]));
   }
 
   /**
@@ -396,6 +416,17 @@ export class ChatService {
       create: { blockerId: userId, blockedId: targetId },
       update: {},
     });
+  }
+
+  /** People I have blocked, newest first (so they can be unblocked). */
+  async blockedPeople(userId: string): Promise<{ id: string; name: string }[]> {
+    await this.actor(userId);
+    const rows = await this.prisma.chatBlock.findMany({
+      where: { blockerId: userId },
+      orderBy: { createdAt: 'desc' },
+      select: { blocked: { select: { id: true, firstName: true, lastName: true } } },
+    });
+    return rows.map((r) => ({ id: r.blocked.id, name: fullName(r.blocked) }));
   }
 
   async unblock(userId: string, targetId: string): Promise<void> {
