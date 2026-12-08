@@ -5,7 +5,7 @@ import { AuthContext, CurrentUser } from '../../common/decorators/current-user.d
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/guards/roles.guard';
 import { RunnersService } from './runners.service';
-import { CreateRunnerDto, RegisterRunnerWithAccountDto } from './dto/create-runner.dto';
+import { ChooseRaceDto, CreateRunnerDto, RegisterRunnerWithAccountDto } from './dto/create-runner.dto';
 import { AllotBibDto, AutoAllotBibsDto, BulkAllotBibsDto, KitCollectedDto, UpdateMedicalDto, UpdateRunnerProfileDto, UpsertResultDto } from './dto/runner-ops.dto';
 
 @ApiTags('Runners')
@@ -24,7 +24,7 @@ export class RunnersController {
 
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Register the signed-in user as a runner' })
+  @ApiOperation({ summary: 'Register the signed-in user as a runner (with a race, or with raceLater to choose it from the portal)' })
   registerRunner(@CurrentUser() auth: AuthContext, @Body() dto: CreateRunnerDto) {
     return this.runnersService.registerRunner(auth.dbUser.id, dto);
   }
@@ -34,6 +34,14 @@ export class RunnersController {
   @ApiOperation({ summary: 'My runner registration, bib, kit status and result' })
   getMine(@CurrentUser() auth: AuthContext) {
     return this.runnersService.getMine(auth.dbUser.id);
+  }
+
+  @Post('me/race')
+  @Roles(Role.RUNNER)
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Choose my race (runners who registered with "choose my race later"); payment follows' })
+  chooseRace(@CurrentUser() auth: AuthContext, @Body() dto: ChooseRaceDto) {
+    return this.runnersService.chooseRace(auth.dbUser.id, dto);
   }
 
   @Patch('me/medical')

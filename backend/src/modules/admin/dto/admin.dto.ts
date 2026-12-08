@@ -5,6 +5,7 @@ import {
   IsEmail,
   IsIn,
   IsInt,
+  IsISO8601,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -214,6 +215,24 @@ export class UpsertEventCategoryDto {
   @ApiProperty()
   @IsBoolean()
   isActive: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: '2027-01-01T10:00:00+05:30',
+    description: 'When registration opens (ISO 8601). Null = open as soon as the category is active. Omit to keep the current value.',
+  })
+  @IsOptional()
+  @IsISO8601({ strict: true }, { message: 'Registration opening must be a date and time.' })
+  registrationOpensAt?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: '2027-10-31T23:59:00+05:30',
+    description: 'When registration closes (ISO 8601). Null = stays open until paused or full. Omit to keep the current value.',
+  })
+  @IsOptional()
+  @IsISO8601({ strict: true }, { message: 'Registration closing must be a date and time.' })
+  registrationClosesAt?: string | null;
 }
 
 export class CreatePaymentDto {
@@ -360,8 +379,8 @@ export class CreateNotificationDto {
   @IsIn(['EMAIL', 'SMS', 'WHATSAPP', 'PUSH'])
   channel: string;
 
-  @ApiProperty({ enum: ['ALL_RUNNERS', 'VOLUNTEERS', 'ALL_USERS'] })
-  @IsIn(['ALL_RUNNERS', 'VOLUNTEERS', 'ALL_USERS'])
+  @ApiProperty({ enum: ['ALL_RUNNERS', 'RUNNERS_AWAITING_RACE', 'VOLUNTEERS', 'ALL_USERS'] })
+  @IsIn(['ALL_RUNNERS', 'RUNNERS_AWAITING_RACE', 'VOLUNTEERS', 'ALL_USERS'])
   audience: string;
 
   @ApiProperty()

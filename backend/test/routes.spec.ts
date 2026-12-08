@@ -24,6 +24,16 @@ const EXPECTED_PUBLIC = [
   'POST /auth/verify-email',
   // Razorpay calls this without a session; it is authenticated by the HMAC signature over the raw body.
   'POST /payments/webhook',
+  // Public race categories for the home page, races page and registration forms (read-only).
+  'GET /events',
+  // Bootstrap of the first organizer account; guarded by ADMIN_SETUP_KEY and a 5/min rate limit.
+  'POST /auth/admin-setup',
+  // Staged sign-up (commit 594d0e5): the account and the role registration are created together, so
+  // these run before a session exists. Each validates its whole body and creates the account itself.
+  'POST /runners/register-with-account',
+  'POST /volunteers/register-with-account',
+  'POST /influencers/register-with-account',
+  'POST /registrations/:type/register-with-account',
 ];
 
 /** Every controller class compiled under src/modules. Discovered from disk so new controllers are covered automatically. */
@@ -67,14 +77,12 @@ describe('route exposure', () => {
 
   it('discovers the protected surface too (sanity check that controllers were loaded)', () => {
     const protectedRoutes = routes().filter((r) => !r.isPublic).map((r) => r.route);
-    for (const route of ['GET /auth/me', 'POST /auth/logout', 'POST /runners/register', 'GET /admin/overview', 'GET /registrations/me']) {
+    for (const route of ['GET /auth/me', 'POST /auth/logout', 'POST /runners/register', 'POST /runners/me/race', 'GET /admin/overview', 'GET /registrations/me']) {
       assert.ok(protectedRoutes.includes(route), `${route} must require a session`);
     }
   });
 
-  it('the removed staged sign-up endpoints do not exist', () => {
-    const all = routes().map((r) => r.route);
-    assert.ok(!all.some((r) => r.includes('with-account')), 'no *-with-account routes');
-    assert.ok(!all.includes('POST /auth/check-availability'));
+  it('the removed availability probe does not exist (it let anyone test which emails are registered)', () => {
+    assert.ok(!routes().some((r) => r.route === 'POST /auth/check-availability'));
   });
 });

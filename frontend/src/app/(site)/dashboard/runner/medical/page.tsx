@@ -25,7 +25,7 @@ export default async function RunnerMedicalPage() {
     : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
 
   if (load.kind === "not-registered") return <RegistrationMissing roleLabel="Runner" registerHref="/register/runner" />;
-  if (load.kind !== "ok") {
+  if (load.kind !== "ok" && load.kind !== "awaiting-race") {
     return (
       <Notice tone="error" title="We could not load your medical profile">
         {load.kind === "error" ? load.message : "This account holds a different registration."} If this keeps happening, contact{" "}
@@ -35,7 +35,8 @@ export default async function RunnerMedicalPage() {
   }
 
   const r: ApiRunnerRegistration = load.data;
-  const limited = load.limited;
+  // While the race is not chosen yet these are the saved details (editable the same way).
+  const limited = load.kind === "ok" && load.limited;
 
   return (
     <div className="space-y-6 lg:space-y-8">

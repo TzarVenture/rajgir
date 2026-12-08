@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { LuArrowRight, LuChevronDown, LuLogOut } from "react-icons/lu";
+import { LuArrowRight, LuChevronDown, LuLogOut, LuX } from "react-icons/lu";
 import { logout } from "@/app/actions/auth";
 import { roleLabel } from "@/lib/auth/roles";
 import { AUDIENCES, MEGA_MENUS, UTILITY_LINKS } from "@/lib/navigation";
@@ -59,10 +59,21 @@ export function MobileDrawer({ open, onClose, user }: { open: boolean; onClose: 
   const heading = "px-1 pb-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#6B7280]";
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[58px] z-50 sm:top-[66px] xl:hidden" role="dialog" aria-modal="true" aria-label="Site menu">
+    <div className="fixed inset-0 z-50 xl:hidden" role="dialog" aria-modal="true" aria-label="Site menu">
       <button type="button" aria-label="Close menu" className="absolute inset-0 h-full w-full cursor-default bg-[#111827]/45" onClick={onClose} />
       <div className="rj-drawer-in absolute inset-y-0 right-0 flex w-full flex-col bg-white shadow-2xl sm:max-w-[420px]">
-        <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-4">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#EFE6D2] px-4 sm:h-16">
+          <span className="text-sm font-extrabold uppercase tracking-wider text-[#111827]">Menu</span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close navigation menu"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-[#111827] transition-colors hover:bg-[#F3F4F6] hover:text-[#E31B23] focus:outline-none"
+          >
+            <LuX className="h-5 w-5" aria-hidden />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-4">
           {user ? (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-[#F8F8F6] p-3">
               <div className="min-w-0">

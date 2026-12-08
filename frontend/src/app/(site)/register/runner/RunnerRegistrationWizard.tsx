@@ -7,6 +7,7 @@ import Link from "next/link";
 import {
   LuArrowLeft,
   LuArrowRight,
+  LuCalendarClock,
   LuCircleCheck,
   LuClipboardCheck,
   LuHeartPulse,
@@ -22,7 +23,7 @@ import TShirtSizeModal from "./TShirtSizeModal";
 import OrderSummaryCard from "./OrderSummaryCard";
 import { submitRunnerRegistration } from "@/app/actions/registerRunner";
 import { AppUser } from "@/lib/auth/session";
-import { PAY_PAGE } from "@/lib/payments";
+import { PAY_PAGE, RUNNER_CHOOSE_RACE_PAGE } from "@/lib/payments";
 import {
   Badge,
   Button,
@@ -50,7 +51,10 @@ const STEPS = [
 
 interface RunnerRegistrationWizardProps {
   user?: AppUser;
-  /** Open race categories from the database (at least one). */
+  /**
+   * Active race categories from the database (may be empty, or none bookable right now). When no race
+   * can be entered, the runner can still register and choose their race later from the runner portal.
+   */
   categories: RaceCategoryView[];
 }
 
@@ -88,11 +92,13 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
   const accountEmail = user?.email || "";
   const accountPhone = user?.phone || "";
 
-  // Open race categories from the race_categories table (admin console > Events), loaded on the server
-  // by page.tsx. Fee, minimum age, cut-off, timing and places left all come from there; the API
-  // re-checks everything (price, age, open/closed, capacity) when the registration is submitted.
+  // Race categories from the race_categories table (admin console > Events), loaded on the server by
+  // page.tsx. Fee, minimum age, cut-off, timing, places left and the registration window all come from
+  // there; the API re-checks everything (price, age, open/closed, capacity) when the form is submitted.
   const categories = categoryList.map((c) => ({ ...c, cutoff: formatCutoff(c.cutoffMinutes) }));
-  const bookable = categories.filter((c) => !c.soldOut);
+  const bookable = categories.filter((c) => c.bookable);
+  /** No race can be entered right now: the only way forward is to choose the race later. */
+  const raceLaterOnly = bookable.length === 0;
 
   // Initial distance from the URL (e.g. ?distance=21.1 KM from the home page), else the first open race.
   const queryDist = (searchParams.get("distance") || searchParams.get("dist") || "").trim().toLowerCase();
@@ -101,10 +107,12 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
       (bookable.find((c) => c.distance.toLowerCase() === queryDist) ??
         bookable.find((c) => c.distance.toLowerCase().startsWith(queryDist)))) ||
     bookable[0] ||
-    categories[0];
+    null;
 
   const [currentStep, setCurrentStep] = useState(1);
-  const [selectedDistance, setSelectedDistance] = useState<string>(initialCategory.distance);
+  const [selectedDistance, setSelectedDistance] = useState<string>(initialCategory?.distance ?? "");
+  // "I'll choose my race later": the details are saved now, the race is picked from the runner portal.
+  const [raceLater, setRaceLater] = useState<boolean>(raceLaterOnly || searchParams.get("race") === "later");
 
   // Form State
   const [formData, setFormData] = useState({
@@ -135,11 +143,17 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
 
   // Age on race day: same rule as the API (lib/event.ts).
   const calculatedAge = formData.dateOfBirth ? ageOnRaceDay(formData.dateOfBirth) : 0;
-  const currentCategory = categories.find((c) => c.distance === selectedDistance) || categories[0];
-  const currentOps = currentCategory.ops;
+  /** The chosen race; null while the runner chooses their race later. */
+  const currentCategory = raceLater ? null : (bookable.find((c) => c.distance === selectedDistance) ?? null);
+  const currentOps = currentCategory?.ops ?? null;
   // Example finish time for the hint, at an easy 6 min/km over this category's distance.
-  const exampleMinutes = Math.round(currentOps.distanceKm * 6);
+  const exampleMinutes = Math.round((currentOps?.distanceKm ?? 0) * 6);
   const exampleFinish = `${Math.floor(exampleMinutes / 60)}:${String(exampleMinutes % 60).padStart(2, "0")}`;
+
+  const chooseRace = (distance: string) => {
+    setRaceLater(false);
+    setSelectedDistance(distance);
+  };
 
   // Coupon calculations
   const calculateDiscount = (gross: number, code: string): number => {
@@ -153,7 +167,7 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
     return sum + (item ? item.price : 0);
   }, 0);
 
-  const grossAmount = currentCategory.fee + addonsTotal;
+  const grossAmount = (currentCategory?.fee ?? 0) + addonsTotal;
   const discountAmount = calculateDiscount(grossAmount, formData.couponCode);
 
   const handleInputChange = (
@@ -187,9 +201,9 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
     const errors: Record<string, string> = {};
 
     if (step === 1) {
-      if (!selectedDistance) errors.distance = "Please select a category.";
+      if (!raceLater && !currentCategory) errors.distance = "Please select a race, or choose to pick your race later.";
       const eft = formData.estimatedFinishTime.trim();
-      if (currentOps.timed && eft) {
+      if (currentOps?.timed && eft) {
         const m = eft.match(/^(\d{1,2}):([0-5]\d)$/);
         const minutes = m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
         if (!m) errors.estimatedFinishTime = "Use H:MM, for example 2:05.";
@@ -205,7 +219,7 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
       if (!participantName) errors.identity = "Your account has no name. Please contact the help desk.";
       if (!formData.dateOfBirth) {
         errors.dateOfBirth = "Date of birth is required.";
-      } else if (calculatedAge < currentCategory.minAge) {
+      } else if (currentCategory && calculatedAge < currentCategory.minAge) {
         errors.dateOfBirth = `Minimum age for ${currentCategory.distance} is ${currentCategory.minAge} years (Your age on race day: ${calculatedAge}).`;
       }
       if (!formData.bibName.trim()) {
@@ -269,12 +283,9 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
     setGlobalError("");
 
     try {
-      const payload = {
-        distance: selectedDistance,
-        raceTitle: currentCategory.title,
-        baseFee: currentCategory.fee,
+      // Prices are not sent: the API computes them from the race, add-ons and coupon.
+      const details = {
         dateOfBirth: formData.dateOfBirth,
-        ageOnRaceDay: calculatedAge,
         gender: formData.gender,
         bibName: formData.bibName || initialFirstName.toUpperCase().slice(0, 16),
         bloodGroup: formData.bloodGroup,
@@ -288,18 +299,26 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
         pincode: formData.pincode,
         country: formData.country,
         runningClub: formData.runningClub || undefined,
-        selectedAddons: formData.selectedAddons,
-        grossAmount,
-        discountAmount,
-        netAmount: Math.max(1, grossAmount - discountAmount),
-        couponCode: formData.couponCode || undefined,
-        estimatedFinishTime: currentOps.timed ? formData.estimatedFinishTime.trim() || undefined : undefined,
         waiverAgreed: true,
       };
+      const payload =
+        raceLater || !currentCategory
+          ? { ...details, raceLater: true }
+          : {
+              ...details,
+              raceLater: false,
+              distance: currentCategory.distance,
+              selectedAddons: formData.selectedAddons,
+              couponCode: formData.couponCode || undefined,
+              estimatedFinishTime: currentCategory.isTimed ? formData.estimatedFinishTime.trim() || undefined : undefined,
+            };
 
       const result = await submitRunnerRegistration(payload);
 
-      if (result.success && result.registrationNumber) {
+      if (result.success && result.raceLater) {
+        // Details saved; the race is chosen from the runner portal (after email verification if required).
+        router.push(result.signedIn === false ? postRegistrationPath("RUNNER", false, accountEmail) : RUNNER_CHOOSE_RACE_PAGE);
+      } else if (result.success && result.registrationNumber) {
         // The registration is saved as pending; the next step is paying for it.
         router.push(result.signedIn === false ? postRegistrationPath("RUNNER", false, accountEmail) : PAY_PAGE);
       } else {
@@ -346,9 +365,9 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
           <div className="mb-5 flex items-center justify-between rounded-card border border-charcoal-200 bg-surface-soft p-3 lg:hidden">
             <div>
               <span className="block text-xs font-semibold text-charcoal-500">
-                Selected: {selectedDistance} ({currentCategory.title})
+                {currentCategory ? `Selected: ${currentCategory.distance} (${currentCategory.title})` : "Race: you will choose it later"}
               </span>
-              <span className="text-sm font-bold text-charcoal-900">Total: ₹{netPayable.toLocaleString()}</span>
+              <span className="text-sm font-bold text-charcoal-900">{currentCategory ? `Total: ₹${netPayable.toLocaleString()}` : "Nothing to pay now"}</span>
             </div>
             <Badge tone="neutral">Step {currentStep}/5</Badge>
           </div>
@@ -359,14 +378,21 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
               <StepHeader
                 icon={LuUser}
                 title="Choose your race category"
-                description="Select your preferred challenge. All timed categories include official RFID bib chips and verified e-certificates."
+                description="Select your preferred challenge, or save your details now and choose your race later from your runner portal."
               />
+
+              {raceLaterOnly ? (
+                <Notice tone="info" title={categories.length ? "No race is open for registration right now" : "Races have not been announced yet"}>
+                  You can still register today: save your runner details now and choose your race from your runner portal as soon as registration opens.
+                  We will remind you.
+                </Notice>
+              ) : null}
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2" role="group" aria-label="Race category">
                 {categories.map((cat) => {
-                  const isSelected = selectedDistance === cat.distance;
+                  const isSelected = !raceLater && selectedDistance === cat.distance && cat.bookable;
                   return (
-                    <ChoiceCard key={cat.id} selected={isSelected} disabled={cat.soldOut} onClick={() => setSelectedDistance(cat.distance)} className="flex flex-col justify-between">
+                    <ChoiceCard key={cat.id} selected={isSelected} disabled={!cat.bookable} onClick={() => chooseRace(cat.distance)} className="flex flex-col justify-between">
                       <div>
                         <div className="mb-3 flex items-center justify-between gap-2">
                           <Badge tone={isSelected ? "brand" : "neutral"}>{cat.badge}</Badge>
@@ -391,17 +417,39 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
 
                       <div className="mt-4 flex items-center justify-between border-t border-charcoal-200 pt-3 text-sm font-semibold">
                         <span className="text-charcoal-500">Cutoff: {cat.cutoff}</span>
-                        <span className={cat.soldOut ? "text-charcoal-500" : isSelected ? "text-brand-red" : "text-charcoal-600"}>
-                          {cat.soldOut ? "Sold out" : isSelected ? "Selected" : cat.spotsLeft <= 25 ? `Only ${cat.spotsLeft} left` : "Select category"}
+                        <span className={!cat.bookable ? "text-charcoal-500" : isSelected ? "text-brand-red" : "text-charcoal-600"}>
+                          {cat.unavailableLabel ?? (isSelected ? "Selected" : cat.spotsLeft <= 25 ? `Only ${cat.spotsLeft} left` : "Select category")}
                         </span>
                       </div>
                     </ChoiceCard>
                   );
                 })}
+
+                <ChoiceCard selected={raceLater} onClick={() => setRaceLater(true)} className="flex flex-col justify-between">
+                  <div>
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <Badge tone={raceLater ? "brand" : "neutral"}>Decide later</Badge>
+                      <LuCalendarClock className="h-5 w-5 text-charcoal-500" aria-hidden />
+                    </div>
+                    <span className="font-barlow text-[32px] font-bold leading-none text-charcoal-900">Choose later</span>
+                    <p className="mb-3 mt-1 text-sm font-bold text-charcoal-700">I&apos;ll pick my race from my runner portal</p>
+                    <ul className="space-y-1.5 border-t border-charcoal-200 pt-3 text-sm text-charcoal-600">
+                      {["Save your runner details today", "Nothing to pay until you pick a race", "Places are not held until you pick a race"].map((line) => (
+                        <li key={line} className="flex items-start gap-2">
+                          <LuCircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" aria-hidden />
+                          <span>{line}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="mt-4 border-t border-charcoal-200 pt-3 text-sm font-semibold">
+                    <span className={raceLater ? "text-brand-red" : "text-charcoal-600"}>{raceLater ? "Selected" : "Choose my race later"}</span>
+                  </div>
+                </ChoiceCard>
               </div>
               <FieldMessage error={fieldErrors.distance} />
 
-              {currentCategory.isTimed ? (
+              {currentCategory?.isTimed && currentOps ? (
                 <Field
                   label="Expected finish time (optional)"
                   htmlFor="rr-estimatedFinishTime"
@@ -467,7 +515,8 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
                   hint={
                     formData.dateOfBirth ? (
                       <>
-                        Age on race day ({formatDate(EVENT.raceDate)}): <strong>{calculatedAge} years</strong> (min {currentCategory.minAge}y)
+                        Age on race day ({formatDate(EVENT.raceDate)}): <strong>{calculatedAge} years</strong>
+                        {currentCategory ? ` (min ${currentCategory.minAge}y)` : null}
                       </>
                     ) : undefined
                   }
@@ -567,7 +616,7 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
                   </div>
 
                   <div className="flex justify-center lg:col-span-5">
-                    <BibPreview bibName={formData.bibName} distance={selectedDistance} />
+                    <BibPreview bibName={formData.bibName} distance={currentCategory?.distance ?? "RACE TBD"} />
                   </div>
                 </div>
               </div>
@@ -704,6 +753,11 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
                 />
               </Field>
 
+              {raceLater ? (
+                <Notice tone="info" className="mt-2">
+                  Add-ons such as the finisher hoodie and shuttles are chosen together with your race in your runner portal.
+                </Notice>
+              ) : (
               <div className="border-t border-charcoal-200 pt-5">
                 <p id="rr-addons-label" className="mb-3 text-sm font-bold text-charcoal-900">
                   Enhance your marathon experience (optional add-ons)
@@ -735,6 +789,7 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
                   })}
                 </div>
               </div>
+              )}
             </div>
           )}
 
@@ -752,7 +807,7 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
                   {participantName} ({formData.gender}, {calculatedAge}y)
                 </ReviewRow>
                 <ReviewRow label="Category">
-                  {currentCategory.distance} ({currentCategory.title})
+                  {currentCategory ? `${currentCategory.distance} (${currentCategory.title})` : "You will choose it later in your runner portal"}
                 </ReviewRow>
                 <ReviewRow label="Name on bib">
                   <span className="font-mono">{formData.bibName}</span>
@@ -821,16 +876,23 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
               loading={isSubmitting}
               iconRight={currentStep < 5 ? LuArrowRight : LuCircleCheck}
             >
-              {isSubmitting ? "Saving your registration" : currentStep < 5 ? `Next: ${STEPS[currentStep]?.label || "Next"}` : "Continue to payment"}
+              {isSubmitting
+                ? "Saving your registration"
+                : currentStep < 5
+                  ? `Next: ${STEPS[currentStep]?.label || "Next"}`
+                  : raceLater
+                    ? "Save and go to my portal"
+                    : "Continue to payment"}
             </Button>
           </div>
         </Card>
 
         {/* RIGHT: sticky order summary (below the form on mobile) */}
         <aside className="w-full lg:sticky lg:top-24">
+          {currentCategory ? (
           <OrderSummaryCard
             categoryTitle={currentCategory.title}
-            distance={selectedDistance}
+            distance={currentCategory.distance}
             baseFee={currentCategory.fee}
             selectedAddonIds={formData.selectedAddons}
             onRemoveAddon={toggleAddon}
@@ -844,6 +906,16 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
             isSubmitting={isSubmitting}
             canProceed={true}
           />
+          ) : (
+            <Card>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-charcoal-500">Your registration</h2>
+              <p className="mt-3 text-sm font-semibold text-charcoal-900">Race: you will choose it later</p>
+              <p className="mt-1 text-sm text-charcoal-600">
+                Nothing to pay now. After you save, pick your race from your runner portal whenever registration is open; you pay then.
+              </p>
+              <p className="mt-3 text-xs text-charcoal-500">Places are given out when a race is chosen, so popular races may fill up in the meantime.</p>
+            </Card>
+          )}
         </aside>
       </div>
 

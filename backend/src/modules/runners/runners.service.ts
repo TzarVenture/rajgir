@@ -6,16 +6,41 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, Role } from '@prisma/client';
+import { Prisma, Role, type User } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { STAFF_ROLES } from '../../common/constants/roles';
 import { ageOnRaceDay } from '../../common/constants/event';
 import { PAYMENT_PENDING, isPaid } from '../../common/constants/payments';
 import { IDENTITY_SELECT, UsersService, displayName, withIdentity } from '../users/users.service';
-import { CreateRunnerDto, RegisterRunnerWithAccountDto } from './dto/create-runner.dto';
+import { ChooseRaceDto, CreateRunnerDto, RegisterRunnerWithAccountDto } from './dto/create-runner.dto';
 import { AllotBibDto, AutoAllotBibsDto, BulkAllotBibsDto, KitCollectedDto, UpdateMedicalDto, UpdateRunnerProfileDto, UpsertResultDto } from './dto/runner-ops.dto';
 import { quoteCategory } from './pricing';
 import { reserveCategoryPlaces } from './race-capacity';
+import { registrationClosedMessage } from './registration-window';
+
+/** A race category that takes entries right now. */
+interface OpenCategory {
+  id: string;
+  distance: string;
+  title: string;
+  fee: number;
+  minAge: number;
+  isTimed: boolean;
+}
+
+/** The race part of an entry: which race, plus the optional extras priced with it. */
+interface RaceChoice {
+  categoryDistance: string;
+  selectedAddons?: string[];
+  couponCode?: string;
+  estimatedFinishTime?: string;
+}
+
+/** A runner's personal details, stored the same way on a draft and on a registration. */
+type RunnerDetails = Pick<
+  Prisma.RunnerDraftUncheckedCreateInput,
+  'gender' | 'bloodGroup' | 'tshirtSize' | 'bibName' | 'emergencyName' | 'emergencyRelation' | 'emergencyPhone' | 'medicalNotes' | 'city' | 'state' | 'pincode' | 'country' | 'runningClub'
+> & { dateOfBirth: Date };
 
 const RACE_CATEGORY_SELECT = { id: true, distance: true, title: true, isTimed: true, startTime: true, cutoffMinutes: true, minAge: true } satisfies Prisma.EventCategoryConfigSelect;
 type RaceCategorySummary = Prisma.EventCategoryConfigGetPayload<{ select: typeof RACE_CATEGORY_SELECT }>;
@@ -45,20 +70,18 @@ export class RunnersService {
     private readonly users: UsersService,
   ) {}
 
-  private async resolveCategory(distance: string) {
-    const dbCat = await this.prisma.eventCategoryConfig.findUnique({ where: { distance: distance.trim() } });
-    if (dbCat) {
-      if (!dbCat.isActive) return null;
-      return {
-        id: dbCat.id,
-        distance: dbCat.distance,
-        title: dbCat.title,
-        fee: dbCat.fee,
-        minAge: dbCat.minAge,
-        isTimed: dbCat.isTimed,
-      };
-    }
-    return null;
+  /**
+   * A race category that takes entries right now, or a clear reason why not. Final say is
+   * reserveCategoryPlaces (inside the transaction, under the row lock); this check gives the runner
+   * a precise message before anything is written.
+   */
+  private async openCategory(distance: string): Promise<OpenCategory> {
+    const cat = await this.prisma.eventCategoryConfig.findUnique({ where: { distance: distance.trim() } });
+    if (!cat) throw new BadRequestException('This race category does not exist. Please choose another one.');
+    if (!cat.isActive) throw new BadRequestException(`Registrations for ${cat.distance} are closed.`);
+    const closed = registrationClosedMessage(cat.distance, cat);
+    if (closed) throw new BadRequestException({ code: 'REGISTRATION_CLOSED', message: closed });
+    return { id: cat.id, distance: cat.distance, title: cat.title, fee: cat.fee, minAge: cat.minAge, isTimed: cat.isTimed };
   }
 
   private generateRegistrationNumber(distance: string): string {
@@ -68,169 +91,235 @@ export class RunnersService {
     return `RJG-2027-${prefix}-${randomSuffix}`;
   }
 
-  /** Atomically create account and runner registration in a single database transaction. */
-  async registerRunnerWithAccount(dto: RegisterRunnerWithAccountDto) {
-    const cat = await this.resolveCategory(dto.registration.categoryDistance);
-    if (!cat) throw new BadRequestException('Invalid or inactive race category selected.');
-    const quote = quoteCategory(cat, dto.registration.selectedAddons ?? [], dto.registration.couponCode);
-
-    const parsedDob = new Date(dto.registration.dateOfBirth);
-    if (isNaN(parsedDob.getTime())) throw new BadRequestException('Invalid date of birth');
-
-    const age = ageOnRaceDay(parsedDob);
-    if (age < quote.category.minAge) {
-      throw new BadRequestException(
-        `Participants for ${quote.category.distance} must be at least ${quote.category.minAge} years old on race day.`,
-      );
-    }
-    if (!dto.registration.waiverAgreed) throw new BadRequestException('You must accept the event waiver to register.');
-
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const registrationNumber = this.generateRegistrationNumber(quote.category.distance);
-      try {
-        const { user, profile: record, session } = await this.users.createAccountAndRoleProfile(
-          { ...dto.account, role: Role.RUNNER },
-          async (tx, user) => {
-            await reserveCategoryPlaces(tx, cat.id);
-            return tx.runnerRegistration.create({
-              data: {
-                userId: user.id,
-                registrationNumber,
-                raceCategoryId: cat.id,
-                baseFee: quote.category.fee,
-                dateOfBirth: parsedDob,
-                ageOnRaceDay: age,
-                gender: dto.registration.gender,
-                bloodGroup: dto.registration.bloodGroup,
-                tshirtSize: dto.registration.tshirtSize,
-                bibName: dto.registration.bibName.toUpperCase().trim(),
-                emergencyName: dto.registration.emergencyName.trim(),
-                emergencyRelation: dto.registration.emergencyRelation,
-                emergencyPhone: dto.registration.emergencyPhone.trim(),
-                medicalNotes: dto.registration.medicalNotes?.trim() || null,
-                city: dto.registration.city.trim(),
-                state: dto.registration.state.trim(),
-                pincode: dto.registration.pincode.trim(),
-                country: dto.registration.country?.trim() || 'India',
-                runningClub: dto.registration.runningClub?.trim() || null,
-                estimatedFinishTime: cat.isTimed ? dto.registration.estimatedFinishTime || null : null,
-                selectedAddons: quote.addons.map((a) => ({ id: a.id, title: a.title, price: a.price })),
-                grossAmount: quote.gross,
-                discountAmount: quote.discount,
-                netAmount: quote.net,
-                couponCode: quote.coupon,
-                waiverAgreed: true,
-                paymentStatus: PAYMENT_PENDING,
-              },
-            });
-          },
-        );
-
-        this.logger.log(`Runner registered with account: ${record.registrationNumber} (user ${user.id})`);
-        return {
-          success: true,
-          registrationNumber: record.registrationNumber,
-          runnerName: displayName(user),
-          bibName: record.bibName,
-          distance: cat.distance,
-          raceTitle: cat.title,
-          email: user.email,
-          paymentStatus: record.paymentStatus,
-          qrToken: isPaid(record.paymentStatus) ? record.qrCodeToken : null,
-          createdAt: record.createdAt,
-          session,
-        };
-      } catch (error) {
-        const clash = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
-        if (!clash) throw error;
-      }
-    }
-    throw new BadRequestException('Could not allocate a unique registration number. Please try again.');
+  /** The runner's personal details from the form, cleaned. The same fields live on a draft and on a registration. */
+  private runnerDetails(dto: CreateRunnerDto): RunnerDetails {
+    const dateOfBirth = new Date(dto.dateOfBirth);
+    if (isNaN(dateOfBirth.getTime())) throw new BadRequestException('Invalid date of birth');
+    if (!dto.waiverAgreed) throw new BadRequestException('You must accept the event waiver to register.');
+    return {
+      dateOfBirth,
+      gender: dto.gender,
+      bloodGroup: dto.bloodGroup,
+      tshirtSize: dto.tshirtSize,
+      bibName: dto.bibName.toUpperCase().trim(),
+      emergencyName: dto.emergencyName.trim(),
+      emergencyRelation: dto.emergencyRelation,
+      emergencyPhone: dto.emergencyPhone.trim(),
+      medicalNotes: dto.medicalNotes?.trim() || null,
+      city: dto.city.trim(),
+      state: dto.state.trim(),
+      pincode: dto.pincode.trim(),
+      country: dto.country?.trim() || 'India',
+      runningClub: dto.runningClub?.trim() || null,
+    };
   }
 
-  /** Register the signed-in user as a runner. Price, age and role are all decided here, on the server. */
-  async registerRunner(userId: string, dto: CreateRunnerDto) {
-    // Identity (name, email, mobile) is the signed-in user's; eligibility, the profile and the role
-    // change happen in one transaction (UsersService.createRoleProfile).
-    const cat = await this.resolveCategory(dto.categoryDistance);
-    if (!cat) throw new BadRequestException('Invalid or inactive race category selected.');
-    const quote = quoteCategory(cat, dto.selectedAddons ?? [], dto.couponCode);
-
-    const parsedDob = new Date(dto.dateOfBirth);
-    if (isNaN(parsedDob.getTime())) throw new BadRequestException('Invalid date of birth');
-
-    const age = ageOnRaceDay(parsedDob);
-    if (age < quote.category.minAge) {
-      throw new BadRequestException(
-        `Participants for ${quote.category.distance} must be at least ${quote.category.minAge} years old on race day.`,
-      );
+  /** Either a race now (categoryDistance) or later (raceLater): never both, never neither. */
+  private assertRaceChoice(dto: CreateRunnerDto) {
+    if (dto.raceLater && dto.categoryDistance) {
+      throw new BadRequestException('Choose a race now or choose it later, not both.');
     }
-    if (!dto.waiverAgreed) throw new BadRequestException('You must accept the event waiver to register.');
+    if (!dto.raceLater && !dto.categoryDistance?.trim()) {
+      throw new BadRequestException('Choose a race category, or choose to pick your race later.');
+    }
+  }
 
-    // Registration numbers are random; retry on the (rare) clash.
+  /**
+   * Everything a race entry needs besides the runner's details: the open category, the server-side
+   * price and the minimum-age check against the date of birth. Used by every way of entering a race.
+   */
+  private async priceEntry(choice: RaceChoice, dateOfBirth: Date) {
+    const cat = await this.openCategory(choice.categoryDistance);
+    const quote = quoteCategory(cat, choice.selectedAddons ?? [], choice.couponCode);
+    const age = ageOnRaceDay(dateOfBirth);
+    if (age < cat.minAge) {
+      throw new BadRequestException(`Participants for ${cat.distance} must be at least ${cat.minAge} years old on race day.`);
+    }
+    const entry = {
+      raceCategoryId: cat.id,
+      baseFee: cat.fee,
+      ageOnRaceDay: age,
+      estimatedFinishTime: cat.isTimed ? choice.estimatedFinishTime || null : null,
+      selectedAddons: quote.addons.map((a) => ({ id: a.id, title: a.title, price: a.price })),
+      grossAmount: quote.gross,
+      discountAmount: quote.discount,
+      netAmount: quote.net,
+      couponCode: quote.coupon,
+      waiverAgreed: true,
+      // Confirmed only after the gateway reports the payment (see PaymentsService.markOrderPaid).
+      paymentStatus: PAYMENT_PENDING,
+    };
+    return { cat, entry };
+  }
+
+  /**
+   * Runs `create` with a fresh random registration number, retrying when that number is already
+   * taken. Any other unique clash goes to `onOtherClash` (or is rethrown).
+   */
+  private async withRegistrationNumber<T>(distance: string, create: (registrationNumber: string) => Promise<T>, onOtherClash?: () => never): Promise<T> {
     for (let attempt = 0; attempt < 5; attempt++) {
-      const registrationNumber = this.generateRegistrationNumber(quote.category.distance);
       try {
-        const { profile: record, user } = await this.users.createRoleProfile(userId, Role.RUNNER, 'ACTIVE', async (tx) => {
-          await reserveCategoryPlaces(tx, cat.id);
-          return tx.runnerRegistration.create({
-            data: {
-              userId,
-              registrationNumber,
-              raceCategoryId: cat.id,
-              baseFee: quote.category.fee,
-              dateOfBirth: parsedDob,
-              ageOnRaceDay: age,
-              gender: dto.gender,
-              bloodGroup: dto.bloodGroup,
-              tshirtSize: dto.tshirtSize,
-              bibName: dto.bibName.toUpperCase().trim(),
-              emergencyName: dto.emergencyName.trim(),
-              emergencyRelation: dto.emergencyRelation,
-              emergencyPhone: dto.emergencyPhone.trim(),
-              medicalNotes: dto.medicalNotes?.trim() || null,
-              city: dto.city.trim(),
-              state: dto.state.trim(),
-              pincode: dto.pincode.trim(),
-              country: dto.country?.trim() || 'India',
-              runningClub: dto.runningClub?.trim() || null,
-              estimatedFinishTime: cat.isTimed ? dto.estimatedFinishTime || null : null,
-              selectedAddons: quote.addons.map((a) => ({ id: a.id, title: a.title, price: a.price })),
-              grossAmount: quote.gross,
-              discountAmount: quote.discount,
-              netAmount: quote.net,
-              couponCode: quote.coupon,
-              waiverAgreed: true,
-              // Confirmed only after the gateway reports the payment (see PaymentsService.markOrderPaid).
-              paymentStatus: PAYMENT_PENDING,
-            },
-          });
-        });
-
-        this.logger.log(`Runner registered: ${record.registrationNumber} (user ${userId})`);
-        return {
-          success: true,
-          registrationNumber: record.registrationNumber,
-          runnerName: displayName(user),
-          bibName: record.bibName,
-          distance: cat.distance,
-          raceTitle: cat.title,
-          email: user.email,
-          paymentStatus: record.paymentStatus,
-          qrToken: isPaid(record.paymentStatus) ? record.qrCodeToken : null,
-          createdAt: record.createdAt,
-        };
+        return await create(this.generateRegistrationNumber(distance));
       } catch (error) {
         const clash = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
         if (!clash) throw error;
-        const target = JSON.stringify(error.meta?.target ?? '');
-        if (!target.includes('registration_number')) {
-          // Unique clash on user_id: a registration was saved in the meantime.
-          throw new BadRequestException('You have already submitted this registration.');
+        if (!JSON.stringify(error.meta?.target ?? '').includes('registration_number')) {
+          if (onOtherClash) onOtherClash();
+          throw error;
         }
       }
     }
     throw new BadRequestException('We could not generate a registration number. Please try again.');
+  }
+
+  private entryResponse(
+    user: User,
+    record: { registrationNumber: string; bibName: string; paymentStatus: string | null; qrCodeToken: string | null; createdAt: Date },
+    cat: OpenCategory,
+  ) {
+    return {
+      success: true,
+      raceLater: false,
+      registrationNumber: record.registrationNumber as string | null,
+      runnerName: displayName(user),
+      bibName: record.bibName,
+      distance: cat.distance as string | null,
+      raceTitle: cat.title as string | null,
+      email: user.email,
+      paymentStatus: record.paymentStatus,
+      qrToken: isPaid(record.paymentStatus) ? record.qrCodeToken : null,
+      createdAt: record.createdAt,
+    };
+  }
+
+  /** Details saved, race to be chosen later from the portal: no registration number, nothing to pay. */
+  private draftResponse(user: User, draft: { bibName: string; createdAt: Date }): ReturnType<RunnersService['entryResponse']> {
+    return {
+      success: true,
+      raceLater: true,
+      registrationNumber: null,
+      runnerName: displayName(user),
+      bibName: draft.bibName,
+      distance: null,
+      raceTitle: null,
+      email: user.email,
+      paymentStatus: null,
+      qrToken: null,
+      createdAt: draft.createdAt,
+    };
+  }
+
+  /**
+   * Create the account and the runner registration (or, with raceLater, the runner draft) in one
+   * transaction. Used by the staged sign-up flow, where the account does not exist yet.
+   */
+  async registerRunnerWithAccount(dto: RegisterRunnerWithAccountDto) {
+    this.assertRaceChoice(dto.registration);
+    const details = this.runnerDetails(dto.registration);
+    const account = { ...dto.account, role: Role.RUNNER };
+
+    if (dto.registration.raceLater) {
+      const { user, profile: draft, session } = await this.users.createAccountAndRoleProfile(account, (tx, user) =>
+        tx.runnerDraft.create({ data: { userId: user.id, ...details, waiverAgreed: true } }),
+      );
+      this.logger.log(`Runner saved details to choose a race later (user ${user.id})`);
+      return { ...this.draftResponse(user, draft), session };
+    }
+
+    const { cat, entry } = await this.priceEntry(dto.registration as RaceChoice, details.dateOfBirth);
+    const { user, profile: record, session } = await this.withRegistrationNumber(cat.distance, (registrationNumber) =>
+      this.users.createAccountAndRoleProfile(account, async (tx, user) => {
+        await reserveCategoryPlaces(tx, cat.id);
+        return tx.runnerRegistration.create({ data: { userId: user.id, registrationNumber, ...details, ...entry } });
+      }),
+    );
+    this.logger.log(`Runner registered with account: ${record.registrationNumber} (user ${user.id})`);
+    return { ...this.entryResponse(user, record, cat), session };
+  }
+
+  /**
+   * Register the signed-in user as a runner: with a race (priced and placed now, then paid), or with
+   * raceLater (details saved as a draft; the race is chosen later from the portal). Identity (name,
+   * email, mobile) is the account's; price, age and role are all decided here, on the server.
+   */
+  async registerRunner(userId: string, dto: CreateRunnerDto) {
+    this.assertRaceChoice(dto);
+    const details = this.runnerDetails(dto);
+    const alreadySubmitted = (): never => {
+      throw new BadRequestException('You have already submitted this registration.');
+    };
+
+    if (dto.raceLater) {
+      try {
+        // Eligibility, the draft and the role change happen in one transaction (UsersService.createRoleProfile).
+        const { profile: draft, user } = await this.users.createRoleProfile(userId, Role.RUNNER, 'ACTIVE', (tx) =>
+          tx.runnerDraft.create({ data: { userId, ...details, waiverAgreed: true } }),
+        );
+        this.logger.log(`Runner saved details to choose a race later (user ${userId})`);
+        return this.draftResponse(user, draft);
+      } catch (error) {
+        // Unique user_id: the same form was submitted twice at once.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') alreadySubmitted();
+        throw error;
+      }
+    }
+
+    const { cat, entry } = await this.priceEntry(dto as RaceChoice, details.dateOfBirth);
+    const { profile: record, user } = await this.withRegistrationNumber(
+      cat.distance,
+      (registrationNumber) =>
+        this.users.createRoleProfile(userId, Role.RUNNER, 'ACTIVE', async (tx) => {
+          await reserveCategoryPlaces(tx, cat.id);
+          return tx.runnerRegistration.create({ data: { userId, registrationNumber, ...details, ...entry } });
+        }),
+      // Unique clash on user_id: a registration was saved in the meantime.
+      alreadySubmitted,
+    );
+    this.logger.log(`Runner registered: ${record.registrationNumber} (user ${userId})`);
+    return this.entryResponse(user, record, cat);
+  }
+
+  /**
+   * A runner who chose to pick their race later enters a race from the portal. In one transaction:
+   * the draft is removed (only one request can do that, so a double submit cannot create two
+   * entries), a place is reserved under the category lock, and the registration is created from the
+   * saved details. Payment then follows exactly as for any other registration.
+   */
+  async chooseRace(userId: string, dto: ChooseRaceDto) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { runnerDraft: true, runnerRegistration: { select: { registrationNumber: true } } },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    if (user.status === 'SUSPENDED') throw new ForbiddenException('This account is suspended. Please contact support.');
+    if (user.runnerRegistration) {
+      throw new ConflictException({
+        code: 'RACE_ALREADY_CHOSEN',
+        message: `You have already entered a race (registration ${user.runnerRegistration.registrationNumber}).`,
+      });
+    }
+    const draft = user.runnerDraft;
+    if (!draft) throw new NotFoundException('Complete your runner registration first.');
+
+    const { id: _id, userId: _owner, createdAt: _created, updatedAt: _updated, waiverAgreed: _waiver, ...details } = draft;
+    const { cat, entry } = await this.priceEntry(dto, draft.dateOfBirth);
+    const raceAlreadyChosen = (): never => {
+      throw new ConflictException({ code: 'RACE_ALREADY_CHOSEN', message: 'Your race has already been chosen.' });
+    };
+
+    const record = await this.withRegistrationNumber(
+      cat.distance,
+      (registrationNumber) =>
+        this.prisma.$transaction(async (tx) => {
+          const removed = await tx.runnerDraft.deleteMany({ where: { userId } });
+          if (removed.count === 0) raceAlreadyChosen();
+          await reserveCategoryPlaces(tx, cat.id);
+          return tx.runnerRegistration.create({ data: { userId, registrationNumber, ...details, ...entry } });
+        }),
+      raceAlreadyChosen,
+    );
+    this.logger.log(`Runner chose a race from the portal: ${record.registrationNumber} (user ${userId})`);
+    return this.entryResponse(user, record, cat);
   }
 
   /**
@@ -253,25 +342,45 @@ export class RunnersService {
   /** The signed-in runner's own registration with its result (if published) and identity. */
   async getMine(userId: string) {
     const record = await this.prisma.runnerRegistration.findUnique({ where: { userId }, include: RUNNER_READ_INCLUDE });
-    if (!record) throw new NotFoundException('You do not have a runner registration.');
+    if (!record) {
+      const draft = await this.prisma.runnerDraft.findUnique({ where: { userId }, select: { id: true } });
+      if (draft) throw new NotFoundException({ code: 'RACE_NOT_CHOSEN', message: 'You have not chosen your race yet.' });
+      throw new NotFoundException('You do not have a runner registration.');
+    }
     return withIdentity(withRaceCategory(hideQrUntilPaid(record)));
+  }
+
+  /** The signed-in runner's saved details while their race is not chosen yet (see RunnerDraft). */
+  private async findDraftOrThrow(userId: string) {
+    const draft = await this.prisma.runnerDraft.findUnique({ where: { userId } });
+    if (!draft) throw new NotFoundException('You do not have a runner registration.');
+    return draft;
+  }
+
+  private draftView(draft: Prisma.RunnerDraftGetPayload<{ include: { user: { select: typeof IDENTITY_SELECT } } }>) {
+    return { ...withIdentity(draft), raceChosen: false as const };
   }
 
   /** Runner updates their emergency contact and medical details (shown to race medical staff). */
   async updateMedical(userId: string, dto: UpdateMedicalDto) {
+    const medical = {
+      emergencyName: dto.emergencyName.trim(),
+      emergencyRelation: dto.emergencyRelation.trim(),
+      emergencyPhone: dto.emergencyPhone.trim(),
+      bloodGroup: dto.bloodGroup,
+      medicalNotes: dto.medicalNotes?.trim() || null,
+    };
     const existing = await this.prisma.runnerRegistration.findUnique({ where: { userId } });
-    if (!existing) throw new NotFoundException('You do not have a runner registration.');
+    if (!existing) {
+      // Race not chosen yet: the details live on the draft and move to the registration later.
+      await this.findDraftOrThrow(userId);
+      const draft = await this.prisma.runnerDraft.update({ where: { userId }, data: medical, include: { user: { select: IDENTITY_SELECT } } });
+      return this.draftView(draft);
+    }
 
     const updated = await this.prisma.runnerRegistration.update({
       where: { userId },
-      data: {
-        emergencyName: dto.emergencyName.trim(),
-        emergencyRelation: dto.emergencyRelation.trim(),
-        emergencyPhone: dto.emergencyPhone.trim(),
-        bloodGroup: dto.bloodGroup,
-        medicalNotes: dto.medicalNotes?.trim() || null,
-        medicalUpdatedAt: new Date(),
-      },
+      data: { ...medical, medicalUpdatedAt: new Date() },
       include: RUNNER_READ_INCLUDE,
     });
     this.logger.log(`Medical profile updated: ${updated.registrationNumber}`);
@@ -284,24 +393,30 @@ export class RunnersService {
    * Both writes are one transaction.
    */
   async updateProfile(userId: string, dto: UpdateRunnerProfileDto) {
+    const profile = {
+      bibName: dto.bibName.toUpperCase().trim(),
+      tshirtSize: dto.tshirtSize,
+      city: dto.city.trim(),
+      state: dto.state.trim(),
+      pincode: dto.pincode.trim(),
+      country: dto.country?.trim() || 'India',
+      runningClub: dto.runningClub?.trim() || null,
+    };
+    const identity = { firstName: dto.firstName, lastName: dto.lastName, phone: dto.phone };
     const existing = await this.prisma.runnerRegistration.findUnique({ where: { userId } });
-    if (!existing) throw new NotFoundException('You do not have a runner registration.');
+    if (!existing) {
+      // Race not chosen yet: update the saved details on the draft.
+      await this.findDraftOrThrow(userId);
+      const draft = await this.prisma.$transaction(async (tx) => {
+        await this.users.updateIdentity(userId, identity, tx);
+        return tx.runnerDraft.update({ where: { userId }, data: profile, include: { user: { select: IDENTITY_SELECT } } });
+      });
+      return this.draftView(draft);
+    }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      await this.users.updateIdentity(userId, { firstName: dto.firstName, lastName: dto.lastName, phone: dto.phone }, tx);
-      return tx.runnerRegistration.update({
-        where: { userId },
-        data: {
-          bibName: dto.bibName.toUpperCase().trim(),
-          tshirtSize: dto.tshirtSize,
-          city: dto.city.trim(),
-          state: dto.state.trim(),
-          pincode: dto.pincode.trim(),
-          country: dto.country?.trim() || 'India',
-          runningClub: dto.runningClub?.trim() || null,
-        },
-        include: RUNNER_READ_INCLUDE,
-      });
+      await this.users.updateIdentity(userId, identity, tx);
+      return tx.runnerRegistration.update({ where: { userId }, data: profile, include: RUNNER_READ_INCLUDE });
     });
 
     this.logger.log(`Runner profile updated: ${updated.registrationNumber}`);

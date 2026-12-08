@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { LuArrowRight } from "react-icons/lu";
 import { EVENT, formatDate } from "@/lib/event";
-import { firstStartTime, type RaceCategoryView } from "@/lib/raceCategory";
+import { firstStartTime, registerHref, type RaceCategoryView } from "@/lib/raceCategory";
 import { HeroCountdown } from "./HeroCountdown";
 
 const delay = (i: number) => ({ "--i": i }) as CSSProperties;
@@ -65,7 +65,7 @@ export function HeroBento({ categories }: { categories: RaceCategoryView[] }) {
 
           <div className="rj-rise flex flex-wrap items-center gap-2" style={delay(4)} aria-label="Race distances">
             {categories.map((c) => (
-              <Link key={c.id} href={`/register/runner?distance=${encodeURIComponent(c.distance)}`} className="rd-chip !border-white/40 !bg-white/15 !text-white hover:!bg-white/25">
+              <Link key={c.id} href={registerHref(c)} className="rd-chip !border-white/40 !bg-white/15 !text-white hover:!bg-white/25">
                 {c.distance.replace(/\s*KM$/i, "K")}
               </Link>
             ))}

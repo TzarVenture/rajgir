@@ -1,11 +1,14 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { api } from "@/lib/api";
 import { authContext, clearPendingRegistration, getPendingRegistration, saveSession } from "@/lib/auth/session";
-import { runnerRegistrationSchema } from "@/lib/schemas/runnerRegistration";
+import { raceChoiceSchema, runnerRegistrationSchema } from "@/lib/schemas/runnerRegistration";
 
 export interface RegisterRunnerResult {
   success: boolean;
+  /** True when the runner chose to pick their race later: details saved, nothing to pay yet. */
+  raceLater?: boolean;
   registrationNumber?: string;
   /** PENDING until the payment is confirmed. */
   paymentStatus?: string;
@@ -16,19 +19,24 @@ export interface RegisterRunnerResult {
   signedIn?: boolean;
 }
 
+function fieldErrorsOf(issues: { path: (string | number)[]; message: string }[]): Record<string, string> {
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of issues) {
+    const key = issue.path.join(".");
+    if (!fieldErrors[key]) fieldErrors[key] = issue.message;
+  }
+  return fieldErrors;
+}
+
 /**
  * Runner registration. Checks the form, then hands it to the NestJS API, which decides the user (from the
- * session), the price, the coupon and the age check. Amounts sent from the browser are ignored.
+ * session), the price, the coupon and the age check. With raceLater the runner's details are saved and the
+ * race is chosen later from the runner portal (chooseRunnerRace below).
  */
 export async function submitRunnerRegistration(rawData: unknown): Promise<RegisterRunnerResult> {
   const parsed = runnerRegistrationSchema.safeParse(rawData);
   if (!parsed.success) {
-    const fieldErrors: Record<string, string> = {};
-    for (const issue of parsed.error.issues) {
-      const key = issue.path.join(".");
-      if (!fieldErrors[key]) fieldErrors[key] = issue.message;
-    }
-    return { success: false, error: "Please correct the highlighted errors in the form.", fieldErrors };
+    return { success: false, error: "Please correct the highlighted errors in the form.", fieldErrors: fieldErrorsOf(parsed.error.issues) };
   }
 
   const pending = await getPendingRegistration();
@@ -39,8 +47,7 @@ export async function submitRunnerRegistration(rawData: unknown): Promise<Regist
   }
 
   const data = parsed.data;
-  const runnerPayload = {
-    categoryDistance: data.distance,
+  const details = {
     dateOfBirth: data.dateOfBirth,
     gender: data.gender,
     bloodGroup: data.bloodGroup,
@@ -55,11 +62,17 @@ export async function submitRunnerRegistration(rawData: unknown): Promise<Regist
     pincode: data.pincode,
     country: data.country || "India",
     runningClub: data.runningClub || undefined,
-    selectedAddons: data.selectedAddons,
-    couponCode: data.couponCode?.trim() || undefined,
-    estimatedFinishTime: data.estimatedFinishTime || undefined,
     waiverAgreed: data.waiverAgreed,
   };
+  const runnerPayload = data.raceLater
+    ? { ...details, raceLater: true }
+    : {
+        ...details,
+        categoryDistance: data.distance,
+        selectedAddons: data.selectedAddons,
+        couponCode: data.couponCode?.trim() || undefined,
+        estimatedFinishTime: data.estimatedFinishTime || undefined,
+      };
 
   let res;
   let signedIn = true;
@@ -93,10 +106,47 @@ export async function submitRunnerRegistration(rawData: unknown): Promise<Regist
 
   return {
     success: true,
-    registrationNumber: res.data.registrationNumber,
+    raceLater: Boolean(res.data.raceLater),
+    registrationNumber: res.data.registrationNumber ?? undefined,
     paymentStatus: res.data.paymentStatus ?? undefined,
     qrToken: res.data.qrToken ?? undefined,
     signedIn,
+  };
+}
+
+/**
+ * A runner who registered with "choose my race later" picks their race from the portal. Their saved
+ * details become a race entry (priced by the API); the next step is paying for it, as for any registration.
+ */
+export async function chooseRunnerRace(rawData: unknown): Promise<RegisterRunnerResult> {
+  const parsed = raceChoiceSchema.safeParse(rawData);
+  if (!parsed.success) {
+    return { success: false, error: "Please choose a race.", fieldErrors: fieldErrorsOf(parsed.error.issues) };
+  }
+
+  const ctx = await authContext();
+  if (!ctx) return { success: false, error: "Your session has ended. Please sign in again." };
+
+  const res = await api.runners.chooseRace(
+    {
+      categoryDistance: parsed.data.distance,
+      selectedAddons: parsed.data.selectedAddons,
+      couponCode: parsed.data.couponCode || undefined,
+      estimatedFinishTime: parsed.data.estimatedFinishTime || undefined,
+    },
+    ctx,
+  );
+  if (!res.success || !res.data) {
+    return { success: false, error: res.error ?? "We could not save your race. Please try again." };
+  }
+
+  revalidatePath("/dashboard/runner", "layout");
+  return {
+    success: true,
+    raceLater: false,
+    registrationNumber: res.data.registrationNumber ?? undefined,
+    paymentStatus: res.data.paymentStatus ?? undefined,
+    signedIn: true,
   };
 }
 

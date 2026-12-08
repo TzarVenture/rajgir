@@ -30,19 +30,28 @@ export const availableAddons = [
   },
 ] as const;
 
-export const runnerRegistrationSchema = z.object({
-  // Category
+/** Race choices: which race, plus extras priced with it. Prices themselves are always computed by the API. */
+export const raceChoiceSchema = z.object({
   // Any category staff have created; the API checks it exists, is open, has places and the runner's age.
   distance: z.string().trim().min(1, "Please select a race category").max(32),
-  raceTitle: z.string().min(1),
-  baseFee: z.number().positive(),
+  selectedAddons: z.array(z.string()).default([]),
+  couponCode: z.string().trim().max(32).optional(),
+  // Expected finish time "H:MM" (timed categories; target pace band)
+  estimatedFinishTime: z
+    .string()
+    .trim()
+    .regex(/^\d{1,2}:[0-5]\d$/, "Use H:MM, for example 2:05")
+    .optional(),
+});
 
-  // Personal (name, email and mobile come from the signed-in account, not this form)
+export type RaceChoiceInput = z.infer<typeof raceChoiceSchema>;
+
+/** The runner's own details (name, email and mobile come from the signed-in account, not this form). */
+const runnerDetailsSchema = z.object({
   dateOfBirth: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Please enter a valid date of birth (YYYY-MM-DD)"),
   // The minimum age is per category (race_categories.min_age) and enforced by the API.
-  ageOnRaceDay: z.number().int().min(0),
   gender: z.enum(["Male", "Female", "Other"], {
     errorMap: () => ({ message: "Select your gender" }),
   }),
@@ -86,25 +95,19 @@ export const runnerRegistrationSchema = z.object({
   country: z.string().default("India"),
   runningClub: z.string().max(100).optional(),
 
-  // Addons & Financials
-  selectedAddons: z.array(z.string()).default([]),
-  grossAmount: z.number().nonnegative(),
-  discountAmount: z.number().nonnegative().default(0),
-  netAmount: z.number().positive(),
-  couponCode: z.string().optional(),
-
-  // Expected finish time "H:MM" (timed categories; target pace band)
-  estimatedFinishTime: z
-    .string()
-    .trim()
-    .regex(/^\d{1,2}:[0-5]\d$/, "Use H:MM, for example 2:05")
-    .optional(),
-
   // Waiver
   waiverAgreed: z.literal(true, {
     errorMap: () => ({ message: "You must accept the event waiver to register" }),
   }),
 });
 
-export type RunnerRegistrationInput = z.infer<typeof runnerRegistrationSchema>;
+/**
+ * The runner registration form: the runner's details plus EITHER a race (with its extras) OR
+ * raceLater = true ("I'll choose my race later" from the runner portal, nothing to pay yet).
+ */
+export const runnerRegistrationSchema = z.discriminatedUnion("raceLater", [
+  runnerDetailsSchema.merge(raceChoiceSchema).extend({ raceLater: z.literal(false) }),
+  runnerDetailsSchema.extend({ raceLater: z.literal(true) }),
+]);
 
+export type RunnerRegistrationInput = z.infer<typeof runnerRegistrationSchema>;

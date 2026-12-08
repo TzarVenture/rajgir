@@ -58,7 +58,7 @@ export function DashboardSupportDrawer({
   return (
     <>
       {/* Persistent Floating Quick Support Pill (Approach B Trigger) */}
-      <aside aria-label="Quick Support Helpdesk" className="fixed bottom-5 right-5 z-40">
+      <aside aria-label="Quick Support Helpdesk" className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-5 z-40 md:bottom-5">
         <button
           type="button"
           onClick={() => setOpen(true)}

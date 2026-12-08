@@ -7,6 +7,7 @@ import {
   LuAward,
   LuBookOpen,
   LuBuilding2,
+  LuChevronLeft,
   LuClipboardCheck,
   LuClipboardList,
   LuClock,
@@ -18,7 +19,6 @@ import {
   LuLayoutDashboard,
   LuLifeBuoy,
   LuMegaphone,
-  LuMenu,
   LuReceipt,
   LuShieldAlert,
   LuSiren,
@@ -27,7 +27,6 @@ import {
   LuTimer,
   LuUserRound,
   LuUsers,
-  LuX,
 } from "react-icons/lu";
 import { cn } from "@/components/ui";
 import { NAV_ICONS, type NavIconKey } from "@/lib/navigation/icons";
@@ -87,7 +86,17 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function NavList({ items, pathname, onNavigate }: { items: DashboardNavItem[]; pathname: string; onNavigate?: () => void }) {
+function NavList({
+  items,
+  pathname,
+  collapsed = false,
+  onNavigate,
+}: {
+  items: DashboardNavItem[];
+  pathname: string;
+  collapsed?: boolean;
+  onNavigate?: () => void;
+}) {
   return (
     <nav aria-label="Dashboard">
       <ul className="space-y-1">
@@ -99,15 +108,24 @@ function NavList({ items, pathname, onNavigate }: { items: DashboardNavItem[]; p
               <Link
                 href={item.href}
                 onClick={onNavigate}
+                title={collapsed ? item.label : undefined}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-11 items-center gap-3 rounded-btn px-3 text-sm font-semibold transition-colors",
+                  "flex min-h-11 items-center rounded-btn text-sm font-semibold transition-all duration-200",
+                  collapsed ? "justify-center px-2" : "gap-3 px-3",
                   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-red",
                   active ? "bg-brand-red-light text-brand-red-dark" : "text-charcoal-700 hover:bg-charcoal-100"
                 )}
               >
                 <Icon className="h-5 w-5 shrink-0" aria-hidden />
-                {item.label}
+                <span
+                  className={cn(
+                    "whitespace-nowrap overflow-hidden transition-all duration-200",
+                    collapsed ? "w-0 opacity-0" : "w-auto opacity-100"
+                  )}
+                >
+                  {item.label}
+                </span>
               </Link>
             </li>
           );
@@ -118,79 +136,114 @@ function NavList({ items, pathname, onNavigate }: { items: DashboardNavItem[]; p
 }
 
 /**
- * Body of every ROLE dashboard (runner, volunteer, ...; the admin console has its own full-page DashboardShell): a sticky section sidebar beside the page content.
- * The site header and footer are rendered by the layouts around it (the same SiteHeader / SiteFooter as every other page),
- * so this component draws no top bar or footer of its own. Below lg the sidebar becomes a slide-in drawer opened from a slim bar.
+ * Body of every ROLE dashboard (runner, volunteer, ...; the admin console has its own full-page DashboardShell):
+ * a single unified collapsible sidebar across all screen sizes with a circular edge toggle.
+ * Starts expanded on desktop (lg+) and compact icon-rail on mobile/tablet (< lg).
  */
 export function PortalShell({ items, children }: { items: DashboardNavItem[]; children: ReactNode }) {
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
-  const current = items.find((i) => isActive(pathname, i.href));
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [desktopOpen, setDesktopOpen] = useState(true);
 
   useEffect(() => {
-    // Close the drawer on navigation.
+    // Collapse the mobile overlay on navigation.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setOpen(false);
+    setMobileOpen(false);
   }, [pathname]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!mobileOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") setMobileOpen(false);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [mobileOpen]);
 
   return (
-    <div className="flex flex-1 bg-surface-soft text-charcoal-900">
-      {/* Desktop sidebar: sticky under the 75px member header (MEMBER_HEADER_HEIGHT) */}
-      <aside className="sticky top-[75px] hidden h-[calc(100vh-75px)] w-[248px] shrink-0 flex-col border-r border-charcoal-200 bg-white lg:flex">
-        <div className="flex-1 overflow-y-auto p-4">
-          <NavList items={items} pathname={pathname} />
-        </div>
-      </aside>
+    <div className="relative flex flex-1 bg-surface-soft text-charcoal-900">
+      {/* Backdrop when expanded on mobile/tablet so tapping outside closes it */}
+      <button
+        type="button"
+        tabIndex={mobileOpen ? 0 : -1}
+        aria-label="Close sidebar"
+        aria-hidden={!mobileOpen}
+        onClick={() => setMobileOpen(false)}
+        className={cn(
+          "fixed inset-0 z-20 bg-charcoal-900/35 transition-opacity duration-300 ease-out lg:hidden",
+          mobileOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+        )}
+      />
 
-      {/* Mobile drawer */}
-      {open ? (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <button type="button" aria-label="Close menu" className="absolute inset-0 h-full w-full cursor-default bg-charcoal-900/40" onClick={() => setOpen(false)} />
-          <div role="dialog" aria-modal="true" aria-label="Dashboard menu" className="absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col bg-white">
-            <div className="flex h-[60px] items-center justify-between border-b border-charcoal-200 px-4">
-              <p className="font-barlow text-xl font-bold uppercase text-charcoal-900">Dashboard</p>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Close menu"
-                className="flex h-11 w-11 items-center justify-center rounded-btn text-charcoal-700 hover:bg-charcoal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red"
-              >
-                <LuX className="h-5 w-5" aria-hidden />
-              </button>
+      {/* Spacer on tablets (sm..lg) so expanding the sidebar overlays content instead of squishing it */}
+      <div className="hidden w-[64px] shrink-0 sm:block lg:hidden" aria-hidden />
+
+      {/* Unified collapsible sidebar for all screen sizes */}
+      <aside
+        className={cn(
+          "flex flex-col bg-white transition-[width] duration-300 ease-in-out",
+          // Mobile/tablet (< lg): anchored flush to top-0 of PortalShell; collapses to w-0 on phones so cards get full width
+          "absolute inset-y-0 left-0 z-30",
+          mobileOpen
+            ? "w-[252px] border-r border-charcoal-200 shadow-2xl"
+            : "w-0 border-r-0 sm:w-[64px] sm:border-r sm:border-charcoal-200",
+          // Desktop (lg+): sticky beside content under 75px MemberHeader
+          "lg:sticky lg:top-[75px] lg:bottom-auto lg:left-auto lg:z-10 lg:h-[calc(100vh-75px)] lg:shrink-0 lg:border-r lg:border-charcoal-200 lg:shadow-none",
+          desktopOpen ? "lg:w-[252px]" : "lg:w-[74px]"
+        )}
+      >
+        <div className="flex flex-1 flex-col">
+          {/* Mobile/tablet edge toggle */}
+          <button
+            type="button"
+            onClick={() => setMobileOpen((v) => !v)}
+            aria-label={mobileOpen ? "Collapse sidebar" : "Expand sidebar"}
+            aria-expanded={mobileOpen}
+            title={mobileOpen ? "Collapse sidebar" : "Expand sidebar"}
+            className={cn(
+              "absolute z-10 flex h-8 w-8 items-center justify-center rounded-full border border-charcoal-200 bg-white text-charcoal-600 shadow-sm transition-all duration-300 hover:border-brand-red hover:text-brand-red focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red lg:hidden",
+              mobileOpen ? "-right-3.5 top-5 h-7 w-7" : "left-3 top-2.5 sm:left-auto sm:-right-3.5 sm:top-5 sm:h-7 sm:w-7"
+            )}
+          >
+            <LuChevronLeft
+              className={cn("h-4 w-4 transition-transform duration-300", !mobileOpen && "rotate-180")}
+              aria-hidden
+            />
+          </button>
+
+          {/* Desktop edge toggle */}
+          <button
+            type="button"
+            onClick={() => setDesktopOpen((v) => !v)}
+            aria-label={desktopOpen ? "Collapse sidebar" : "Expand sidebar"}
+            aria-expanded={desktopOpen}
+            title={desktopOpen ? "Collapse sidebar" : "Expand sidebar"}
+            className="absolute -right-3.5 top-5 z-10 hidden h-7 w-7 items-center justify-center rounded-full border border-charcoal-200 bg-white text-charcoal-600 shadow-sm transition-colors hover:border-brand-red hover:text-brand-red focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red lg:flex"
+          >
+            <LuChevronLeft
+              className={cn("h-4 w-4 transition-transform duration-300", !desktopOpen && "rotate-180")}
+              aria-hidden
+            />
+          </button>
+
+          <div
+            className={cn(
+              "flex-1 overflow-y-auto overflow-x-hidden transition-opacity duration-200 lg:p-3 lg:pt-3",
+              mobileOpen ? "p-3 pt-3 opacity-100" : "p-0 opacity-0 sm:p-2.5 sm:pt-3 sm:opacity-100 lg:opacity-100"
+            )}
+          >
+            <div className="lg:hidden">
+              <NavList items={items} pathname={pathname} collapsed={!mobileOpen} onNavigate={() => setMobileOpen(false)} />
             </div>
-            <div className="flex-1 overflow-y-auto p-4">
-              <NavList items={items} pathname={pathname} onNavigate={() => setOpen(false)} />
+            <div className="hidden lg:block">
+              <NavList items={items} pathname={pathname} collapsed={!desktopOpen} />
             </div>
           </div>
         </div>
-      ) : null}
+      </aside>
 
       <div className="min-w-0 flex-1">
-        {/* Below lg: slim bar that opens the section menu */}
-        <div className="flex items-center gap-3 border-b border-charcoal-200 bg-white px-4 py-2 lg:hidden">
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            aria-label="Open dashboard menu"
-            aria-expanded={open}
-            className="flex h-10 items-center gap-2 rounded-btn border border-charcoal-200 px-3 text-sm font-semibold text-charcoal-800 hover:bg-charcoal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red"
-          >
-            <LuMenu className="h-5 w-5" aria-hidden />
-            Menu
-          </button>
-          {current ? <p className="min-w-0 truncate text-sm font-semibold text-charcoal-600">{current.label}</p> : null}
-        </div>
-
-        <main className="mx-auto w-full max-w-[1440px] p-4 lg:p-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1440px] px-3 pb-6 pt-12 sm:p-5 lg:p-8">{children}</main>
       </div>
     </div>
   );

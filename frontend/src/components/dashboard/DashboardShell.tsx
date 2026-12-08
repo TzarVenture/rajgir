@@ -208,38 +208,47 @@ export function DashboardShell({
         ) : null}
       </aside>
 
-      {/* Mobile drawer */}
-      {open ? (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <button
-            type="button"
-            aria-label="Close menu"
-            className="absolute inset-0 h-full w-full cursor-default bg-charcoal-900/40"
-            onClick={() => setOpen(false)}
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Dashboard menu"
-            className="absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col bg-white"
-          >
-            <div className="flex h-[68px] items-center justify-between border-b border-charcoal-200 px-4">
-              <Logo href={logoHref} />
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Close menu"
-                className="flex h-11 w-11 items-center justify-center rounded-btn text-charcoal-700 hover:bg-charcoal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red"
-              >
-                <LuX className="h-5 w-5" aria-hidden />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-4">
-              <NavList items={items} pathname={pathname} onNavigate={() => setOpen(false)} />
-            </div>
+      {/* Mobile drawer (always mounted for smooth open/close transitions) */}
+      <div
+        aria-hidden={!open}
+        className={cn(
+          "fixed inset-0 z-50 transition-opacity duration-300 ease-out lg:hidden",
+          open ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+        )}
+      >
+        <button
+          type="button"
+          tabIndex={open ? 0 : -1}
+          aria-label="Close menu"
+          className="absolute inset-0 h-full w-full cursor-default bg-charcoal-900/45"
+          onClick={() => setOpen(false)}
+        />
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Dashboard menu"
+          className={cn(
+            "absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col bg-white shadow-2xl transition-transform duration-300 ease-out",
+            open ? "translate-x-0" : "-translate-x-full"
+          )}
+        >
+          <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-charcoal-200 px-4">
+            <Logo href={logoHref} />
+            <button
+              type="button"
+              tabIndex={open ? 0 : -1}
+              onClick={() => setOpen(false)}
+              aria-label="Close menu"
+              className="flex h-11 w-11 items-center justify-center rounded-btn text-charcoal-700 transition-colors hover:bg-charcoal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red"
+            >
+              <LuX className="h-5 w-5" aria-hidden />
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-4">
+            <NavList items={items} pathname={pathname} onNavigate={() => setOpen(false)} />
           </div>
         </div>
-      ) : null}
+      </div>
 
       <div className="lg:pl-[248px]">
         <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between gap-3 border-b border-charcoal-200 bg-white px-4 lg:px-8">
