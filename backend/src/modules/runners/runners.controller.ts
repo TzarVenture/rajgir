@@ -5,7 +5,7 @@ import { AuthContext, CurrentUser } from '../../common/decorators/current-user.d
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/guards/roles.guard';
 import { RunnersService } from './runners.service';
-import { ChooseRaceDto, CreateRunnerDto, RegisterRunnerWithAccountDto } from './dto/create-runner.dto';
+import { ChooseRaceDto, CreateRunnerAppealDto, CreateRunnerDto, RegisterRunnerWithAccountDto } from './dto/create-runner.dto';
 import { AllotBibDto, AutoAllotBibsDto, BulkAllotBibsDto, KitCollectedDto, UpdateMedicalDto, UpdateRunnerProfileDto, UpsertResultDto } from './dto/runner-ops.dto';
 
 @ApiTags('Runners')
@@ -42,6 +42,42 @@ export class RunnersController {
   @ApiOperation({ summary: 'Choose my race (runners who registered with "choose my race later"); payment follows' })
   chooseRace(@CurrentUser() auth: AuthContext, @Body() dto: ChooseRaceDto) {
     return this.runnersService.chooseRace(auth.dbUser.id, dto);
+  }
+
+  @Post('me/revoke-race')
+  @Roles(Role.RUNNER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Revoke my chosen race category (even if paid, before kit collection) and return details to draft' })
+  revokeRace(@CurrentUser() auth: AuthContext) {
+    return this.runnersService.revokeRace(auth.dbUser.id);
+  }
+
+  @Public()
+  @Post('appeals')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Submit a late-entry appeal for a closed race category (staged/guest runner)' })
+  submitPublicAppeal(@Body() dto: CreateRunnerAppealDto) {
+    return this.runnersService.submitLateAppeal(dto);
+  }
+
+  @Public()
+  @Get('appeals/by-email')
+  @ApiOperation({ summary: 'Check late-entry appeals for a staged email address' })
+  getAppealsByEmail(@Query('email') email: string) {
+    return this.runnersService.getLateAppeals({ email });
+  }
+
+  @Post('me/appeals')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Submit a late-entry appeal for a closed race category (signed-in runner)' })
+  submitMyAppeal(@CurrentUser() auth: AuthContext, @Body() dto: CreateRunnerAppealDto) {
+    return this.runnersService.submitLateAppeal(dto, auth.dbUser.id);
+  }
+
+  @Get('me/appeals')
+  @ApiOperation({ summary: 'List my late-entry appeals' })
+  getMyAppeals(@CurrentUser() auth: AuthContext) {
+    return this.runnersService.getLateAppeals({ userId: auth.dbUser.id, email: auth.dbUser.email });
   }
 
   @Patch('me/medical')

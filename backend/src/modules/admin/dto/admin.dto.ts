@@ -160,6 +160,22 @@ export class QuotaAppealDecisionDto extends DecisionDto {
   approvedQuota?: number;
 }
 
+export class RunnerAppealDecisionDto extends DecisionDto {
+  @ApiPropertyOptional({ description: 'Hours the personal registration window stays open (default 48h)', minimum: 1, maximum: 720 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(720)
+  hoursValid?: number;
+
+  @ApiPropertyOptional({ description: 'Optional note for the runner' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
+}
+
 export class UpsertEventCategoryDto {
   @ApiPropertyOptional({ description: 'Existing category ID when editing (allows changing distance)' })
   @IsOptional()

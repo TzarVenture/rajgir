@@ -76,6 +76,7 @@ function Section({ slug, data, currentUserId }: { slug: string; data: AdminSecti
       return (
         <ApprovalsSection
           appeals={data.appeals}
+          runnerAppeals={data.runnerAppeals}
           applications={data.applications}
           volunteers={data.volunteers}
           influencers={data.influencers}

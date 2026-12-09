@@ -152,6 +152,18 @@ export async function adminReviewQuotaAppealAction(
   return adminAction((ctx) => api.admin.reviewQuotaAppeal(type, id, { decision, approvedQuota }, ctx), "Could not review the quota appeal.");
 }
 
+export async function adminReviewRunnerAppealAction(
+  id: string,
+  decision: "approve" | "reject",
+  hoursValid = 48,
+  note?: string,
+): Promise<ActionResult> {
+  return adminAction(
+    (ctx) => api.admin.reviewRunnerAppeal(id, { decision, hoursValid, note }, ctx),
+    "Could not review the runner appeal.",
+  );
+}
+
 // ---------- Events, payments, content, support, platform ----------
 
 export async function adminUpsertEventAction(payload: {

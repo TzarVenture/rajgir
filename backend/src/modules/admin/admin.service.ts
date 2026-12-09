@@ -472,6 +472,73 @@ export class AdminService {
     return this.prisma.schoolProfile.update({ where: { id }, data });
   }
 
+  /** List all runner late-entry appeals for closed race categories. */
+  async listRunnerAppeals() {
+    const appeals = await this.prisma.runnerLateAppeal.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: { category: { select: { id: true, distance: true, title: true } } },
+    });
+    return appeals.map((a) => ({
+      id: a.id,
+      userId: a.userId,
+      fullName: a.fullName,
+      email: a.email,
+      phone: a.phone,
+      categoryId: a.categoryId,
+      categoryDistance: a.category.distance,
+      categoryTitle: a.category.title,
+      reason: a.reason,
+      status: a.status,
+      adminNote: a.adminNote,
+      expiresAt: a.expiresAt,
+      createdAt: a.createdAt,
+      reviewedAt: a.reviewedAt,
+      usedAt: a.usedAt,
+    }));
+  }
+
+  /** Approve or reject a runner's late-entry appeal. Approving opens a personal time-limited window. */
+  async reviewRunnerAppeal(
+    id: string,
+    decision: Decision,
+    hoursValid: number | undefined,
+    note: string | undefined,
+    actor: AdminActor,
+  ) {
+    const existing = await this.prisma.runnerLateAppeal.findUnique({
+      where: { id },
+      include: { category: { select: { distance: true } } },
+    });
+    if (!existing) throw new NotFoundException('Runner appeal not found');
+    if (existing.status === 'USED') {
+      throw new BadRequestException('This appeal has already been used to complete a registration.');
+    }
+
+    const now = new Date();
+    const hours = hoursValid ?? 48;
+    const expiresAt = decision === 'approve' ? new Date(now.getTime() + hours * 60 * 60 * 1000) : null;
+
+    const updated = await this.prisma.runnerLateAppeal.update({
+      where: { id },
+      data: {
+        status: decision === 'approve' ? 'APPROVED' : 'REJECTED',
+        adminNote: note?.trim() || null,
+        expiresAt,
+        reviewedById: actor.id,
+        reviewedAt: now,
+      },
+    });
+
+    await this.recordAuditLog(
+      actor,
+      decision === 'approve' ? 'APPROVE_RUNNER_LATE_APPEAL' : 'REJECT_RUNNER_LATE_APPEAL',
+      'RUNNER',
+      `${decision === 'approve' ? `Approved (${hours}h)` : 'Rejected'} late-entry appeal for ${existing.category.distance} (${existing.email})`,
+      id,
+    );
+    return updated;
+  }
+
   /** List pending/reviewed Group & Partner applications for admin review. */
   async listApplications() {
     const [corporates, schools, sponsors, vendors, tourism] = await Promise.all([

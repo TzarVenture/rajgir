@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LuArrowLeft, LuFlag } from "react-icons/lu";
 import { ChooseRaceForm } from "@/components/dashboard/runner/ChooseRaceForm";
+import { getMyRunnerLateAppeals } from "@/app/actions/registerRunner";
 import { Notice } from "@/components/ui";
 import { authContext, requireUser } from "@/lib/auth/session";
 import { loadRunnerDashboard } from "@/lib/dashboardData";
@@ -37,7 +38,7 @@ export default async function ChooseRacePage() {
     );
   }
 
-  const { ok, categories } = await loadRaceCategories();
+  const [{ ok, categories }, appeals] = await Promise.all([loadRaceCategories(), getMyRunnerLateAppeals()]);
 
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -59,7 +60,7 @@ export default async function ChooseRacePage() {
       </div>
 
       {ok ? (
-        <ChooseRaceForm categories={categories} dateOfBirth={load.data.dateOfBirth} />
+        <ChooseRaceForm categories={categories} dateOfBirth={load.data.dateOfBirth} initialAppeals={appeals} />
       ) : (
         <Notice tone="error" title="Race categories could not be loaded">
           Please refresh the page in a moment.

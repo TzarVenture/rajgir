@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { LuCheck, LuX } from "react-icons/lu";
-import { adminApproveVolunteerAction, adminRejectVolunteerAction, adminReviewApplicationAction, adminReviewInfluencerAction, adminReviewQuotaAppealAction } from "@/app/actions/adminOps";
-import type { ApiAdminApplications, ApiQuotaAppeal, ApiVolunteer } from "@/lib/api";
+import { adminApproveVolunteerAction, adminRejectVolunteerAction, adminReviewApplicationAction, adminReviewInfluencerAction, adminReviewQuotaAppealAction, adminReviewRunnerAppealAction } from "@/app/actions/adminOps";
+import type { ApiAdminApplications, ApiAdminRunnerAppeal, ApiQuotaAppeal, ApiVolunteer } from "@/lib/api";
 import type { AdminInfluencer } from "@/lib/admin/sectionData";
 import { Badge, Button, ChoiceChip } from "@/components/ui";
 import { AdminTable, EmptyRow, Panel, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
@@ -220,11 +220,13 @@ interface UnifiedApprovalItem {
 /** Unified industrial Approvals Queue: one search bar, one status filter, one consistent table across all categories. */
 export function ApprovalsSection({
   appeals,
+  runnerAppeals = [],
   applications,
   volunteers = [],
   influencers = [],
 }: {
   appeals: ApiQuotaAppeal[];
+  runnerAppeals?: ApiAdminRunnerAppeal[];
   applications: ApiAdminApplications;
   volunteers?: ApiVolunteer[];
   influencers?: AdminInfluencer[];
@@ -332,12 +334,36 @@ export function ApprovalsSection({
       };
     });
 
-    return [...partnerItems, ...appealItems, ...volunteerItems, ...influencerItems].sort((a, b) => {
+    const runnerAppealItems: UnifiedApprovalItem[] = runnerAppeals.map((a) => ({
+      key: `runner-appeal-${a.id}`,
+      category: "appeals",
+      typeLabel: "Runner Late Entry",
+      title: `${a.categoryDistance} — ${a.categoryTitle}`,
+      subtitle: a.reason,
+      contactName: a.fullName,
+      contactMeta: [a.email, a.phone].filter(Boolean).join(" | "),
+      submittedAt: a.createdAt,
+      status: a.status,
+      isWaiting: a.status === "PENDING",
+      onApprove: () =>
+        run(
+          () => adminReviewRunnerAppealAction(a.id, "approve", 48),
+          `Approved late entry for ${a.fullName} (${a.categoryDistance}) for 48 hours.`,
+        ),
+      onReject: () =>
+        confirmRun(
+          `Reject late-entry appeal from ${a.fullName} for ${a.categoryDistance}?`,
+          () => adminReviewRunnerAppealAction(a.id, "reject"),
+          `Rejected late-entry appeal from ${a.fullName}.`,
+        ),
+    }));
+
+    return [...partnerItems, ...appealItems, ...runnerAppealItems, ...volunteerItems, ...influencerItems].sort((a, b) => {
       const ta = a.submittedAt ? new Date(a.submittedAt).getTime() : 0;
       const tb = b.submittedAt ? new Date(b.submittedAt).getTime() : 0;
       return tb - ta;
     });
-  }, [applications, appeals, volunteers, influencers, run, confirmRun]);
+  }, [applications, appeals, runnerAppeals, volunteers, influencers, run, confirmRun]);
 
   const waitingByCategory = useMemo(
     () => ({

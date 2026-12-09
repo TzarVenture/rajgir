@@ -34,7 +34,7 @@ export interface ChatMessageView {
 
 export interface ChatChannelView {
   id: string;
-  kind: 'PUBLIC' | 'ROLE' | 'DIRECT';
+  kind: 'PUBLIC' | 'COMMUNITY' | 'ROLE' | 'DIRECT';
   name: string;
   description: string | null;
   canPost: boolean;
@@ -81,11 +81,11 @@ export function toMessageView(m: MessageRow): ChatMessageView {
     sender: m.sender ? { id: m.sender.id, name: fullName(m.sender), staff: isStaff(m.sender.role) } : null,
     replyTo: m.replyTo
       ? {
-          id: m.replyTo.id,
-          deleted: m.replyTo.deletedAt !== null,
-          body: m.replyTo.deletedAt !== null ? null : m.replyTo.body,
-          sender: m.replyTo.sender ? { id: m.replyTo.sender.id, name: fullName(m.replyTo.sender) } : null,
-        }
+        id: m.replyTo.id,
+        deleted: m.replyTo.deletedAt !== null,
+        body: m.replyTo.deletedAt !== null ? null : m.replyTo.body,
+        sender: m.replyTo.sender ? { id: m.replyTo.sender.id, name: fullName(m.replyTo.sender) } : null,
+      }
       : null,
   };
 }
@@ -96,7 +96,7 @@ export function toMessageView(m: MessageRow): ChatMessageView {
  */
 @Injectable()
 export class ChatService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   /** The current account, or Forbidden when it may not use chat. */
   async actor(userId: string): Promise<ChatActor> {
@@ -127,9 +127,9 @@ export class ChatService {
     const directIds = channels.filter((c) => c.kind === 'DIRECT').map((c) => c.id);
     const peers = directIds.length
       ? await this.prisma.chatMember.findMany({
-          where: { channelId: { in: directIds }, userId: { not: userId } },
-          select: { channelId: true, lastReadAt: true, user: { select: { id: true, firstName: true, lastName: true } } },
-        })
+        where: { channelId: { in: directIds }, userId: { not: userId } },
+        select: { channelId: true, lastReadAt: true, user: { select: { id: true, firstName: true, lastName: true } } },
+      })
       : [];
     const peerOf = new Map(peers.map((p) => [p.channelId, { id: p.user.id, name: fullName(p.user), readAt: p.lastReadAt }]));
     const unread = await this.unreadByChannel(userId, ids);
