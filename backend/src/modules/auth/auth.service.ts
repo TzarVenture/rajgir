@@ -15,7 +15,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SupabaseService, isTransientAuthError } from '../supabase/supabase.service';
 import { UsersService, cleanNamePart, normalizeEmail, normalizeMobile, toPublicUser } from '../users/users.service';
 import { Role } from '@prisma/client';
-import type { AdminSetupDto, ChangePasswordDto, LoginDto, ResetPasswordDto, SignupDto, VerifyEmailDto } from './dto/auth.dto';
+import type { AdminSetupDto, ChangePasswordDto, CheckAvailabilityDto, LoginDto, ResetPasswordDto, SignupDto, VerifyEmailDto } from './dto/auth.dto';
 
 export interface SessionTokens {
   accessToken: string;
@@ -62,6 +62,18 @@ export class AuthService {
       throw new UnauthorizedException({ code: 'ACCOUNT_NOT_FOUND', message: 'Account no longer exists' });
     }
     return dbUser;
+  }
+
+  /**
+   * Is this email / mobile already linked to an account? Read-only: it creates nothing, so the form can warn
+   * before the person fills in the rest of the registration. sign-up itself still enforces uniqueness.
+   */
+  async checkAvailability(dto: CheckAvailabilityDto) {
+    const email = normalizeEmail(dto.email);
+    const mobile = normalizeMobile(dto.mobile);
+    if (!mobile) throw new BadRequestException('Enter a valid 10-digit mobile number.');
+    const [byEmail, byPhone] = await Promise.all([this.users.findByEmail(email), this.users.findByPhone(mobile)]);
+    return { available: !byEmail && !byPhone, emailTaken: Boolean(byEmail), mobileTaken: Boolean(byPhone) };
   }
 
   async signup(dto: SignupDto) {

@@ -326,7 +326,7 @@ export const api = {
       request<{ requireEmailVerification: boolean }>("auth/config", { headers: contextHeaders(ctx), cache: "no-store" }),
 
     checkAvailability: (payload: { email: string; mobile: string }) =>
-      post<{ available: boolean }>("auth/check-availability", payload),
+      post<{ available: boolean; emailTaken: boolean; mobileTaken: boolean }>("auth/check-availability", payload),
 
     signup: (
       payload: { firstName: string; lastName: string; email: string; mobile: string; password: string },

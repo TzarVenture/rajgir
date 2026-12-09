@@ -71,11 +71,17 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
   if (!fieldErrors.password && password !== confirm) fieldErrors.confirm = "Passwords do not match.";
 
   if (Object.keys(fieldErrors).length > 0 || !mobile) {
-    return { error: "Please fix the highlighted fields.", fieldErrors, values };
+    return { fieldErrors, values };
   }
 
-  // Pre-validate that email and mobile are available before staging
+  // Catch an existing account now, on the form, instead of at the last registration step.
   const res = await api.auth.checkAvailability({ email, mobile });
+  if (res.success && res.data && !res.data.available) {
+    const taken: Record<string, string> = {};
+    if (res.data.emailTaken) taken.email = "This email is already in use";
+    if (res.data.mobileTaken) taken.mobile = "This number is already in use";
+    return { fieldErrors: taken, values };
+  }
   if (!res.success) {
     if (res.statusCode === 409) {
       return { error: res.error ?? "An account with this email or mobile already exists. Try signing in instead.", values };
