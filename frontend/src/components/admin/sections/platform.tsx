@@ -45,8 +45,11 @@ type EventForm = {
   /** Registration window as datetime-local values in IST; "" = no limit. */
   opensAt: string;
   closesAt: string;
+  description: string;
+  terrain: string;
+  perksText: string;
 };
-const EMPTY_EVENT: EventForm = { distance: "", title: "", fee: "", minAge: "", startTime: "06:00", cutoffMinutes: "", capacity: "", isTimed: true, isActive: true, opensAt: "", closesAt: "" };
+const EMPTY_EVENT: EventForm = { distance: "", title: "", fee: "", minAge: "", startTime: "06:00", cutoffMinutes: "", capacity: "", isTimed: true, isActive: true, opensAt: "", closesAt: "", description: "", terrain: "", perksText: "" };
 
 /** Registration status of a category for staff: paused, then the registration window, then capacity. */
 function categoryStatus(ev: ApiEventCategoryConfig, left: number): { status: string; label: string } {
@@ -91,6 +94,9 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
           isActive: form.isActive,
           registrationOpensAt,
           registrationClosesAt,
+          description: form.description.trim() || null,
+          terrain: form.terrain.trim() || null,
+          perks: form.perksText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
         }),
       `${distance} saved.`,
       () => setMode("closed"),
@@ -170,6 +176,9 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
                       isActive: ev.isActive,
                       opensAt: isoToIstInput(ev.registrationOpensAt),
                       closesAt: isoToIstInput(ev.registrationClosesAt),
+                      description: ev.description ?? "",
+                      terrain: ev.terrain ?? "",
+                      perksText: Array.isArray(ev.perks) ? ev.perks.join("\n") : "",
                     });
                     setMode("edit");
                   }}
@@ -229,7 +238,16 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
             <Field htmlFor="ev-closes" label="Registration closes (IST)" hint="Leave empty to stay open until paused or full.">
               <TextInput id="ev-closes" type="datetime-local" value={form.closesAt} onChange={(e) => set({ closesAt: e.target.value })} />
             </Field>
+            <Field htmlFor="ev-terrain" label="Terrain / Course" hint='e.g. "Rolling valley & hill roads"'>
+              <TextInput id="ev-terrain" value={form.terrain} onChange={(e) => set({ terrain: e.target.value })} maxLength={120} />
+            </Field>
           </div>
+          <Field htmlFor="ev-desc" label="Description" hint="Shown on the homepage race category card.">
+            <Textarea id="ev-desc" rows={2} value={form.description} onChange={(e) => set({ description: e.target.value })} maxLength={500} />
+          </Field>
+          <Field htmlFor="ev-perks" label="Perks (one per line)" hint="Each line appears as a checkmarked bullet on the race card.">
+            <Textarea id="ev-perks" rows={3} value={form.perksText} onChange={(e) => set({ perksText: e.target.value })} placeholder={"RFID bib timing chip & live SMS splits\nTechnical dry-fit running jersey\nCommemorative alloy finisher medal"} />
+          </Field>
           <div className="flex flex-wrap gap-6">
             <Checkbox checked={form.isTimed} onChange={(e) => set({ isTimed: e.target.checked })}>
               Chip timed

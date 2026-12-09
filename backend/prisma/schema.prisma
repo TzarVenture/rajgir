@@ -501,6 +501,9 @@ model EventCategoryConfig {
   isTimed       Boolean  @default(true) @map("is_timed")
   /// Staff switch: false pauses the category (hidden from the website, no new entries).
   isActive      Boolean  @default(true) @map("is_active")
+  description   String?  @db.VarChar(500)
+  terrain       String?  @db.VarChar(120)
+  perks         Json?    @default("[]")
   /// Registration window. Null = no limit on that side. Outside the window the category stays on
   /// the website (marked "opens on" / "registration closed") but takes no new entries.
   registrationOpensAt  DateTime? @map("registration_opens_at") @db.Timestamptz(6)

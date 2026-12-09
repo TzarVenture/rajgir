@@ -28,6 +28,9 @@ export interface PublicRaceCategory extends CategorySource {
   minAge: number;
   capacity: number;
   isActive: boolean;
+  description?: string | null;
+  terrain?: string | null;
+  perks?: string[] | null;
   /** Places still available; 0 means sold out. */
   spotsLeft: number;
   /** Registration window (ISO date-times); null or absent = no limit on that side. */
@@ -167,13 +170,14 @@ const COPY: Record<string, { badge: string; elevation: string; inclusions: strin
 
 function copyFor(c: PublicRaceCategory) {
   const known = COPY[kmKey(c.distance)];
-  if (known) return known;
+  const dbPerks = Array.isArray(c.perks) ? c.perks.map((p) => p.trim()).filter(Boolean) : [];
+  const defaultInclusions = c.isTimed
+    ? ["RFID Timing Chip on Bib", "Official Race T-Shirt", "Finisher Medal", "Digital E-Certificate", "On-Route Hydration"]
+    : ["Official Event T-Shirt", "Finisher Medal", "Participation E-Certificate", "Refreshments"];
   return {
-    badge: c.isTimed ? "Chip Timed" : "Non-Timed",
-    elevation: "Rajgir heritage route",
-    inclusions: c.isTimed
-      ? ["RFID Timing Chip on Bib", "Official Race T-Shirt", "Finisher Medal", "Digital E-Certificate", "On-Route Hydration"]
-      : ["Official Event T-Shirt", "Finisher Medal", "Participation E-Certificate", "Refreshments"],
+    badge: known?.badge ?? (c.isTimed ? "Chip Timed" : "Non-Timed"),
+    elevation: c.terrain?.trim() || known?.elevation || "Rajgir heritage route",
+    inclusions: dbPerks.length > 0 ? dbPerks : (known?.inclusions ?? defaultInclusions),
   };
 }
 

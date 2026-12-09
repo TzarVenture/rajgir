@@ -597,6 +597,9 @@ export class AdminService {
       capacity: dto.capacity,
       isTimed: dto.isTimed,
       isActive: dto.isActive,
+      ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
+      ...(dto.terrain !== undefined ? { terrain: dto.terrain?.trim() || null } : {}),
+      ...(dto.perks !== undefined ? { perks: dto.perks.map((p) => p.trim()).filter(Boolean) } : {}),
       // Absent = keep the current value; null = no limit on that side.
       ...(dto.registrationOpensAt !== undefined ? { registrationOpensAt: dto.registrationOpensAt ? new Date(dto.registrationOpensAt) : null } : {}),
       ...(dto.registrationClosesAt !== undefined ? { registrationClosesAt: dto.registrationClosesAt ? new Date(dto.registrationClosesAt) : null } : {}),

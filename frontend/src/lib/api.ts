@@ -733,6 +733,9 @@ export interface ApiEventCategoryConfig {
   capacity: number;
   isTimed: boolean;
   isActive: boolean;
+  description?: string | null;
+  terrain?: string | null;
+  perks?: string[] | null;
   /** Registration window (ISO date-times); null = no limit on that side. Older APIs omit them. */
   registrationOpensAt?: string | null;
   registrationClosesAt?: string | null;

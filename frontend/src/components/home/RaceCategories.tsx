@@ -9,46 +9,12 @@ import { registerHref, type RaceCategoryView } from "@/lib/raceCategory";
 import { Reveal } from "./Reveal";
 import { SectionHeading } from "./SectionHeading";
 
-/**
- * Optional storytelling copy for the original races, keyed by kilometres. Everything factual on the
- * card (which races exist, title, fee, minimum age, start, cut-off, places left) comes from the
- * race_categories table via the `categories` prop; a category without copy here gets neutral text.
- */
-const STORY: Record<string, { description: string; terrain: string; perks: string[] }> = {
-  "42.2": {
-    description: "The complete historic circuit through Rajgir's five sacred hills and ancient Magadha fortifications.",
-    terrain: "Rolling valley & hill roads",
-    perks: ["RFID bib timing chip & live SMS splits", "Technical dry-fit running jersey", "Commemorative alloy finisher medal"],
-  },
-  "21.1": {
-    description: "A fast, scenic route connecting Vishwa Shanti Stupa and the ancient 2,500-year Cyclopean Wall.",
-    terrain: "Gentle incline circuit",
-    perks: ["RFID bib timing chip with split mats", "Technical dry-fit running jersey", "Bespoke Stupa finisher medal"],
-  },
-  "10": {
-    description: "A high-energy competitive run through pristine forested trails and revered valley heritage sites.",
-    terrain: "Scenic forest foothills",
-    perks: ["RFID bib timing chip & finish timing", "Exclusive finisher souvenir medal", "Dry-fit technical running tee"],
-  },
-  "5": {
-    description: "A celebration of health, culture, and community for runners, youth, and families of all levels.",
-    terrain: "Flat & fast scenic circuit",
-    perks: ["Commemorative heritage finisher souvenir", "Official Rajgir Marathon event T-shirt", "Hydration & energy refreshments"],
-  },
-  "3": {
-    description: "A joyful, untimed run for young runners and their families. Come as a team and finish together.",
-    terrain: "Short, flat family route",
-    perks: ["Untimed, relaxed pace", "Run together as a family", "Event T-shirt and fun-run medal"],
-  },
-};
-
 function storyFor(c: RaceCategoryView) {
-  const known = STORY[String(parseFloat(c.distance))];
-  if (known) return known;
+  const perks = Array.isArray(c.perks) && c.perks.length > 0 ? c.perks : c.inclusions.slice(0, 3);
   return {
-    description: `${c.title}: ${c.distance} through Rajgir's scenic heritage circuit.`,
-    terrain: c.elevation,
-    perks: c.inclusions.slice(0, 3),
+    description: c.description?.trim() || `${c.title}: ${c.distance} through Rajgir's scenic heritage circuit.`,
+    terrain: c.terrain?.trim() || c.elevation,
+    perks,
   };
 }
 
