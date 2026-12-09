@@ -6,6 +6,7 @@ import { join } from 'path';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { RequestMethod } from '@nestjs/common';
 import { IS_PUBLIC_KEY } from '../src/common/decorators/public.decorator';
+import { AuthController } from '../src/modules/auth/auth.controller';
 
 /**
  * Inventory of every route that works WITHOUT a session. Authentication is global and deny-by-default,
@@ -15,6 +16,7 @@ import { IS_PUBLIC_KEY } from '../src/common/decorators/public.decorator';
 const EXPECTED_PUBLIC = [
   'GET /auth/config',
   'GET /health',
+  'POST /auth/check-availability',
   'POST /auth/forgot-password',
   'POST /auth/login',
   'POST /auth/refresh',
@@ -82,7 +84,9 @@ describe('route exposure', () => {
     }
   });
 
-  it('the removed availability probe does not exist (it let anyone test which emails are registered)', () => {
-    assert.ok(!routes().some((r) => r.route === 'POST /auth/check-availability'));
+  it('the sign-up availability check is public but tightly rate-limited (it reveals whether an email is registered)', () => {
+    assert.ok(routes().some((r) => r.route === 'POST /auth/check-availability' && r.isPublic));
+    const limit = Reflect.getMetadata('THROTTLER:LIMITdefault', AuthController.prototype.checkAvailability);
+    assert.ok(typeof limit === 'number' && limit <= 20, 'must be throttled to at most 20 requests per minute');
   });
 });

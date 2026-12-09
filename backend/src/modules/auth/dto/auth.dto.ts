@@ -43,6 +43,19 @@ export class SignupDto {
   password: string;
 }
 
+/** Pre-check used by the sign-up form before it stages the registration. Creates nothing. */
+export class CheckAvailabilityDto {
+  @ApiProperty({ example: 'rahul@example.com' })
+  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @MaxLength(128)
+  email: string;
+
+  @ApiProperty({ example: '9876543210' })
+  @IsString()
+  @MaxLength(20)
+  mobile: string;
+}
+
 export class LoginDto {
   @ApiProperty({ description: 'Email address or 10-digit mobile number', example: 'rahul@example.com' })
   @IsString()

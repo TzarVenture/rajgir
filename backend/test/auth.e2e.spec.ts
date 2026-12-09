@@ -343,3 +343,37 @@ describe('Supabase rate limit (429) is transient too', () => {
     }
   });
 });
+
+describe('check-availability', () => {
+  const check = (email: string, mobile: string) => call(app, 'POST', '/auth/check-availability', { body: { email, mobile }, headers: visitor() });
+
+  it('says an unused email and mobile are available, without needing a session', async () => {
+    const res = await check('new@example.com', '9876543210');
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, { available: true, emailTaken: false, mobileTaken: false });
+  });
+
+  it('flags an email that already has an account, whatever its capitals', async () => {
+    addAccount('runner@example.com', 'correct-horse', { phone: '9000000001' });
+    const res = await check('Runner@Example.com', '9876543210');
+    assert.deepEqual(res.body, { available: false, emailTaken: true, mobileTaken: false });
+  });
+
+  it('flags a mobile that already has an account, even typed with +91', async () => {
+    addAccount('runner@example.com', 'correct-horse', { phone: '9876543210' });
+    const res = await check('other@example.com', '+91 98765 43210');
+    assert.deepEqual(res.body, { available: false, emailTaken: false, mobileTaken: true });
+  });
+
+  it('flags both when both are taken, and rejects a malformed mobile', async () => {
+    addAccount('runner@example.com', 'correct-horse', { phone: '9876543210' });
+    assert.deepEqual((await check('runner@example.com', '9876543210')).body, { available: false, emailTaken: true, mobileTaken: true });
+    assert.equal((await check('x@example.com', '12345')).status, 400);
+  });
+
+  it('creates nothing', async () => {
+    await check('new@example.com', '9876543210');
+    assert.equal(app.prisma.users.length, 0);
+    assert.equal(app.supabase.authUsers.size, 0);
+  });
+});

@@ -5,7 +5,7 @@ import { AuthContext, CurrentUser } from '../../common/decorators/current-user.d
 import { Public } from '../../common/decorators/public.decorator';
 import { requireEmailVerification, toPublicUser } from '../users/users.service';
 import { AuthService } from './auth.service';
-import { AdminSetupDto, ChangePasswordDto, EmailDto, LoginDto, RefreshDto, ResetPasswordDto, SignupDto, VerifyEmailDto } from './dto/auth.dto';
+import { AdminSetupDto, ChangePasswordDto, CheckAvailabilityDto, EmailDto, LoginDto, RefreshDto, ResetPasswordDto, SignupDto, VerifyEmailDto } from './dto/auth.dto';
 
 const perMinute = (limit: number) => ({ default: { limit, ttl: 60_000 } });
 
@@ -39,6 +39,15 @@ export class AuthController {
   @ApiOperation({ summary: 'Create an account (email verification is sent)' })
   signup(@Body() dto: SignupDto) {
     return this.auth.signup(dto);
+  }
+
+  @Public()
+  @Post('check-availability')
+  @HttpCode(HttpStatus.OK)
+  @Throttle(perMinute(20))
+  @ApiOperation({ summary: 'Is this email or mobile already used by an account? (read-only, creates nothing)' })
+  checkAvailability(@Body() dto: CheckAvailabilityDto) {
+    return this.auth.checkAvailability(dto);
   }
 
   @Public()
