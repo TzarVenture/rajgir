@@ -13,6 +13,7 @@ import {
   type ApiPaymentTransaction,
   type ApiPlatformSetting,
   type ApiQuotaAppeal,
+  type ApiAdminRunnerAppeal,
   type ApiRunnerRegistration,
   type ApiSupportTicket,
   type ApiVolunteer,
@@ -42,6 +43,7 @@ export interface AdminSectionData {
   influencers: AdminInfluencer[];
   incidents: ApiIncident[];
   appeals: ApiQuotaAppeal[];
+  runnerAppeals: ApiAdminRunnerAppeal[];
   applications: ApiAdminApplications;
   users: ApiAdminUser[];
   events: ApiEventCategoryConfig[];
@@ -82,6 +84,7 @@ const EMPTY: AdminSectionData = {
   influencers: [],
   incidents: [],
   appeals: [],
+  runnerAppeals: [],
   applications: EMPTY_APPLICATIONS,
   users: [],
   events: [],
@@ -107,6 +110,7 @@ const LABELS: Record<AdminDataKey, string> = {
   influencers: "influencers",
   incidents: "incidents",
   appeals: "quota appeals",
+  runnerAppeals: "runner late-entry appeals",
   applications: "partner applications",
   users: "users",
   events: "race categories",
@@ -128,7 +132,7 @@ export const SECTION_DATA: Record<string, AdminDataKey[]> = {
   "check-ins": ["runners"],
   "live-race": ["incidents"],
   analytics: ["overview"],
-  approvals: ["appeals", "applications", "volunteers", "influencers"],
+  approvals: ["appeals", "runnerAppeals", "applications", "volunteers", "influencers"],
   events: ["events"],
   registrations: ["runners"],
   volunteers: ["volunteers"],
@@ -172,6 +176,7 @@ const LOADERS: Record<Exclude<AdminDataKey, "runnersTotal">, Loader> = {
   influencers: (ctx) => wrap("influencers", api.admin.influencers(ctx, ADMIN_LIST_LIMIT), (d) => d.influencers),
   incidents: (ctx) => wrap("incidents", api.admin.incidents(ctx)),
   appeals: (ctx) => wrap("appeals", api.admin.quotaAppeals(ctx)),
+  runnerAppeals: (ctx) => wrap("runnerAppeals", api.admin.runnerAppeals(ctx)),
   applications: (ctx) => wrap("applications", api.admin.applications(ctx)),
   users: (ctx) => wrap("users", api.admin.users(ctx, ADMIN_LIST_LIMIT)),
   events: (ctx) => wrap("events", api.admin.events(ctx)),

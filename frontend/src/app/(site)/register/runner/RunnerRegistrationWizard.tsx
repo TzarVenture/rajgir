@@ -15,7 +15,9 @@ import {
   LuShirt,
   LuUser,
 } from "react-icons/lu";
+import type { ApiRunnerLateAppeal } from "@/lib/api";
 import type { RaceCategoryView } from "@/lib/raceCategory";
+import { LateAppealModal, appealForCategory, isLateAppealApproved } from "@/components/registration/LateAppealModal";
 import { availableAddons } from "@/lib/schemas/runnerRegistration";
 import { EVENT, ageOnRaceDay, formatCutoff, formatDate } from "@/lib/event";
 import BibPreview from "./BibPreview";
@@ -56,6 +58,7 @@ interface RunnerRegistrationWizardProps {
    * can be entered, the runner can still register and choose their race later from the runner portal.
    */
   categories: RaceCategoryView[];
+  initialAppeals?: ApiRunnerLateAppeal[];
 }
 
 /** Step heading block: icon tile, title, description. */
@@ -82,9 +85,15 @@ function ReviewRow({ label, children, last }: { label: string; children: React.R
   );
 }
 
-export default function RunnerRegistrationWizard({ user, categories: categoryList }: RunnerRegistrationWizardProps) {
+export default function RunnerRegistrationWizard({
+  user,
+  categories: categoryList,
+  initialAppeals = [],
+}: RunnerRegistrationWizardProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [appeals, setAppeals] = useState<ApiRunnerLateAppeal[]>(initialAppeals);
+  const [appealTarget, setAppealTarget] = useState<{ id: string; distance: string; title: string } | null>(null);
 
   // Identity is read from the signed-in account; the API binds the registration to it.
   const initialFirstName = user?.firstName?.trim() || "";
@@ -96,7 +105,10 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
   // page.tsx. Fee, minimum age, cut-off, timing, places left and the registration window all come from
   // there; the API re-checks everything (price, age, open/closed, capacity) when the form is submitted.
   const categories = categoryList.map((c) => ({ ...c, cutoff: formatCutoff(c.cutoffMinutes) }));
-  const bookable = categories.filter((c) => c.bookable);
+  const isApprovedFor = (c: (typeof categories)[number]) =>
+    !c.bookable && c.spotsLeft > 0 && isLateAppealApproved(appealForCategory(appeals, c.id));
+  const isCatSelectable = (c: (typeof categories)[number]) => c.bookable || isApprovedFor(c);
+  const bookable = categories.filter(isCatSelectable);
   /** No race can be entered right now: the only way forward is to choose the race later. */
   const raceLaterOnly = bookable.length === 0;
 
@@ -390,38 +402,73 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2" role="group" aria-label="Race category">
                 {categories.map((cat) => {
-                  const isSelected = !raceLater && selectedDistance === cat.distance && cat.bookable;
+                  const appeal = appealForCategory(appeals, cat.id);
+                  const approved = isApprovedFor(cat);
+                  const selectable = isCatSelectable(cat);
+                  const isSelected = !raceLater && selectedDistance === cat.distance && selectable;
+                  const canAppeal = !cat.bookable && cat.spotsLeft > 0 && !approved;
+
                   return (
-                    <ChoiceCard key={cat.id} selected={isSelected} disabled={!cat.bookable} onClick={() => chooseRace(cat.distance)} className="flex flex-col justify-between">
-                      <div>
-                        <div className="mb-3 flex items-center justify-between gap-2">
-                          <Badge tone={isSelected ? "brand" : "neutral"}>{cat.badge}</Badge>
-                          <span className="text-xs font-semibold text-charcoal-500">Min age: {cat.minAge}y</span>
+                    <div key={cat.id} className="flex flex-col gap-2">
+                      <ChoiceCard key={cat.id} selected={isSelected} disabled={!selectable} onClick={() => chooseRace(cat.distance)} className="flex flex-1 flex-col justify-between">
+                        <div>
+                          <div className="mb-3 flex items-center justify-between gap-2">
+                            <Badge tone={approved ? "success" : isSelected ? "brand" : "neutral"}>
+                              {approved ? "Late Entry Approved" : cat.badge}
+                            </Badge>
+                            <span className="text-xs font-semibold text-charcoal-500">Min age: {cat.minAge}y</span>
+                          </div>
+
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="font-barlow text-[44px] font-bold leading-none text-charcoal-900">{cat.distance}</span>
+                            <span className="text-lg font-bold text-charcoal-900">₹{cat.fee.toLocaleString()}</span>
+                          </div>
+                          <p className="mb-3 mt-1 text-sm font-bold text-charcoal-700">{cat.title}</p>
+
+                          <ul className="space-y-1.5 border-t border-charcoal-200 pt-3 text-sm text-charcoal-600">
+                            {cat.inclusions.slice(0, 3).map((inc, i) => (
+                              <li key={i} className="flex items-start gap-2">
+                                <LuCircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" aria-hidden />
+                                <span>{inc}</span>
+                              </li>
+                            ))}
+                          </ul>
                         </div>
 
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="font-barlow text-[44px] font-bold leading-none text-charcoal-900">{cat.distance}</span>
-                          <span className="text-lg font-bold text-charcoal-900">₹{cat.fee.toLocaleString()}</span>
+                        <div className="mt-4 flex items-center justify-between border-t border-charcoal-200 pt-3 text-sm font-semibold">
+                          <span className="text-charcoal-500">Cutoff: {cat.cutoff}</span>
+                          <span className={approved ? "text-[#15803D]" : !selectable ? "text-charcoal-500" : isSelected ? "text-brand-red" : "text-charcoal-600"}>
+                            {approved
+                              ? isSelected
+                                ? "Selected (Approved)"
+                                : "Late entry approved"
+                              : cat.unavailableLabel ?? (isSelected ? "Selected" : cat.spotsLeft <= 25 ? `Only ${cat.spotsLeft} left` : "Select category")}
+                          </span>
                         </div>
-                        <p className="mb-3 mt-1 text-sm font-bold text-charcoal-700">{cat.title}</p>
+                      </ChoiceCard>
 
-                        <ul className="space-y-1.5 border-t border-charcoal-200 pt-3 text-sm text-charcoal-600">
-                          {cat.inclusions.slice(0, 3).map((inc, i) => (
-                            <li key={i} className="flex items-start gap-2">
-                              <LuCircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" aria-hidden />
-                              <span>{inc}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-
-                      <div className="mt-4 flex items-center justify-between border-t border-charcoal-200 pt-3 text-sm font-semibold">
-                        <span className="text-charcoal-500">Cutoff: {cat.cutoff}</span>
-                        <span className={!cat.bookable ? "text-charcoal-500" : isSelected ? "text-brand-red" : "text-charcoal-600"}>
-                          {cat.unavailableLabel ?? (isSelected ? "Selected" : cat.spotsLeft <= 25 ? `Only ${cat.spotsLeft} left` : "Select category")}
-                        </span>
-                      </div>
-                    </ChoiceCard>
+                      {canAppeal ? (
+                        appeal?.status === "PENDING" ? (
+                          <p className="px-1 text-xs font-semibold text-amber-700">Late-entry appeal pending admin review</p>
+                        ) : (
+                          <div className="flex items-center justify-between gap-2 px-1">
+                            {appeal?.status === "REJECTED" ? (
+                              <span className="text-xs font-medium text-[#DC2626]">Previous appeal declined</span>
+                            ) : (
+                              <span className="text-xs text-charcoal-500">Missed the deadline?</span>
+                            )}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => setAppealTarget({ id: cat.id, distance: cat.distance, title: cat.title })}
+                            >
+                              {appeal?.status === "REJECTED" ? "Re-appeal" : "Request Late Entry"}
+                            </Button>
+                          </div>
+                        )
+                      ) : null}
+                    </div>
                   );
                 })}
 
@@ -925,6 +972,12 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
         onClose={() => setSizeModalOpen(false)}
         selectedSize={formData.tshirtSize}
         onSelectSize={(size) => setFormData((p) => ({ ...p, tshirtSize: size }))}
+      />
+
+      <LateAppealModal
+        target={appealTarget}
+        onClose={() => setAppealTarget(null)}
+        onSubmitted={(appeal) => setAppeals((prev) => [appeal, ...prev.filter((a) => a.categoryId !== appeal.categoryId)])}
       />
     </div>
   );

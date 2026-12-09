@@ -7,6 +7,7 @@ import {
   LuKey,
   LuLock,
   LuPencil,
+  LuRotateCcw,
   LuShieldAlert,
   LuTrash2,
   LuTriangleAlert,
@@ -19,6 +20,7 @@ import {
   type RunnerProfileInput,
   type PasswordChangeInput,
 } from "@/app/actions/dashboard";
+import { revokeRunnerRace } from "@/app/actions/registerRunner";
 import { Button, Field, Modal, Notice, PasswordInput, Select, TextInput } from "@/components/ui";
 import { DetailList } from "@/components/dashboard/DashboardParts";
 
@@ -88,6 +90,25 @@ export function RunnerProfileHub({
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deleteError, setDeleteError] = useState("");
   const [deletePending, startDeleteTransition] = useTransition();
+
+  // Revoke Race State
+  const [revokeOpen, setRevokeOpen] = useState(false);
+  const [revokeError, setRevokeError] = useState("");
+  const [revokePending, startRevokeTransition] = useTransition();
+
+  function handleRevokeRace() {
+    setRevokeError("");
+    startRevokeTransition(async () => {
+      const res = await revokeRunnerRace();
+      if (!res.success) {
+        setRevokeError(res.error ?? "Could not revoke your race category.");
+        return;
+      }
+      setRevokeOpen(false);
+      router.push("/dashboard/runner/race");
+      router.refresh();
+    });
+  }
 
   // Profile Edit Handlers
   function openProfileEditor() {
@@ -238,10 +259,26 @@ export function RunnerProfileHub({
           />
         </div>
 
-        <div className="rounded-btn bg-surface-soft p-3 text-xs text-charcoal-600 border border-charcoal-200">
-          <p>
-            <span className="font-semibold text-charcoal-800">Fixed Race Parameters:</span> Your registered category (<strong>{profile.distance}</strong>), date of birth, and gender determine official category rankings and cannot be modified self-serve. For official category upgrades or corrections, please reach out to the race help desk.
+        <div className="rounded-btn bg-surface-soft p-3.5 text-xs text-charcoal-600 border border-charcoal-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <p className="leading-relaxed">
+            <span className="font-semibold text-charcoal-800">Race Category ({profile.distance}):</span>{" "}
+            Want to switch to another distance or appeal a closed category? You can revoke your current race entry before kit collection; your personal and medical details stay saved, and your new category locks in once payment is completed.
           </p>
+          {!readOnly && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              icon={LuRotateCcw}
+              className="shrink-0"
+              onClick={() => {
+                setRevokeError("");
+                setRevokeOpen(true);
+              }}
+            >
+              Revoke / Change Race
+            </Button>
+          )}
         </div>
       </div>
 
@@ -570,6 +607,48 @@ export function RunnerProfileHub({
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Revoke Race Confirmation Modal */}
+      <Modal
+        open={revokeOpen}
+        onClose={() => !revokePending && setRevokeOpen(false)}
+        title="Revoke current race category?"
+      >
+        <div className="space-y-4">
+          <Notice tone="warning" title="Your current race slot will be released">
+            Revoking <strong>{profile.distance} {profile.raceTitle}</strong> removes your current race registration and frees your category slot (allowed even after payment, before kit collection). Your personal, medical, and address details stay saved so you can immediately choose another category or submit a late-entry appeal. Your new category will only lock in after payment is completed.
+          </Notice>
+
+          {revokeError && (
+            <Notice tone="error" title="Could not revoke race">
+              {revokeError}
+            </Notice>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-charcoal-200">
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={() => setRevokeOpen(false)}
+              disabled={revokePending}
+            >
+              Keep Current Race
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              icon={LuRotateCcw}
+              loading={revokePending}
+              disabled={revokePending}
+              onClick={handleRevokeRace}
+            >
+              Yes, Revoke & Choose Race
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

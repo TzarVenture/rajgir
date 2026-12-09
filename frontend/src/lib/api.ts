@@ -498,6 +498,19 @@ export const api = {
       },
       ctx: CallContext
     ) => send<ApiRunnerRegistration>("PATCH", "runners/me/profile", payload, ctx),
+
+    submitAppeal: (payload: { categoryId: string; reason: string }, ctx: CallContext) =>
+      post<ApiRunnerLateAppeal>("runners/me/appeals", payload, ctx),
+
+    submitPublicAppeal: (payload: { categoryId: string; reason: string; email: string; fullName: string; phone?: string }) =>
+      post<ApiRunnerLateAppeal>("runners/appeals", payload),
+
+    myAppeals: (ctx: CallContext) => get<ApiRunnerLateAppeal[]>("runners/me/appeals", ctx),
+
+    appealsByEmail: (email: string) =>
+      request<ApiRunnerLateAppeal[]>(`runners/appeals/by-email?email=${encodeURIComponent(email)}`, { cache: "no-store" }),
+
+    revokeRace: (ctx: CallContext) => post<{ success: boolean }>("runners/me/revoke-race", {}, ctx),
   },
 
   volunteers: {
@@ -669,6 +682,12 @@ export const api = {
       payload: { decision: "approve" | "reject"; approvedQuota?: number },
       ctx: CallContext
     ) => post(`admin/quota-appeals/${type}/${id}/review`, payload, ctx),
+    runnerAppeals: (ctx: CallContext) => get<ApiAdminRunnerAppeal[]>("admin/runner-appeals", ctx),
+    reviewRunnerAppeal: (
+      id: string,
+      payload: { decision: "approve" | "reject"; hoursValid?: number; note?: string },
+      ctx: CallContext
+    ) => post(`admin/runner-appeals/${id}/review`, payload, ctx),
     applications: (ctx: CallContext) => get<ApiAdminApplications>("admin/applications", ctx),
     reviewApplication: (
       type: "corporate" | "school" | "sponsor" | "vendor" | "tourism",
@@ -1037,6 +1056,35 @@ export interface ApiQuotaAppeal {
   reason: string | null;
   status: "PENDING" | "APPROVED" | "REJECTED";
   submittedAt: string | null;
+}
+
+export interface ApiRunnerLateAppeal {
+  id: string;
+  categoryId: string;
+  reason: string;
+  status: "PENDING" | "APPROVED" | "REJECTED" | "USED";
+  adminNote: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+  category: { id: string; distance: string; title: string };
+}
+
+export interface ApiAdminRunnerAppeal {
+  id: string;
+  userId: string | null;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  categoryId: string;
+  categoryDistance: string;
+  categoryTitle: string;
+  reason: string;
+  status: "PENDING" | "APPROVED" | "REJECTED" | "USED";
+  adminNote: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+  usedAt: string | null;
 }
 
 export interface ApiAdminApplications {

@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { LuCircleCheck } from "react-icons/lu";
 import { chooseRunnerRace } from "@/app/actions/registerRunner";
 import OrderSummaryCard from "@/app/(site)/register/runner/OrderSummaryCard";
+import { LateAppealModal, appealForCategory, isLateAppealApproved } from "@/components/registration/LateAppealModal";
+import type { ApiRunnerLateAppeal } from "@/lib/api";
 import { ageOnRaceDay, formatCutoff } from "@/lib/event";
 import { PAY_PAGE } from "@/lib/payments";
 import type { RaceCategoryView } from "@/lib/raceCategory";
 import { availableAddons } from "@/lib/schemas/runnerRegistration";
-import { Badge, Card, ChoiceCard, Field, FieldMessage, Notice, TextInput } from "@/components/ui";
+import { Badge, Button, Card, ChoiceCard, Field, FieldMessage, Notice, TextInput } from "@/components/ui";
 
 /** Same display rule as the registration form; the API computes the real price. */
 function couponDiscount(gross: number, code: string): number {
@@ -23,10 +25,21 @@ function couponDiscount(gross: number, code: string): number {
  * already saved; here they pick the race (plus add-ons and coupon) and go on to pay, exactly like a
  * runner who chose their race in the registration form.
  */
-export function ChooseRaceForm({ categories, dateOfBirth }: { categories: RaceCategoryView[]; dateOfBirth: string }) {
+export function ChooseRaceForm({
+  categories,
+  dateOfBirth,
+  initialAppeals = [],
+}: {
+  categories: RaceCategoryView[];
+  dateOfBirth: string;
+  initialAppeals?: ApiRunnerLateAppeal[];
+}) {
   const router = useRouter();
+  const [appeals, setAppeals] = useState<ApiRunnerLateAppeal[]>(initialAppeals);
+  const [appealTarget, setAppealTarget] = useState<{ id: string; distance: string; title: string } | null>(null);
   const age = dateOfBirth ? ageOnRaceDay(dateOfBirth.slice(0, 10)) : 0;
-  const canEnter = (c: RaceCategoryView) => c.bookable && age >= c.minAge;
+  const isApprovedFor = (c: RaceCategoryView) => !c.bookable && c.spotsLeft > 0 && isLateAppealApproved(appealForCategory(appeals, c.id));
+  const canEnter = (c: RaceCategoryView) => (c.bookable || isApprovedFor(c)) && age >= c.minAge;
   const firstChoice = categories.find(canEnter);
 
   const [selectedDistance, setSelectedDistance] = useState(firstChoice?.distance ?? "");
@@ -80,44 +93,77 @@ export function ChooseRaceForm({ categories, dateOfBirth }: { categories: RaceCa
     }
   };
 
-  if (!firstChoice) {
-    return (
-      <Notice tone="info" title="No race you can enter is open right now">
-        {categories.some((c) => c.bookable)
-          ? "The races open now have a minimum age above yours on race day. If your date of birth is wrong, update it through the help desk."
-          : "Registration for the races is not open at the moment. Your details stay saved, and we will remind you as soon as a race opens."}
-      </Notice>
-    );
-  }
-
   return (
-    <div className="grid w-full grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
-      <Card className="min-w-0 space-y-5 sm:p-7">
-        {error ? <Notice tone="error">{error}</Notice> : null}
+    <div className="space-y-5">
+      {!firstChoice ? (
+        <Notice tone="info" title="No race you can enter is open right now">
+          {categories.some((c) => c.bookable)
+            ? "The races open now have a minimum age above yours on race day. If your date of birth is wrong, update it through the help desk."
+            : "Registration for the races is not open at the moment. You can request a late-entry appeal below, or we will notify you when a race opens."}
+        </Notice>
+      ) : null}
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2" role="group" aria-label="Race category">
-          {categories.map((cat) => {
-            const allowed = canEnter(cat);
-            const isSelected = allowed && cat.distance === selectedDistance;
-            const status = cat.unavailableLabel ?? (age < cat.minAge ? `Minimum age ${cat.minAge}` : null);
-            return (
-              <ChoiceCard key={cat.id} selected={isSelected} disabled={!allowed} onClick={() => setSelectedDistance(cat.distance)}>
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <Badge tone={isSelected ? "brand" : "neutral"}>{cat.badge}</Badge>
-                  <span className="text-xs font-semibold text-charcoal-500">Min age: {cat.minAge}y</span>
+      <div className="grid w-full grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
+        <Card className="min-w-0 space-y-5 sm:p-7">
+          {error ? <Notice tone="error">{error}</Notice> : null}
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2" role="group" aria-label="Race category">
+            {categories.map((cat) => {
+              const appeal = appealForCategory(appeals, cat.id);
+              const approved = isApprovedFor(cat);
+              const allowed = canEnter(cat);
+              const isSelected = allowed && cat.distance === selectedDistance;
+              const status = approved
+                ? isSelected
+                  ? "Selected (Late entry approved)"
+                  : "Late entry approved — Select"
+                : cat.unavailableLabel ?? (age < cat.minAge ? `Minimum age ${cat.minAge}` : null);
+              const canAppeal = !cat.bookable && cat.spotsLeft > 0 && age >= cat.minAge && !approved;
+
+              return (
+                <div key={cat.id} className="flex flex-col gap-2">
+                  <ChoiceCard selected={isSelected} disabled={!allowed} onClick={() => setSelectedDistance(cat.distance)}>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <Badge tone={approved ? "success" : isSelected ? "brand" : "neutral"}>
+                        {approved ? "Late Entry Approved" : cat.badge}
+                      </Badge>
+                      <span className="text-xs font-semibold text-charcoal-500">Min age: {cat.minAge}y</span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-barlow text-[40px] font-bold leading-none text-charcoal-900">{cat.distance}</span>
+                      <span className="text-lg font-bold text-charcoal-900">₹{cat.fee.toLocaleString("en-IN")}</span>
+                    </div>
+                    <p className="mt-1 text-sm font-bold text-charcoal-700">{cat.title}</p>
+                    <p className={`mt-3 border-t border-charcoal-200 pt-3 text-sm font-semibold ${approved ? "text-[#15803D]" : !allowed ? "text-charcoal-500" : isSelected ? "text-brand-red" : "text-charcoal-600"}`}>
+                      {status ?? (isSelected ? "Selected" : cat.spotsLeft <= 25 ? `Only ${cat.spotsLeft} left` : "Select this race")}
+                    </p>
+                  </ChoiceCard>
+
+                  {canAppeal ? (
+                    appeal?.status === "PENDING" ? (
+                      <p className="px-1 text-xs font-semibold text-amber-700">Late-entry appeal pending admin review</p>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 px-1">
+                        {appeal?.status === "REJECTED" ? (
+                          <span className="text-xs font-medium text-[#DC2626]">Previous appeal declined</span>
+                        ) : (
+                          <span className="text-xs text-charcoal-500">Missed the deadline?</span>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setAppealTarget({ id: cat.id, distance: cat.distance, title: cat.title })}
+                        >
+                          {appeal?.status === "REJECTED" ? "Re-appeal" : "Request Late Entry"}
+                        </Button>
+                      </div>
+                    )
+                  ) : null}
                 </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-barlow text-[40px] font-bold leading-none text-charcoal-900">{cat.distance}</span>
-                  <span className="text-lg font-bold text-charcoal-900">₹{cat.fee.toLocaleString("en-IN")}</span>
-                </div>
-                <p className="mt-1 text-sm font-bold text-charcoal-700">{cat.title}</p>
-                <p className={`mt-3 border-t border-charcoal-200 pt-3 text-sm font-semibold ${!allowed ? "text-charcoal-500" : isSelected ? "text-brand-red" : "text-charcoal-600"}`}>
-                  {status ?? (isSelected ? "Selected" : cat.spotsLeft <= 25 ? `Only ${cat.spotsLeft} left` : "Select this race")}
-                </p>
-              </ChoiceCard>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
         <FieldMessage error={fieldErrors.distance} />
 
         {current?.isTimed ? (
@@ -191,6 +237,13 @@ export function ChooseRaceForm({ categories, dateOfBirth }: { categories: RaceCa
           />
         ) : null}
       </aside>
+      </div>
+
+      <LateAppealModal
+        target={appealTarget}
+        onClose={() => setAppealTarget(null)}
+        onSubmitted={(appeal) => setAppeals((prev) => [appeal, ...prev.filter((a) => a.categoryId !== appeal.categoryId)])}
+      />
     </div>
   );
 }

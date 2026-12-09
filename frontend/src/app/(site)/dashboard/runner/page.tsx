@@ -111,7 +111,7 @@ export default async function RunnerDashboard() {
       title: paid ? "Race entry confirmed" : "Complete your payment",
       detail: paid
         ? `Registration ${r.registrationNumber} for the ${r.distance} ${r.raceTitle}.`
-        : "Your registration is saved but not confirmed until the payment is complete.",
+        : "Your race category is not confirmed or locked until payment is complete. You can also revoke and switch categories in Profile & Account.",
       state: paid ? "done" : "todo",
       action: paid ? undefined : { label: "Pay now", href: PAY_PAGE },
     },

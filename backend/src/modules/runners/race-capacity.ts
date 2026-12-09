@@ -2,6 +2,40 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { registrationClosedMessage } from './registration-window';
 
+export interface AppealApplicant {
+  userId?: string;
+  email?: string;
+}
+
+/**
+ * Checks whether a specific runner has an approved, unexpired late-entry appeal for `categoryId`.
+ * Returns the matching appeal id if valid, or null otherwise.
+ */
+export async function findApprovedLateAppeal(
+  tx: Pick<Prisma.TransactionClient, 'runnerLateAppeal'>,
+  categoryId: string,
+  applicant?: AppealApplicant,
+  now: Date = new Date(),
+): Promise<string | null> {
+  const filters: Prisma.RunnerLateAppealWhereInput[] = [];
+  if (applicant?.userId) filters.push({ userId: applicant.userId });
+  const normalizedEmail = applicant?.email?.trim().toLowerCase();
+  if (normalizedEmail) filters.push({ email: normalizedEmail });
+  if (filters.length === 0) return null;
+
+  const appeal = await tx.runnerLateAppeal.findFirst({
+    where: {
+      categoryId,
+      status: 'APPROVED',
+      expiresAt: { gt: now },
+      OR: filters,
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true },
+  });
+  return appeal?.id ?? null;
+}
+
 /**
  * Race category capacity and availability, enforced inside the transaction that creates (or moves)
  * registrations. This is the single authoritative check: runner registration, choosing a race later
@@ -10,11 +44,18 @@ import { registrationClosedMessage } from './registration-window';
  * The category row is locked with SELECT ... FOR UPDATE, so concurrent sign-ups for the same
  * category queue behind each other and cannot both take the last place. Every registration counts
  * towards capacity, paid or not (an unpaid entry still holds its place). A category takes entries
- * only while it is active and inside its registration window.
+ * only while it is active and inside its registration window (unless the runner holds an approved,
+ * unexpired late-entry appeal, which is consumed atomically here).
  *
  * `adding` is how many registrations the caller is about to add to this category.
  */
-export async function reserveCategoryPlaces(tx: Prisma.TransactionClient, categoryId: string, adding = 1, now: Date = new Date()): Promise<void> {
+export async function reserveCategoryPlaces(
+  tx: Prisma.TransactionClient,
+  categoryId: string,
+  adding = 1,
+  now: Date = new Date(),
+  applicant?: AppealApplicant,
+): Promise<void> {
   const rows = await tx.$queryRaw<
     Array<{ distance: string; capacity: number; is_active: boolean; registration_opens_at: Date | null; registration_closes_at: Date | null }>
   >`
@@ -22,13 +63,23 @@ export async function reserveCategoryPlaces(tx: Prisma.TransactionClient, catego
     FROM race_categories WHERE id = ${categoryId}::uuid FOR UPDATE`;
   const category = rows[0];
   if (!category) throw new BadRequestException('This race category no longer exists. Please choose another one.');
-  if (!category.is_active) throw new BadRequestException(`Registrations for ${category.distance} are closed.`);
-  const closed = registrationClosedMessage(
-    category.distance,
-    { registrationOpensAt: category.registration_opens_at ?? null, registrationClosesAt: category.registration_closes_at ?? null },
-    now,
-  );
-  if (closed) throw new BadRequestException({ code: 'REGISTRATION_CLOSED', message: closed });
+
+  const closedMsg = !category.is_active
+    ? `Registrations for ${category.distance} are closed.`
+    : registrationClosedMessage(
+        category.distance,
+        { registrationOpensAt: category.registration_opens_at ?? null, registrationClosesAt: category.registration_closes_at ?? null },
+        now,
+      );
+
+  if (closedMsg) {
+    const appealId = adding === 1 ? await findApprovedLateAppeal(tx, categoryId, applicant, now) : null;
+    if (!appealId) {
+      throw new BadRequestException({ code: 'REGISTRATION_CLOSED', message: closedMsg });
+    }
+    // Note: The approved late-entry pass stays APPROVED while payment is PENDING and is
+    // marked USED only once payment is confirmed in PaymentsService.markOrderPaid.
+  }
 
   const used = await tx.runnerRegistration.count({ where: { raceCategoryId: categoryId } });
   if (used + adding > category.capacity) {

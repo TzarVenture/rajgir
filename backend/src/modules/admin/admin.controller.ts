@@ -19,6 +19,7 @@ import {
   MediaVisibilityDto,
   PaymentStatusDto,
   QuotaAppealDecisionDto,
+  RunnerAppealDecisionDto,
   UpdateAdminPermissionsDto,
   UpdateAdminUserDto,
   UpdateSupportTicketDto,
@@ -110,6 +111,19 @@ export class AdminController {
     @Body() body: QuotaAppealDecisionDto,
   ) {
     return this.adminService.reviewQuotaAppeal(type, id, body.decision, body.approvedQuota, actorOf(auth));
+  }
+
+  @Get('runner-appeals')
+  @ApiOperation({ summary: 'List all runner late-entry appeals for closed race categories' })
+  listRunnerAppeals() {
+    return this.adminService.listRunnerAppeals();
+  }
+
+  @Post('runner-appeals/:id/review')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Approve (with temporary personal window) or reject a runner late-entry appeal' })
+  reviewRunnerAppeal(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: RunnerAppealDecisionDto) {
+    return this.adminService.reviewRunnerAppeal(id, body.decision, body.hoursValid, body.note, actorOf(auth));
   }
 
   @Get('applications')

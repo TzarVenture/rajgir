@@ -12,10 +12,10 @@ import { STAFF_ROLES } from '../../common/constants/roles';
 import { ageOnRaceDay } from '../../common/constants/event';
 import { PAYMENT_PENDING, isPaid } from '../../common/constants/payments';
 import { IDENTITY_SELECT, UsersService, displayName, withIdentity } from '../users/users.service';
-import { ChooseRaceDto, CreateRunnerDto, RegisterRunnerWithAccountDto } from './dto/create-runner.dto';
+import { ChooseRaceDto, CreateRunnerAppealDto, CreateRunnerDto, RegisterRunnerWithAccountDto } from './dto/create-runner.dto';
 import { AllotBibDto, AutoAllotBibsDto, BulkAllotBibsDto, KitCollectedDto, UpdateMedicalDto, UpdateRunnerProfileDto, UpsertResultDto } from './dto/runner-ops.dto';
 import { quoteCategory } from './pricing';
-import { reserveCategoryPlaces } from './race-capacity';
+import { findApprovedLateAppeal, reserveCategoryPlaces, type AppealApplicant } from './race-capacity';
 import { registrationClosedMessage } from './registration-window';
 
 /** A race category that takes entries right now. */
@@ -75,12 +75,16 @@ export class RunnersService {
    * reserveCategoryPlaces (inside the transaction, under the row lock); this check gives the runner
    * a precise message before anything is written.
    */
-  private async openCategory(distance: string): Promise<OpenCategory> {
+  private async openCategory(distance: string, applicant?: AppealApplicant): Promise<OpenCategory> {
     const cat = await this.prisma.eventCategoryConfig.findUnique({ where: { distance: distance.trim() } });
     if (!cat) throw new BadRequestException('This race category does not exist. Please choose another one.');
-    if (!cat.isActive) throw new BadRequestException(`Registrations for ${cat.distance} are closed.`);
-    const closed = registrationClosedMessage(cat.distance, cat);
-    if (closed) throw new BadRequestException({ code: 'REGISTRATION_CLOSED', message: closed });
+    const closedMsg = !cat.isActive
+      ? `Registrations for ${cat.distance} are closed.`
+      : registrationClosedMessage(cat.distance, cat);
+    if (closedMsg) {
+      const appealId = await findApprovedLateAppeal(this.prisma, cat.id, applicant);
+      if (!appealId) throw new BadRequestException({ code: 'REGISTRATION_CLOSED', message: closedMsg });
+    }
     return { id: cat.id, distance: cat.distance, title: cat.title, fee: cat.fee, minAge: cat.minAge, isTimed: cat.isTimed };
   }
 
@@ -128,8 +132,8 @@ export class RunnersService {
    * Everything a race entry needs besides the runner's details: the open category, the server-side
    * price and the minimum-age check against the date of birth. Used by every way of entering a race.
    */
-  private async priceEntry(choice: RaceChoice, dateOfBirth: Date) {
-    const cat = await this.openCategory(choice.categoryDistance);
+  private async priceEntry(choice: RaceChoice, dateOfBirth: Date, applicant?: AppealApplicant) {
+    const cat = await this.openCategory(choice.categoryDistance, applicant);
     const quote = quoteCategory(cat, choice.selectedAddons ?? [], choice.couponCode);
     const age = ageOnRaceDay(dateOfBirth);
     if (age < cat.minAge) {
@@ -226,10 +230,11 @@ export class RunnersService {
       return { ...this.draftResponse(user, draft), session };
     }
 
-    const { cat, entry } = await this.priceEntry(dto.registration as RaceChoice, details.dateOfBirth);
+    const applicant: AppealApplicant = { email: dto.account.email };
+    const { cat, entry } = await this.priceEntry(dto.registration as RaceChoice, details.dateOfBirth, applicant);
     const { user, profile: record, session } = await this.withRegistrationNumber(cat.distance, (registrationNumber) =>
       this.users.createAccountAndRoleProfile(account, async (tx, user) => {
-        await reserveCategoryPlaces(tx, cat.id);
+        await reserveCategoryPlaces(tx, cat.id, 1, new Date(), applicant);
         return tx.runnerRegistration.create({ data: { userId: user.id, registrationNumber, ...details, ...entry } });
       }),
     );
@@ -264,12 +269,14 @@ export class RunnersService {
       }
     }
 
-    const { cat, entry } = await this.priceEntry(dto as RaceChoice, details.dateOfBirth);
+    const accountRow = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    const applicant: AppealApplicant = { userId, email: accountRow?.email };
+    const { cat, entry } = await this.priceEntry(dto as RaceChoice, details.dateOfBirth, applicant);
     const { profile: record, user } = await this.withRegistrationNumber(
       cat.distance,
       (registrationNumber) =>
         this.users.createRoleProfile(userId, Role.RUNNER, 'ACTIVE', async (tx) => {
-          await reserveCategoryPlaces(tx, cat.id);
+          await reserveCategoryPlaces(tx, cat.id, 1, new Date(), applicant);
           return tx.runnerRegistration.create({ data: { userId, registrationNumber, ...details, ...entry } });
         }),
       // Unique clash on user_id: a registration was saved in the meantime.
@@ -301,8 +308,9 @@ export class RunnersService {
     const draft = user.runnerDraft;
     if (!draft) throw new NotFoundException('Complete your runner registration first.');
 
+    const applicant: AppealApplicant = { userId, email: user.email };
     const { id: _id, userId: _owner, createdAt: _created, updatedAt: _updated, waiverAgreed: _waiver, ...details } = draft;
-    const { cat, entry } = await this.priceEntry(dto, draft.dateOfBirth);
+    const { cat, entry } = await this.priceEntry(dto, draft.dateOfBirth, applicant);
     const raceAlreadyChosen = (): never => {
       throw new ConflictException({ code: 'RACE_ALREADY_CHOSEN', message: 'Your race has already been chosen.' });
     };
@@ -313,13 +321,155 @@ export class RunnersService {
         this.prisma.$transaction(async (tx) => {
           const removed = await tx.runnerDraft.deleteMany({ where: { userId } });
           if (removed.count === 0) raceAlreadyChosen();
-          await reserveCategoryPlaces(tx, cat.id);
+          await reserveCategoryPlaces(tx, cat.id, 1, new Date(), applicant);
           return tx.runnerRegistration.create({ data: { userId, registrationNumber, ...details, ...entry } });
         }),
       raceAlreadyChosen,
     );
     this.logger.log(`Runner chose a race from the portal: ${record.registrationNumber} (user ${userId})`);
     return this.entryResponse(user, record, cat);
+  }
+
+  /**
+   * Revoke the runner's current race registration (even if already paid, as long as the race kit
+   * has not been collected and no result exists). Personal/medical/address details are moved back
+   * into RunnerDraft so the runner can pick a new category or appeal a closed one, and the
+   * category slot is freed immediately.
+   */
+  async revokeRace(userId: string) {
+    const reg = await this.prisma.runnerRegistration.findUnique({
+      where: { userId },
+      include: { result: { select: { id: true } } },
+    });
+    if (!reg) {
+      throw new NotFoundException('No active race registration found to revoke.');
+    }
+    if (reg.kitCollectedAt) {
+      throw new BadRequestException('Cannot revoke your race category after the race kit has been collected.');
+    }
+    if (reg.result) {
+      throw new BadRequestException('Cannot revoke your race category after an official result has been recorded.');
+    }
+
+    const draftData = {
+      dateOfBirth: reg.dateOfBirth,
+      gender: reg.gender,
+      bibName: reg.bibName,
+      bloodGroup: reg.bloodGroup,
+      tshirtSize: reg.tshirtSize,
+      emergencyName: reg.emergencyName,
+      emergencyRelation: reg.emergencyRelation,
+      emergencyPhone: reg.emergencyPhone,
+      medicalNotes: reg.medicalNotes,
+      city: reg.city,
+      state: reg.state,
+      pincode: reg.pincode,
+      country: reg.country,
+      runningClub: reg.runningClub,
+      waiverAgreed: reg.waiverAgreed,
+    };
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.runnerDraft.upsert({
+        where: { userId },
+        create: { userId, ...draftData },
+        update: draftData,
+      });
+      await tx.runnerRegistration.delete({ where: { id: reg.id } });
+    });
+
+    this.logger.log(`Runner revoked race registration ${reg.registrationNumber} (user ${userId})`);
+    return { success: true };
+  }
+
+  /** Submit a late-entry appeal for a closed race category (signed-in runner or staged applicant). */
+  async submitLateAppeal(dto: CreateRunnerAppealDto, signedInUserId?: string) {
+    const category = await this.prisma.eventCategoryConfig.findUnique({ where: { id: dto.categoryId } });
+    if (!category) throw new NotFoundException('Race category not found.');
+
+    const closedMsg = !category.isActive
+      ? `Registrations for ${category.distance} are closed.`
+      : registrationClosedMessage(category.distance, category);
+    if (!closedMsg) {
+      throw new BadRequestException(`${category.distance} is currently open for registration—no appeal is needed.`);
+    }
+
+    let email = dto.email?.trim().toLowerCase() ?? '';
+    let fullName = dto.fullName?.trim() ?? '';
+    let phone = dto.phone?.trim() || null;
+
+    if (signedInUserId) {
+      const u = await this.prisma.user.findUnique({
+        where: { id: signedInUserId },
+        select: { id: true, email: true, firstName: true, lastName: true, phone: true, runnerRegistration: { select: { id: true } } },
+      });
+      if (!u) throw new NotFoundException('User not found.');
+      if (u.runnerRegistration) {
+        throw new ConflictException('You are already registered for a race category.');
+      }
+      email = u.email.toLowerCase();
+      fullName = `${u.firstName} ${u.lastName}`.trim();
+      phone = u.phone ?? phone;
+    }
+
+    if (!email || !fullName) {
+      throw new BadRequestException('Name and email address are required to submit a late-entry appeal.');
+    }
+
+    const existing = await this.prisma.runnerLateAppeal.findFirst({
+      where: {
+        categoryId: category.id,
+        OR: [...(signedInUserId ? [{ userId: signedInUserId }] : []), { email }],
+        status: { in: ['PENDING', 'APPROVED'] },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (existing?.status === 'PENDING') {
+      throw new ConflictException(`You already have a pending appeal for ${category.distance}.`);
+    }
+    if (existing?.status === 'APPROVED' && existing.expiresAt && existing.expiresAt > new Date()) {
+      throw new ConflictException(`Your late-entry appeal for ${category.distance} is already approved.`);
+    }
+
+    const appeal = await this.prisma.runnerLateAppeal.create({
+      data: {
+        userId: signedInUserId ?? null,
+        email,
+        fullName,
+        phone,
+        categoryId: category.id,
+        reason: dto.reason.trim(),
+        status: 'PENDING',
+      },
+      include: { category: { select: { id: true, distance: true, title: true } } },
+    });
+
+    this.logger.log(`Runner late appeal submitted for ${category.distance} by ${email}`);
+    return appeal;
+  }
+
+  async getLateAppeals(params: { userId?: string; email?: string }) {
+    const filters: Prisma.RunnerLateAppealWhereInput[] = [];
+    if (params.userId) filters.push({ userId: params.userId });
+    const email = params.email?.trim().toLowerCase();
+    if (email) filters.push({ email });
+    if (filters.length === 0) return [];
+
+    return this.prisma.runnerLateAppeal.findMany({
+      where: { OR: filters },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        categoryId: true,
+        reason: true,
+        status: true,
+        adminNote: true,
+        expiresAt: true,
+        createdAt: true,
+        category: { select: { id: true, distance: true, title: true } },
+      },
+    });
   }
 
   /**

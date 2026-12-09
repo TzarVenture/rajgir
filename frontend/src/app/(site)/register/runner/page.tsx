@@ -1,6 +1,7 @@
 import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import { LuMapPin } from "react-icons/lu";
+import { getMyRunnerLateAppeals } from "@/app/actions/registerRunner";
 import RegistrationPageShell from "@/components/registration/RegistrationPageShell";
 import { Badge, Notice } from "@/components/ui";
 import { guardRegistration } from "@/lib/auth/registrationGate";
@@ -19,7 +20,7 @@ export default async function RunnerRegisterPage() {
   // Race categories, fees, age limits and registration windows come from the race_categories table
   // (admin console > Events). When no race can be entered right now, the wizard offers only
   // "choose my race later", so people can still register and pick their race from the runner portal.
-  const { ok, categories } = await loadRaceCategories();
+  const [{ ok, categories }, appeals] = await Promise.all([loadRaceCategories(), getMyRunnerLateAppeals()]);
 
   return (
     <RegistrationPageShell
@@ -39,7 +40,7 @@ export default async function RunnerRegisterPage() {
         </Notice>
       ) : (
         <Suspense fallback={<div className="mx-auto max-w-md py-20 text-center text-sm text-charcoal-500">Loading registration form...</div>}>
-          <RunnerRegistrationWizard user={user} categories={categories} />
+          <RunnerRegistrationWizard user={user} categories={categories} initialAppeals={appeals} />
         </Suspense>
       )}
     </RegistrationPageShell>

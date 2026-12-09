@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { api } from "@/lib/api";
+import { api, type ApiRunnerLateAppeal } from "@/lib/api";
 import { authContext, clearPendingRegistration, getPendingRegistration, saveSession } from "@/lib/auth/session";
 import { raceChoiceSchema, runnerRegistrationSchema } from "@/lib/schemas/runnerRegistration";
 
@@ -178,4 +178,76 @@ export async function getRegistrationDetails(regNo: string) {
     state: String(r.state),
     created_at: String(r.createdAt),
   };
+}
+
+/** Submit a late-entry appeal for a closed race category (works for both signed-in and staged runners). */
+export async function submitRunnerLateAppeal(input: {
+  categoryId: string;
+  reason: string;
+}): Promise<{ success: boolean; appeal?: ApiRunnerLateAppeal; error?: string }> {
+  const reason = input.reason.trim();
+  if (reason.length < 5) {
+    return { success: false, error: "Please explain why you need a late entry (at least 5 characters)." };
+  }
+
+  const ctx = await authContext();
+  if (ctx) {
+    const res = await api.runners.submitAppeal({ categoryId: input.categoryId, reason }, ctx);
+    if (!res.success || !res.data) {
+      return { success: false, error: res.error ?? "Could not submit your appeal. Please try again." };
+    }
+    revalidatePath("/dashboard/runner/race");
+    return { success: true, appeal: res.data };
+  }
+
+  const pending = await getPendingRegistration();
+  if (!pending) {
+    return { success: false, error: "Please enter your account details first before submitting an appeal." };
+  }
+
+  const res = await api.runners.submitPublicAppeal({
+    categoryId: input.categoryId,
+    reason,
+    email: pending.email,
+    fullName: `${pending.firstName} ${pending.lastName}`.trim(),
+    phone: pending.mobile,
+  });
+  if (!res.success || !res.data) {
+    return { success: false, error: res.error ?? "Could not submit your appeal. Please try again." };
+  }
+  return { success: true, appeal: res.data };
+}
+
+/** Loads the current runner's (or staged applicant's) late-entry appeals. */
+export async function getMyRunnerLateAppeals(): Promise<ApiRunnerLateAppeal[]> {
+  const ctx = await authContext();
+  if (ctx) {
+    const res = await api.runners.myAppeals(ctx);
+    return res.success && Array.isArray(res.data) ? res.data : [];
+  }
+  const pending = await getPendingRegistration();
+  if (pending?.email) {
+    const res = await api.runners.appealsByEmail(pending.email);
+    return res.success && Array.isArray(res.data) ? res.data : [];
+  }
+  return [];
+}
+
+/**
+ * Revokes the runner's chosen race category (even after payment, before kit collection)
+ * and moves their saved profile details back to a draft so they can pick or appeal another race.
+ */
+export async function revokeRunnerRace(): Promise<{ success: boolean; error?: string }> {
+  const ctx = await authContext();
+  if (!ctx) return { success: false, error: "Please sign in again." };
+
+  const res = await api.runners.revokeRace(ctx);
+  if (!res.success) {
+    return { success: false, error: res.error ?? "Could not revoke your race category. Please try again." };
+  }
+
+  revalidatePath("/dashboard/runner");
+  revalidatePath("/dashboard/runner/race");
+  revalidatePath("/dashboard/runner/profile");
+  return { success: true };
 }

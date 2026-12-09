@@ -68,6 +68,7 @@ model User {
   runnerRegistration RunnerRegistration?
   /// A runner who chose "pick my race later": details saved, no race entry yet.
   runnerDraft        RunnerDraft?
+  runnerLateAppeals  RunnerLateAppeal[]
   volunteer          Volunteer?
   influencer         Influencer?
   teamProfile        TeamProfile?
@@ -511,8 +512,41 @@ model EventCategoryConfig {
   createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
   registrations RunnerRegistration[]
+  lateAppeals   RunnerLateAppeal[]
 
   @@map("race_categories")
+}
+
+enum LateAppealStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  USED
+}
+
+model RunnerLateAppeal {
+  id           String              @id @default(uuid()) @db.Uuid
+  userId       String?             @map("user_id") @db.Uuid
+  user         User?               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email        String              @db.VarChar(160)
+  fullName     String              @map("full_name") @db.VarChar(120)
+  phone        String?             @db.VarChar(20)
+  categoryId   String              @map("category_id") @db.Uuid
+  category     EventCategoryConfig @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  reason       String              @db.VarChar(500)
+  status       LateAppealStatus    @default(PENDING)
+  adminNote    String?             @map("admin_note") @db.VarChar(300)
+  expiresAt    DateTime?           @map("expires_at") @db.Timestamptz(6)
+  reviewedById String?             @map("reviewed_by_id") @db.Uuid
+  reviewedAt   DateTime?           @map("reviewed_at") @db.Timestamptz(6)
+  usedAt       DateTime?           @map("used_at") @db.Timestamptz(6)
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([email, categoryId, status])
+  @@index([userId, categoryId, status])
+  @@index([status, createdAt])
+  @@map("runner_late_appeals")
 }
 
 model PaymentTransaction {
@@ -675,6 +709,7 @@ enum ChatChannelKind {
   PUBLIC // anyone signed in may read and post
   ROLE   // only the roles in allowed_roles (staff always allowed)
   DIRECT // private chat between exactly two users
+  COMMUNITY // community group chat
 }
 
 model ChatChannel {

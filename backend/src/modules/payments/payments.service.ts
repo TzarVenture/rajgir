@@ -119,7 +119,16 @@ export class PaymentsService {
       }
 
       const reg = order.registration;
-      await tx.runnerRegistration.update({ where: { id: reg.id }, data: { paymentStatus: PAYMENT_CONFIRMED, paidAt: new Date() } });
+      const confirmedAt = new Date();
+      await tx.runnerRegistration.update({ where: { id: reg.id }, data: { paymentStatus: PAYMENT_CONFIRMED, paidAt: confirmedAt } });
+      await tx.runnerLateAppeal.updateMany({
+        where: {
+          categoryId: reg.raceCategoryId,
+          status: 'APPROVED',
+          OR: [{ userId: reg.userId }, { email: reg.user.email.toLowerCase() }],
+        },
+        data: { status: 'USED', usedAt: confirmedAt },
+      });
       await tx.paymentTransaction.create({
         data: {
           registrationNumber: reg.registrationNumber,

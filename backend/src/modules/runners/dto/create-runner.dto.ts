@@ -4,7 +4,11 @@ import {
   IsOptional,
   IsBoolean,
   IsArray,
+  IsEmail,
+  IsUUID,
   Matches,
+  MaxLength,
+  MinLength,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
@@ -186,4 +190,34 @@ export class ChooseRaceDto {
   @IsOptional()
   @Matches(/^\d{1,2}:[0-5]\d$/, { message: 'Expected finish time must look like HH:MM' })
   estimatedFinishTime?: string;
+}
+
+export class CreateRunnerAppealDto {
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
+  @IsUUID('4', { message: 'Select a valid race category.' })
+  categoryId: string;
+
+  @ApiProperty({ example: 'Missed the deadline due to travel; would like to participate.' })
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(5, { message: 'Please explain why you need a late entry (at least 5 characters).' })
+  @MaxLength(500, { message: 'Keep your reason under 500 characters.' })
+  reason: string;
+
+  @ApiPropertyOptional({ example: 'rahul@example.com' })
+  @IsOptional()
+  @IsEmail({}, { message: 'Enter a valid email address.' })
+  email?: string;
+
+  @ApiPropertyOptional({ example: 'Rahul Verma' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  fullName?: string;
+
+  @ApiPropertyOptional({ example: '9876543210' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  phone?: string;
 }
