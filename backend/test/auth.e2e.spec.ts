@@ -108,6 +108,30 @@ describe('login', () => {
   });
 });
 
+describe('per-account lockout', () => {
+  it('locks an account after 5 wrong passwords, even from different IPs, then a correct password still waits', async () => {
+    addAccount('target@example.com', 'correct-horse', { role: 'RUNNER' });
+    for (let i = 0; i < 5; i++) {
+      const res = await login('target@example.com', `wrong-${i}`);
+      assert.equal(res.status, 401);
+    }
+    const locked = await login('Target@Example.com', 'correct-horse');
+    assert.equal(locked.status, 429);
+    assert.equal(locked.body.code, 'ACCOUNT_LOCKED');
+    assert.match(locked.body.message, /try again in 15 minutes/);
+  });
+
+  it('counts unknown accounts the same way (no enumeration) and a success clears the counter', async () => {
+    for (let i = 0; i < 5; i++) await login('ghost@example.com', 'nope-nope');
+    assert.equal((await login('ghost@example.com', 'nope-nope')).status, 429);
+
+    addAccount('fine@example.com', 'correct-horse');
+    for (let i = 0; i < 4; i++) await login('fine@example.com', 'nope-nope');
+    assert.equal((await login('fine@example.com', 'correct-horse')).status, 200);
+    for (let i = 0; i < 4; i++) assert.equal((await login('fine@example.com', 'nope-nope')).status, 401);
+  });
+});
+
 describe('session lifecycle through the global guard', () => {
   it('login -> /auth/me succeeds with the issued token', async () => {
     addAccount('a@example.com', 'correct-horse', { role: 'RUNNER' });
@@ -276,9 +300,10 @@ describe('legacy account linking', () => {
 describe('rate limiting per visitor', () => {
   it('limits login per visitor IP, without one visitor exhausting the limit for another', async () => {
     const a = visitor();
-    for (let i = 0; i < 10; i++) assert.equal((await login('x@example.com', 'wrong-pass', a)).status, 401);
-    assert.equal((await login('x@example.com', 'wrong-pass', a)).status, 429, '11th attempt from the same visitor is throttled');
-    assert.equal((await login('x@example.com', 'wrong-pass', visitor())).status, 401, 'another visitor is not affected');
+    // Distinct emails: this tests the per-IP limit, not the per-account lockout.
+    for (let i = 0; i < 10; i++) assert.equal((await login(`x${i}@example.com`, 'wrong-pass', a)).status, 401);
+    assert.equal((await login('x10@example.com', 'wrong-pass', a)).status, 429, '11th attempt from the same visitor is throttled');
+    assert.equal((await login('x11@example.com', 'wrong-pass', visitor())).status, 401, 'another visitor is not affected');
   });
 
   // (X-Forwarded-For handling is Express' `trust proxy`, configured by parseTrustProxy; this test client
@@ -286,7 +311,7 @@ describe('rate limiting per visitor', () => {
   it('ignores a forwarded client IP that does not carry the internal secret (cannot dodge the limit)', async () => {
     let throttled = false;
     for (let i = 0; i < 12; i++) {
-      const res = await login('y@example.com', 'wrong-pass', { 'x-client-ip': `203.0.113.${i}`, 'x-internal-secret': 'wrong' });
+      const res = await login(`y${i}@example.com`, 'wrong-pass', { 'x-client-ip': `203.0.113.${i}`, 'x-internal-secret': 'wrong' });
       if (res.status === 429) throttled = true;
     }
     assert.ok(throttled, 'spoofed IP headers must not create fresh buckets');

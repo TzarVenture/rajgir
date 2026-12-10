@@ -101,7 +101,7 @@ function Section({ slug, data, currentUserId }: { slug: string; data: AdminSecti
     case "cms":
       return <CmsSection cms={data.cms} />;
     case "notifications":
-      return <NotificationsSection notifications={data.notifications} />;
+      return <NotificationsSection notifications={data.notifications} feed={data.notificationFeed} />;
     case "support":
       return <SupportSection support={data.support} />;
     case "users":

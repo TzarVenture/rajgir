@@ -44,7 +44,7 @@ export class AuthController {
   @Public()
   @Post('check-availability')
   @HttpCode(HttpStatus.OK)
-  @Throttle(perMinute(20))
+  @Throttle(perMinute(10))
   @ApiOperation({ summary: 'Is this email or mobile already used by an account? (read-only, creates nothing)' })
   checkAvailability(@Body() dto: CheckAvailabilityDto) {
     return this.auth.checkAvailability(dto);

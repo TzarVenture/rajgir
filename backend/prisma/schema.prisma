@@ -64,8 +64,8 @@ model User {
   createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  // 1-to-1 Role Profile Relationships (Strict 1 User = 1 Role)
-  runnerRegistration RunnerRegistration?
+  // Role Profile Relationships (1 User = 1 Role; runners may enter multiple race categories)
+  runnerRegistrations RunnerRegistration[]
   /// A runner who chose "pick my race later": details saved, no race entry yet.
   runnerDraft        RunnerDraft?
   runnerLateAppeals  RunnerLateAppeal[]
@@ -88,6 +88,7 @@ model User {
   chatReportsMade     ChatReport[]       @relation("ChatReporter")
   chatReportsAgainst  ChatReport[]       @relation("ChatReported")
   chatReportsResolved ChatReport[]       @relation("ChatReportResolver")
+  notifications       Notification[]
   communityOwned      Community?
   communityMemberships CommunityMember[]
   communityJoinRequests CommunityJoinRequest[]
@@ -100,7 +101,7 @@ model User {
 
 model RunnerRegistration {
   id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId             String   @unique @map("user_id") @db.Uuid
+  userId             String   @map("user_id") @db.Uuid
   user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   registrationNumber String   @unique @map("registration_number") @db.VarChar(32)
@@ -163,6 +164,8 @@ model RunnerRegistration {
   result              RaceResult?
   paymentOrders       PaymentOrder[]
 
+  @@unique([userId, raceCategoryId])
+  @@index([userId])
   @@index([registrationNumber])
   @@index([raceCategoryId])
   @@map("runner_registrations")
@@ -611,6 +614,24 @@ model NotificationCampaign {
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@map("notification_campaigns")
+}
+
+model Notification {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category    String    @default("SYSTEM") @db.VarChar(24) // RACE, PAYMENT, CHAT, APPROVAL, SYSTEM
+  title       String    @db.VarChar(180)
+  message     String
+  href        String?   @db.VarChar(255)
+  isAdminFeed Boolean   @default(false) @map("is_admin_feed")
+  isRead      Boolean   @default(false) @map("is_read")
+  readAt      DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, isRead, createdAt])
+  @@index([isAdminFeed, createdAt])
+  @@map("notifications")
 }
 
 model SupportTicket {

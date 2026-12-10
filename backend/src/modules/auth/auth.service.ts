@@ -15,6 +15,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SupabaseService, isTransientAuthError } from '../supabase/supabase.service';
 import { UsersService, cleanNamePart, normalizeEmail, normalizeMobile, toPublicUser } from '../users/users.service';
 import { Role } from '@prisma/client';
+import { LoginLockout } from './login-lockout';
 import type { AdminSetupDto, ChangePasswordDto, CheckAvailabilityDto, LoginDto, ResetPasswordDto, SignupDto, VerifyEmailDto } from './dto/auth.dto';
 
 export interface SessionTokens {
@@ -39,6 +40,8 @@ function toSession(session: Session): SessionTokens {
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  /** Wrong-password counter per email/mobile (see login-lockout.ts). */
+  readonly loginLockout = new LoginLockout();
 
   constructor(
     private readonly supabase: SupabaseService,
@@ -142,6 +145,20 @@ export class AuthService {
 
   async login(dto: LoginDto) {
     const identifier = dto.identifier.trim();
+    // Lock key: the normalised email or mobile as typed (unknown accounts are counted too).
+    const lockKey = identifier.includes('@') ? normalizeEmail(identifier) : normalizeMobile(identifier) || identifier;
+    const waitMs = this.loginLockout.retryAfterMs(lockKey);
+    if (waitMs > 0) {
+      const minutes = Math.max(1, Math.ceil(waitMs / 60_000));
+      throw new HttpException(
+        {
+          code: 'ACCOUNT_LOCKED',
+          message: `Too many failed sign-in attempts. Please try again in ${minutes} minute${minutes === 1 ? '' : 's'}, or reset your password.`,
+          retryAfterSeconds: Math.ceil(waitMs / 1000),
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
     let email: string;
 
     if (identifier.includes('@')) {
@@ -149,7 +166,10 @@ export class AuthService {
     } else {
       const mobile = normalizeMobile(identifier);
       const byPhone = mobile ? await this.users.findByPhone(mobile) : null;
-      if (!byPhone || !byPhone.email) throw new UnauthorizedException(GENERIC_LOGIN_ERROR);
+      if (!byPhone || !byPhone.email) {
+        this.loginLockout.recordFailure(lockKey);
+        throw new UnauthorizedException(GENERIC_LOGIN_ERROR);
+      }
       email = byPhone.email;
     }
 
@@ -160,9 +180,11 @@ export class AuthService {
       if (error?.code === 'email_not_confirmed') {
         throw new ForbiddenException({ code: 'EMAIL_NOT_VERIFIED', message: 'Please verify your email to continue.', email });
       }
+      this.loginLockout.recordFailure(lockKey);
       throw new UnauthorizedException(GENERIC_LOGIN_ERROR);
     }
 
+    this.loginLockout.recordSuccess(lockKey);
     const dbUser = await this.requireUser(data.user, data.session.access_token);
     if (dbUser.status === 'SUSPENDED') {
       await this.supabase.revokeSession(data.session.access_token, 'local').catch(() => undefined);
@@ -297,11 +319,11 @@ export class AuthService {
 
   async deleteAccount(userId: string, supabaseAuthId: string | null) {
     await this.prisma.$transaction(async (tx) => {
-      // Delete runner race results and registration
-      const runner = await tx.runnerRegistration.findUnique({ where: { userId } });
-      if (runner) {
-        await tx.raceResult.deleteMany({ where: { registrationId: runner.id } });
-        await tx.runnerRegistration.delete({ where: { userId } });
+      // Delete runner race results and registrations
+      const runners = await tx.runnerRegistration.findMany({ where: { userId }, select: { id: true } });
+      if (runners.length > 0) {
+        await tx.raceResult.deleteMany({ where: { registrationId: { in: runners.map((r) => r.id) } } });
+        await tx.runnerRegistration.deleteMany({ where: { userId } });
       }
       // Saved runner details of a runner who had not chosen a race yet.
       await tx.runnerDraft.deleteMany({ where: { userId } });

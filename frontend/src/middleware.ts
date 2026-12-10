@@ -10,6 +10,7 @@ import {
 } from "@/lib/auth/cookie";
 import { REFRESH_FAILED_HEADER, clientIpFromHeaders } from "@/lib/auth/sessionState";
 import { isGateActive } from "@/lib/gate";
+import { clearPreviewFailures, isPreviewLimited, previewClientKey, recordPreviewFailure } from "@/lib/previewLimiter";
 import {
   PREVIEW_COOKIE,
   createPreviewToken,
@@ -141,7 +142,19 @@ export async function middleware(request: NextRequest) {
     request.nextUrl.searchParams.get("preview_key") ||
     request.nextUrl.searchParams.get("key");
 
-  if (directKey && (await passwordMatches(directKey))) {
+  let directKeyValid = false;
+  if (directKey) {
+    // Wrong keys count towards the same brute-force limit as the password form.
+    const limiterKey = previewClientKey((name) => request.headers.get(name));
+    if (isPreviewLimited(limiterKey)) {
+      return new NextResponse("Too many attempts. Please try again later.", { status: 429 });
+    }
+    directKeyValid = await passwordMatches(directKey);
+    if (directKeyValid) clearPreviewFailures(limiterKey);
+    else recordPreviewFailure(limiterKey);
+  }
+
+  if (directKeyValid) {
     // Authorized via secret link: strip the key from the URL and set a signed 7-day session cookie.
     const cleanUrl = new URL(pathname, request.url);
     request.nextUrl.searchParams.forEach((value, key) => {

@@ -10,11 +10,11 @@ export type StartPaymentResult =
   | { ok: false; error: string; alreadyPaid?: boolean };
 
 /** Asks the API for the Razorpay order of the signed-in runner's registration (the amount is decided there). */
-export async function startRunnerPayment(): Promise<StartPaymentResult> {
+export async function startRunnerPayment(registrationNumber?: string): Promise<StartPaymentResult> {
   const ctx = await authContext();
   if (!ctx) return { ok: false, error: "Your session has expired. Please sign in again." };
 
-  const res = await api.payments.createRunnerOrder(ctx);
+  const res = await api.payments.createRunnerOrder(ctx, registrationNumber);
   if (res.success && res.data) return { ok: true, order: res.data };
   if (res.statusCode === 409) return { ok: false, error: "This registration is already paid.", alreadyPaid: true };
   return { ok: false, error: res.error ?? "We could not start the payment. Please try again." };

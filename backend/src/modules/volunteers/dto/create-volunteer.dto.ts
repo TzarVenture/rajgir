@@ -5,6 +5,7 @@ import {
   IsBoolean,
   IsArray,
   ValidateNested,
+  MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -16,16 +17,19 @@ export class CreateVolunteerDto {
   @ApiProperty({ example: 'L' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(10)
   tShirtSize: string;
 
   @ApiProperty({ example: 'Sunita Sharma' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(128)
   emergencyContactName: string;
 
   @ApiProperty({ example: '9876543211' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(20)
   emergencyContactPhone: string;
 
   @ApiPropertyOptional({ example: ['Pre-Event Expo', 'Race Day Morning'] })
@@ -36,16 +40,19 @@ export class CreateVolunteerDto {
   @ApiProperty({ example: 'Hydration Station' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(64)
   rolePreference: string;
 
   @ApiPropertyOptional({ example: 'Hindi, English' })
   @IsOptional()
   @IsString()
+  @MaxLength(128)
   languagesSpoken?: string;
 
   @ApiPropertyOptional({ example: 'Vegetarian' })
   @IsOptional()
   @IsString()
+  @MaxLength(128)
   dietaryRestrictions?: string;
 
   @ApiPropertyOptional({ example: false })

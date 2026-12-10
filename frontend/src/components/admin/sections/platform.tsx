@@ -405,7 +405,7 @@ export function PaymentsSection({ payments }: { payments: ApiPaymentTransaction[
             <TextInput id="py-ref" value={form.referenceCode} onChange={(e) => setForm({ ...form, referenceCode: e.target.value })} maxLength={80} />
           </Field>
           <Field htmlFor="py-notes" label="Notes">
-            <Textarea id="py-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} maxLength={1000} />
+            <Textarea id="py-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} maxLength={300} />
           </Field>
           <FormActions onCancel={() => setOpen(false)} submitLabel="Record payment" pending={pending} />
         </form>
@@ -623,14 +623,14 @@ export function UsersSection({ users, currentUserId }: { users: ApiAdminUser[]; 
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <Field htmlFor="usr-c-fn" label="First name" required>
-              <TextInput id="usr-c-fn" value={createForm.firstName} onChange={(e) => setCreateForm((f) => ({ ...f, firstName: e.target.value }))} required />
+              <TextInput id="usr-c-fn" value={createForm.firstName} onChange={(e) => setCreateForm((f) => ({ ...f, firstName: e.target.value }))} required maxLength={64} />
             </Field>
             <Field htmlFor="usr-c-ln" label="Last name" required>
-              <TextInput id="usr-c-ln" value={createForm.lastName} onChange={(e) => setCreateForm((f) => ({ ...f, lastName: e.target.value }))} required />
+              <TextInput id="usr-c-ln" value={createForm.lastName} onChange={(e) => setCreateForm((f) => ({ ...f, lastName: e.target.value }))} required maxLength={64} />
             </Field>
           </div>
           <Field htmlFor="usr-c-em" label="Email" required>
-            <TextInput id="usr-c-em" type="email" value={createForm.email} onChange={(e) => setCreateForm((f) => ({ ...f, email: e.target.value }))} required />
+            <TextInput id="usr-c-em" type="email" value={createForm.email} onChange={(e) => setCreateForm((f) => ({ ...f, email: e.target.value }))} required maxLength={128} />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field htmlFor="usr-c-ph" label="Mobile (10 digits)">
@@ -681,14 +681,14 @@ export function UsersSection({ users, currentUserId }: { users: ApiAdminUser[]; 
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <Field htmlFor="usr-e-fn" label="First name" required>
-              <TextInput id="usr-e-fn" value={editForm.firstName} onChange={(e) => setEditForm((f) => ({ ...f, firstName: e.target.value }))} required />
+              <TextInput id="usr-e-fn" value={editForm.firstName} onChange={(e) => setEditForm((f) => ({ ...f, firstName: e.target.value }))} required maxLength={64} />
             </Field>
             <Field htmlFor="usr-e-ln" label="Last name" required>
-              <TextInput id="usr-e-ln" value={editForm.lastName} onChange={(e) => setEditForm((f) => ({ ...f, lastName: e.target.value }))} required />
+              <TextInput id="usr-e-ln" value={editForm.lastName} onChange={(e) => setEditForm((f) => ({ ...f, lastName: e.target.value }))} required maxLength={64} />
             </Field>
           </div>
           <Field htmlFor="usr-e-em" label="Email" required>
-            <TextInput id="usr-e-em" type="email" value={editForm.email} onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))} required />
+            <TextInput id="usr-e-em" type="email" value={editForm.email} onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))} required maxLength={128} />
           </Field>
           <Field htmlFor="usr-e-ph" label="Mobile">
             <TextInput id="usr-e-ph" value={editForm.phone} onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))} />

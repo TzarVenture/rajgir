@@ -1,3 +1,4 @@
+import { clampPage } from '../../common/http/pagination';
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
@@ -32,8 +33,8 @@ export class RunnersController {
   // Declared before ":registrationNumber" so "me" is not treated as a registration number.
   @Get('me')
   @ApiOperation({ summary: 'My runner registration, bib, kit status and result' })
-  getMine(@CurrentUser() auth: AuthContext) {
-    return this.runnersService.getMine(auth.dbUser.id);
+  getMine(@CurrentUser() auth: AuthContext, @Query('reg') reg?: string) {
+    return this.runnersService.getMine(auth.dbUser.id, reg);
   }
 
   @Post('me/race')
@@ -48,8 +49,8 @@ export class RunnersController {
   @Roles(Role.RUNNER)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Revoke my chosen race category (even if paid, before kit collection) and return details to draft' })
-  revokeRace(@CurrentUser() auth: AuthContext) {
-    return this.runnersService.revokeRace(auth.dbUser.id);
+  revokeRace(@CurrentUser() auth: AuthContext, @Query('reg') reg?: string) {
+    return this.runnersService.revokeRace(auth.dbUser.id, reg);
   }
 
   @Public()
@@ -98,7 +99,8 @@ export class RunnersController {
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'offset', required: false, type: Number })
   listRunners(@Query('limit') limit = 50, @Query('offset') offset = 0) {
-    return this.runnersService.listRunners(Number(limit), Number(offset));
+    const page = clampPage(limit, offset);
+    return this.runnersService.listRunners(page.limit, page.offset);
   }
 
   @Post('bibs/auto-allot')

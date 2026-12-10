@@ -68,18 +68,18 @@ export class CreateAdminUserDto {
   @ApiProperty({ example: 'Aarav' })
   @IsString()
   @IsNotEmpty()
-  @MaxLength(80)
+  @MaxLength(64)
   firstName: string;
 
   @ApiProperty({ example: 'Kumar' })
   @IsString()
   @IsNotEmpty()
-  @MaxLength(80)
+  @MaxLength(64)
   lastName: string;
 
   @ApiProperty({ example: 'admin2@rajgirmarathon.com' })
   @IsEmail()
-  @MaxLength(160)
+  @MaxLength(128)
   email: string;
 
   @ApiPropertyOptional({ example: '9876543210' })
@@ -111,20 +111,20 @@ export class UpdateAdminUserDto {
   @IsOptional()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(80)
+  @MaxLength(64)
   firstName?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(80)
+  @MaxLength(64)
   lastName?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsEmail()
-  @MaxLength(160)
+  @MaxLength(128)
   email?: string;
 
   @ApiPropertyOptional()
@@ -332,7 +332,7 @@ export class CreatePaymentDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  @MaxLength(1000)
+  @MaxLength(300)
   notes?: string;
 }
 
@@ -485,7 +485,7 @@ export class UpdateSupportTicketDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  @MaxLength(2000)
+  @MaxLength(500)
   resolutionNote?: string;
 }
 

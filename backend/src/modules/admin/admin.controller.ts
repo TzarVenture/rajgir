@@ -223,9 +223,16 @@ export class AdminController {
 
   @Post('notifications')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Record a notification campaign (no delivery service is connected)' })
+  @ApiOperation({ summary: 'Create and optionally send a notification campaign' })
   createNotification(@CurrentUser() auth: AuthContext, @Body() body: CreateNotificationDto) {
     return this.adminService.createNotificationCampaign(body, actorOf(auth));
+  }
+
+  @Post('notifications/:id/send')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Send an existing notification campaign to its audience' })
+  sendNotification(@CurrentUser() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.sendNotificationCampaign(id, actorOf(auth));
   }
 
   @Get('support')

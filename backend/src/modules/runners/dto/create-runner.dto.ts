@@ -14,6 +14,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PASSWORD_RULE } from '../../auth/dto/auth.dto';
 
 export class CreateRunnerDto {
   @ApiPropertyOptional({
@@ -41,36 +42,43 @@ export class CreateRunnerDto {
   @ApiProperty({ example: 'Male' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(16)
   gender: string;
 
   @ApiProperty({ example: 'B+' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(8)
   bloodGroup: string;
 
   @ApiProperty({ example: 'L' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(8)
   tshirtSize: string;
 
   @ApiProperty({ example: 'RAHUL K' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(20)
   bibName: string;
 
   @ApiProperty({ example: 'Ramesh Kumar' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(64)
   emergencyName: string;
 
   @ApiProperty({ example: 'Father' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(32)
   emergencyRelation: string;
 
   @ApiProperty({ example: '9876543211' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(15)
   emergencyPhone: string;
 
   @ApiPropertyOptional({ example: 'None' })
@@ -81,26 +89,31 @@ export class CreateRunnerDto {
   @ApiProperty({ example: 'Patna' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(64)
   city: string;
 
   @ApiProperty({ example: 'Bihar' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(64)
   state: string;
 
   @ApiProperty({ example: '800001' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(10)
   pincode: string;
 
   @ApiPropertyOptional({ example: 'India', default: 'India' })
   @IsOptional()
   @IsString()
+  @MaxLength(32)
   country?: string;
 
   @ApiPropertyOptional({ example: 'Patna Striders' })
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   runningClub?: string;
 
   @ApiPropertyOptional({ example: ['medal_engraving', 'breakfast'] })
@@ -111,6 +124,7 @@ export class CreateRunnerDto {
   @ApiPropertyOptional({ example: 'EARLY2027' })
   @IsOptional()
   @IsString()
+  @MaxLength(32)
   couponCode?: string;
 
   @ApiPropertyOptional({
@@ -130,27 +144,32 @@ export class SignupAccountDto {
   @ApiProperty({ example: 'Rahul' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(64)
   firstName: string;
 
   @ApiProperty({ example: 'Verma' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(64)
   lastName: string;
 
   @ApiProperty({ example: 'rahul@example.com' })
-  @IsString()
-  @IsNotEmpty()
+  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @MaxLength(128)
   email: string;
 
   @ApiProperty({ example: '9876543210' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(20)
   mobile: string;
 
-  @ApiPropertyOptional({ example: 'secret123' })
+  /** Required: every account must be able to sign in (no password-less placeholder accounts). */
+  @ApiProperty({ example: 'secret123' })
   @IsString()
-  @IsOptional()
-  password?: string;
+  @MinLength(8, { message: PASSWORD_RULE })
+  @MaxLength(72, { message: PASSWORD_RULE })
+  password: string;
 }
 
 export class RegisterRunnerWithAccountDto {
@@ -184,6 +203,7 @@ export class ChooseRaceDto {
   @ApiPropertyOptional({ example: 'EARLYBIRD' })
   @IsOptional()
   @IsString()
+  @MaxLength(32)
   couponCode?: string;
 
   @ApiPropertyOptional({ example: '01:55', description: 'Expected finish time HH:MM (timed categories only).' })
@@ -207,6 +227,7 @@ export class CreateRunnerAppealDto {
   @ApiPropertyOptional({ example: 'rahul@example.com' })
   @IsOptional()
   @IsEmail({}, { message: 'Enter a valid email address.' })
+  @MaxLength(160)
   email?: string;
 
   @ApiPropertyOptional({ example: 'Rahul Verma' })

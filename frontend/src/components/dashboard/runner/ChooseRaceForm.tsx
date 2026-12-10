@@ -7,7 +7,7 @@ import { chooseRunnerRace } from "@/app/actions/registerRunner";
 import OrderSummaryCard from "@/app/(site)/register/runner/OrderSummaryCard";
 import { LateAppealModal, appealForCategory, isLateAppealApproved } from "@/components/registration/LateAppealModal";
 import type { ApiRunnerLateAppeal } from "@/lib/api";
-import { ageOnRaceDay, formatCutoff } from "@/lib/event";
+import { EVENT, ageOnRaceDay, formatClock, formatCutoff, formatDate } from "@/lib/event";
 import { PAY_PAGE } from "@/lib/payments";
 import type { RaceCategoryView } from "@/lib/raceCategory";
 import { availableAddons } from "@/lib/schemas/runnerRegistration";
@@ -29,17 +29,23 @@ export function ChooseRaceForm({
   categories,
   dateOfBirth,
   initialAppeals = [],
+  registeredCategoryIds = [],
+  registeredDistances = [],
 }: {
   categories: RaceCategoryView[];
   dateOfBirth: string;
   initialAppeals?: ApiRunnerLateAppeal[];
+  registeredCategoryIds?: string[];
+  registeredDistances?: string[];
 }) {
   const router = useRouter();
   const [appeals, setAppeals] = useState<ApiRunnerLateAppeal[]>(initialAppeals);
   const [appealTarget, setAppealTarget] = useState<{ id: string; distance: string; title: string } | null>(null);
   const age = dateOfBirth ? ageOnRaceDay(dateOfBirth.slice(0, 10)) : 0;
+  const isAlreadyRegistered = (c: RaceCategoryView) =>
+    registeredCategoryIds.includes(c.id) || registeredDistances.includes(c.distance);
   const isApprovedFor = (c: RaceCategoryView) => !c.bookable && c.spotsLeft > 0 && isLateAppealApproved(appealForCategory(appeals, c.id));
-  const canEnter = (c: RaceCategoryView) => (c.bookable || isApprovedFor(c)) && age >= c.minAge;
+  const canEnter = (c: RaceCategoryView) => !isAlreadyRegistered(c) && (c.bookable || isApprovedFor(c)) && age >= c.minAge;
   const firstChoice = categories.find(canEnter);
 
   const [selectedDistance, setSelectedDistance] = useState(firstChoice?.distance ?? "");
@@ -81,7 +87,10 @@ export function ChooseRaceForm({
       });
       if (result.success) {
         // The entry is saved as pending; the next step is paying for it.
-        router.push(PAY_PAGE);
+        const nextUrl = result.registrationNumber
+          ? `${PAY_PAGE}?reg=${encodeURIComponent(result.registrationNumber)}`
+          : PAY_PAGE;
+        router.push(nextUrl);
         return;
       }
       setError(result.error ?? "We could not save your race. Please try again.");
@@ -109,23 +118,26 @@ export function ChooseRaceForm({
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2" role="group" aria-label="Race category">
             {categories.map((cat) => {
+              const alreadyRegistered = isAlreadyRegistered(cat);
               const appeal = appealForCategory(appeals, cat.id);
-              const approved = isApprovedFor(cat);
+              const approved = !alreadyRegistered && isApprovedFor(cat);
               const allowed = canEnter(cat);
               const isSelected = allowed && cat.distance === selectedDistance;
-              const status = approved
-                ? isSelected
-                  ? "Selected (Late entry approved)"
-                  : "Late entry approved — Select"
-                : cat.unavailableLabel ?? (age < cat.minAge ? `Minimum age ${cat.minAge}` : null);
-              const canAppeal = !cat.bookable && cat.spotsLeft > 0 && age >= cat.minAge && !approved;
+              const status = alreadyRegistered
+                ? "Already registered"
+                : approved
+                  ? isSelected
+                    ? "Selected (Late entry approved)"
+                    : "Late entry approved — Select"
+                  : cat.unavailableLabel ?? (age < cat.minAge ? `Minimum age ${cat.minAge}` : null);
+              const canAppeal = !alreadyRegistered && !cat.bookable && cat.spotsLeft > 0 && age >= cat.minAge && !approved;
 
               return (
                 <div key={cat.id} className="flex flex-col gap-2">
                   <ChoiceCard selected={isSelected} disabled={!allowed} onClick={() => setSelectedDistance(cat.distance)}>
                     <div className="mb-2 flex items-center justify-between gap-2">
-                      <Badge tone={approved ? "success" : isSelected ? "brand" : "neutral"}>
-                        {approved ? "Late Entry Approved" : cat.badge}
+                      <Badge tone={alreadyRegistered ? "success" : approved ? "success" : isSelected ? "brand" : "neutral"}>
+                        {alreadyRegistered ? "Registered" : approved ? "Late Entry Approved" : cat.badge}
                       </Badge>
                       <span className="text-xs font-semibold text-charcoal-500">Min age: {cat.minAge}y</span>
                     </div>
@@ -134,6 +146,9 @@ export function ChooseRaceForm({
                       <span className="text-lg font-bold text-charcoal-900">₹{cat.fee.toLocaleString("en-IN")}</span>
                     </div>
                     <p className="mt-1 text-sm font-bold text-charcoal-700">{cat.title}</p>
+                    <p className="mt-1 text-xs text-charcoal-500">
+                      {formatDate(EVENT.raceDate, { year: undefined, weekday: "short" })} · {formatClock(cat.startTime)} · {EVENT.startFinish}
+                    </p>
                     <p className={`mt-3 border-t border-charcoal-200 pt-3 text-sm font-semibold ${approved ? "text-[#15803D]" : !allowed ? "text-charcoal-500" : isSelected ? "text-brand-red" : "text-charcoal-600"}`}>
                       {status ?? (isSelected ? "Selected" : cat.spotsLeft <= 25 ? `Only ${cat.spotsLeft} left` : "Select this race")}
                     </p>

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Prisma, type User } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService, supportHrefForRole } from '../notifications/notifications.service';
 import { expectedResolution } from '../../common/constants/support';
 import { displayName } from '../users/users.service';
 import { CreateMyTicketDto } from './dto/support.dto';
@@ -33,7 +34,10 @@ const MY_TICKET_SELECT = {
 export class SupportService {
   private readonly logger = new Logger(SupportService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   /** Next ticket number, TKT-000001 upwards (the same series staff-created tickets use). */
   private async nextTicketNumber(): Promise<string> {
@@ -55,7 +59,11 @@ export class SupportService {
     if (!email) throw new BadRequestException('Your account has no email address, so we cannot raise a ticket.');
 
     const priority = dto.priority ?? 'NORMAL';
-    const runner = await this.prisma.runnerRegistration.findUnique({ where: { userId: user.id }, select: { registrationNumber: true } });
+    const runner = await this.prisma.runnerRegistration.findFirst({
+      where: { userId: user.id },
+      orderBy: { createdAt: 'desc' },
+      select: { registrationNumber: true },
+    });
 
     for (let attempt = 0; attempt < 5; attempt++) {
       const ticketNumber = await this.nextTicketNumber();
@@ -77,6 +85,21 @@ export class SupportService {
           select: { ticketNumber: true, status: true, priority: true, subject: true, createdAt: true },
         });
         this.logger.log(`Support ticket ${ticket.ticketNumber} raised by user ${user.id} (${dto.topic}, ${priority})`);
+        await Promise.all([
+          this.notifications.notifyUser({
+            userId: user.id,
+            category: 'SYSTEM',
+            title: `Support ticket ${ticket.ticketNumber} raised`,
+            message: `We received your ${dto.topic.toLowerCase()} request: "${ticket.subject}".`,
+            href: supportHrefForRole(user.role),
+          }),
+          this.notifications.notifyAdmins({
+            category: 'SYSTEM',
+            title: `New support ticket ${ticket.ticketNumber}`,
+            message: `${displayName(user)} raised a ${priority} ticket: "${ticket.subject}".`,
+            href: '/admin/support',
+          }),
+        ]);
         return { ...ticket, expectedResolution: expectedResolution(priority) };
       } catch (error) {
         // Two tickets created at the same moment: take the next number.

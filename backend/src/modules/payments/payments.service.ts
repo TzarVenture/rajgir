@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'crypto';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PAYMENT_CONFIRMED, gstShareOfInclusive, isPaid } from '../../common/constants/payments';
 import { IDENTITY_SELECT, displayName } from '../users/users.service';
 import { PaymentGateway } from './payment.gateway';
@@ -33,6 +34,7 @@ export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gateway: PaymentGateway,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private assertConfigured() {
@@ -43,13 +45,24 @@ export class PaymentsService {
    * Creates (or reuses) the gateway order for the signed-in runner's own registration. The amount always
    * comes from the stored registration, never from the request.
    */
-  async createRunnerOrder(userId: string): Promise<RunnerOrderResponse> {
+  async createRunnerOrder(userId: string, registrationNumber?: string): Promise<RunnerOrderResponse> {
     this.assertConfigured();
 
-    const reg = await this.prisma.runnerRegistration.findUnique({
-      where: { userId },
-      include: { user: { select: IDENTITY_SELECT } },
-    });
+    const reg = registrationNumber
+      ? await this.prisma.runnerRegistration.findFirst({
+          where: { userId, registrationNumber },
+          include: { user: { select: IDENTITY_SELECT } },
+        })
+      : (await this.prisma.runnerRegistration.findFirst({
+          where: { userId, paymentStatus: { not: PAYMENT_CONFIRMED } },
+          orderBy: { createdAt: 'desc' },
+          include: { user: { select: IDENTITY_SELECT } },
+        })) ??
+        (await this.prisma.runnerRegistration.findFirst({
+          where: { userId },
+          orderBy: { createdAt: 'desc' },
+          include: { user: { select: IDENTITY_SELECT } },
+        }));
     if (!reg) throw new NotFoundException('You do not have a runner registration to pay for.');
     if (isPaid(reg.paymentStatus)) throw new ConflictException('This registration is already paid.');
     if (reg.netAmount < 1) throw new BadRequestException('Nothing to pay for this registration.');
@@ -100,7 +113,7 @@ export class PaymentsService {
    * order and any number of times: only the first call changes anything.
    */
   async markOrderPaid(providerOrderId: string, providerPaymentId: string, method: string | null): Promise<{ changed: boolean }> {
-    return this.prisma.$transaction(async (tx) => {
+    const outcome = await this.prisma.$transaction(async (tx) => {
       const order = await tx.paymentOrder.findUnique({
         where: { providerOrderId },
         include: { registration: { include: { user: { select: IDENTITY_SELECT }, raceCategory: { select: { distance: true } } } } },
@@ -144,8 +157,33 @@ export class PaymentsService {
         },
       });
       this.logger.log(`Payment confirmed: ${reg.registrationNumber} (${providerPaymentId})`);
-      return { changed: true };
+      return {
+        changed: true,
+        userId: reg.userId,
+        registrationNumber: reg.registrationNumber,
+        distance: reg.raceCategory.distance,
+        payerName: displayName(reg.user),
+      };
     });
+
+    if (outcome.changed && 'userId' in outcome) {
+      await Promise.all([
+        this.notifications.notifyUser({
+          userId: outcome.userId,
+          category: 'PAYMENT',
+          title: `Payment confirmed (${outcome.distance})`,
+          message: `Your payment for registration ${outcome.registrationNumber} has been confirmed.`,
+          href: `/dashboard/runner?reg=${encodeURIComponent(outcome.registrationNumber)}`,
+        }),
+        this.notifications.notifyAdmins({
+          category: 'PAYMENT',
+          title: `Payment received: ${outcome.registrationNumber}`,
+          message: `${outcome.payerName} completed payment for ${outcome.distance}.`,
+          href: '/admin/registrations',
+        }),
+      ]);
+    }
+    return { changed: outcome.changed };
   }
 
   /**

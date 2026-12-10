@@ -45,7 +45,15 @@ type Phase = "idle" | "starting" | "open" | "verifying";
  * signature and decides the amount. Closing the popup or a failed payment leaves the registration pending, so
  * the runner can simply try again.
  */
-export function PayNow({ amountLabel, autoOpen = false }: { amountLabel: string; autoOpen?: boolean }) {
+export function PayNow({
+  amountLabel,
+  autoOpen = false,
+  registrationNumber,
+}: {
+  amountLabel: string;
+  autoOpen?: boolean;
+  registrationNumber?: string;
+}) {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +69,7 @@ export function PayNow({ amountLabel, autoOpen = false }: { amountLabel: string;
     setPhase("starting");
 
     try {
-      const started = await startRunnerPayment();
+      const started = await startRunnerPayment(registrationNumber);
       if (!started.ok) {
         if (started.alreadyPaid) {
           router.refresh();
@@ -107,7 +115,7 @@ export function PayNow({ amountLabel, autoOpen = false }: { amountLabel: string;
       setPhase("idle");
       busy.current = false;
     }
-  }, [router]);
+  }, [router, registrationNumber]);
 
   // Open Checkout once when the page loads (the button stays available for retries).
   const opened = useRef(false);

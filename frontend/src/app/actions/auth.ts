@@ -75,7 +75,8 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
   }
 
   // Catch an existing account now, on the form, instead of at the last registration step.
-  const res = await api.auth.checkAvailability({ email, mobile });
+  // Visitor context: the backend rate-limits this lookup per visitor, not per Next.js server.
+  const res = await api.auth.checkAvailability({ email, mobile }, await clientContext());
   if (res.success && res.data && !res.data.available) {
     const taken: Record<string, string> = {};
     if (res.data.emailTaken) taken.email = "This email is already in use";
@@ -88,6 +89,9 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
     }
     if (res.statusCode === 400) {
       return { error: res.error ?? "Invalid registration details. Please check your email and mobile number.", values };
+    }
+    if (res.statusCode === 429) {
+      return { error: "Too many attempts. Please wait a minute and try again.", values };
     }
   }
 

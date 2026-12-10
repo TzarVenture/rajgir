@@ -1,3 +1,4 @@
+import { clampPage } from '../../common/http/pagination';
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -43,7 +44,8 @@ export class VolunteersController {
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'offset', required: false, type: Number })
   listVolunteers(@Query('limit') limit = 50, @Query('offset') offset = 0) {
-    return this.volunteersService.listVolunteers(Number(limit), Number(offset));
+    const page = clampPage(limit, offset);
+    return this.volunteersService.listVolunteers(page.limit, page.offset);
   }
 
   // ----- Signed-in volunteer (declared before ":id" routes) -----

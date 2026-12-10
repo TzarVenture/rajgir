@@ -1,7 +1,9 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { AccountStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService, supportHrefForRole } from '../notifications/notifications.service';
 import { SupabaseService } from '../supabase/supabase.service';
+import { ChatGateway } from '../chat/chat.gateway';
 import { registrationState } from '../runners/registration-window';
 import { IDENTITY_SELECT, cleanNamePart, displayName, identityOf, normalizeEmail, normalizeMobile } from '../users/users.service';
 import type {
@@ -40,10 +42,26 @@ async function orNotFound<T>(what: string, op: Promise<T>): Promise<T> {
 
 @Injectable()
 export class AdminService {
+  private readonly logger = new Logger(AdminService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly supabase?: SupabaseService,
+    @Optional() private readonly chatGateway?: ChatGateway,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
+
+  /**
+   * Drops the person's live chat connections. Used when their access changes (suspended, deleted,
+   * role or status changed): a reconnect is checked again and joins only the rooms they may see now.
+   */
+  private disconnectChat(userId: string): void {
+    try {
+      this.chatGateway?.kick(userId);
+    } catch (err) {
+      this.logger.warn(`Could not disconnect chat for ${userId}: ${(err as Error).message}`);
+    }
+  }
 
   async getPlatformOverview() {
     const [
@@ -293,6 +311,7 @@ export class AdminService {
         await this.supabase?.admin.auth.admin.updateUserById(existing.supabaseAuthId, { email: updated.email }).catch(() => undefined);
       }
 
+      if (dto.role !== undefined || dto.status !== undefined) this.disconnectChat(userId);
       await this.recordAuditLog(actor, 'UPDATE_USER', 'USER', `Updated user ${displayName(updated)} (${updated.email})`, userId);
       return updated;
     } catch (err) {
@@ -336,6 +355,7 @@ export class AdminService {
       await this.supabase?.admin.auth.admin.deleteUser(existing.supabaseAuthId).catch(() => undefined);
     }
 
+    this.disconnectChat(userId);
     await this.recordAuditLog(actor, 'DELETE_USER', 'USER', `Deleted user ${displayName(existing)} (${existing.email})`, userId);
     return { success: true };
   }
@@ -353,6 +373,7 @@ export class AdminService {
       select: { id: true, status: true },
     });
     const verb = status === 'SUSPENDED' ? 'Suspended' : 'Reactivated';
+    if (status === 'SUSPENDED') this.disconnectChat(userId);
     await this.recordAuditLog(actor, status === 'SUSPENDED' ? 'SUSPEND_USER' : 'REACTIVATE_USER', 'USER', `${verb} ${displayName(existing)} (${existing.email})`, userId);
     return updated;
   }
@@ -369,6 +390,16 @@ export class AdminService {
       return rec;
     });
     await this.recordAuditLog(actor, decision === 'approve' ? 'APPROVE_INFLUENCER' : 'REJECT_INFLUENCER', 'INFLUENCER', `Influencer ${displayName(existing.user)} ${status}`, id);
+    await this.notifications?.notifyUser({
+      userId: existing.userId,
+      category: 'APPROVAL',
+      title: decision === 'approve' ? 'Influencer application approved' : 'Influencer application rejected',
+      message:
+        decision === 'approve'
+          ? 'Your creator/influencer application has been approved.'
+          : 'Your influencer application was not approved. Contact support if you need assistance.',
+      href: '/dashboard/influencer',
+    });
     return updated;
   }
 
@@ -826,20 +857,41 @@ export class AdminService {
     return this.prisma.notificationCampaign.findMany({ orderBy: { createdAt: 'desc' } });
   }
 
-  /** Records a campaign and its audience size. No delivery service is connected: nothing is sent. */
-  async createNotificationCampaign(dto: CreateNotificationDto, actor: AdminActor) {
-    let recipientCount = 0;
-    if (dto.audience === 'ALL_RUNNERS') {
-      recipientCount = await this.prisma.runnerRegistration.count();
-    } else if (dto.audience === 'RUNNERS_AWAITING_RACE') {
-      // Reminder audience: runners who chose "pick my race later" and have not picked one yet.
-      recipientCount = await this.prisma.runnerDraft.count();
-    } else if (dto.audience === 'VOLUNTEERS') {
-      recipientCount = await this.prisma.volunteer.count();
-    } else {
-      recipientCount = await this.prisma.user.count();
+  private async resolveCampaignAudience(audience: string): Promise<{ userIds: string[]; href: string }> {
+    if (audience === 'ALL_RUNNERS') {
+      const [regs, drafts] = await Promise.all([
+        this.prisma.runnerRegistration.findMany({ select: { userId: true }, distinct: ['userId'] }),
+        this.prisma.runnerDraft.findMany({ select: { userId: true } }),
+      ]);
+      return {
+        userIds: Array.from(new Set([...regs.map((r) => r.userId), ...drafts.map((d) => d.userId)])),
+        href: '/dashboard/runner',
+      };
     }
-    const status = dto.sendNow ? 'QUEUED' : 'DRAFT';
+    if (audience === 'RUNNERS_AWAITING_RACE') {
+      const drafts = await this.prisma.runnerDraft.findMany({ select: { userId: true } });
+      return { userIds: drafts.map((d) => d.userId), href: '/dashboard/runner/race' };
+    }
+    if (audience === 'VOLUNTEERS') {
+      const vols = await this.prisma.volunteer.findMany({ where: { userId: { not: null } }, select: { userId: true } });
+      return {
+        userIds: vols.map((v) => v.userId).filter((id): id is string => Boolean(id)),
+        href: '/dashboard/volunteer',
+      };
+    }
+    const users = await this.prisma.user.findMany({ select: { id: true } });
+    return { userIds: users.map((u) => u.id), href: '/dashboard' };
+  }
+
+  /** Records a campaign and, for IN_APP/PUSH with sendNow, delivers in-app notifications to all target users. */
+  async createNotificationCampaign(dto: CreateNotificationDto, actor: AdminActor) {
+    const { userIds, href } = await this.resolveCampaignAudience(dto.audience);
+    const recipientCount = userIds.length;
+    const isInAppChannel = dto.channel === 'IN_APP' || dto.channel === 'PUSH';
+    const deliverNow = Boolean(dto.sendNow && isInAppChannel);
+    const status = deliverNow ? 'SENT' : dto.sendNow ? 'QUEUED' : 'DRAFT';
+    const sentAt = deliverNow ? new Date() : null;
+
     const rec = await this.prisma.notificationCampaign.create({
       data: {
         title: dto.title.trim(),
@@ -849,11 +901,41 @@ export class AdminService {
         recipientCount,
         status,
         createdByEmail: actor.email,
-        sentAt: null,
+        sentAt,
       },
     });
+    if (deliverNow && recipientCount > 0) {
+      await this.notifications?.notifyUsers({
+        userIds,
+        category: 'SYSTEM',
+        title: rec.title,
+        message: rec.message,
+        href,
+      });
+    }
     await this.recordAuditLog(actor, 'CREATE_CAMPAIGN', 'NOTIFICATION', `Created "${rec.title}" (${rec.channel}, ${rec.status}, ${recipientCount} recipients)`, rec.id);
     return rec;
+  }
+
+  async sendNotificationCampaign(id: string, actor: AdminActor) {
+    const existing = await this.prisma.notificationCampaign.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Notification campaign not found');
+    const { userIds, href } = await this.resolveCampaignAudience(existing.audience);
+    if (existing.channel === 'IN_APP' || existing.channel === 'PUSH') {
+      await this.notifications?.notifyUsers({
+        userIds,
+        category: 'SYSTEM',
+        title: existing.title,
+        message: existing.message,
+        href,
+      });
+    }
+    const updated = await this.prisma.notificationCampaign.update({
+      where: { id },
+      data: { status: 'SENT', sentAt: new Date(), recipientCount: userIds.length },
+    });
+    await this.recordAuditLog(actor, 'SEND_CAMPAIGN', 'NOTIFICATION', `Sent "${updated.title}" to ${userIds.length} recipients`, id);
+    return updated;
   }
 
   // -------------------------------------------------------------------------
@@ -912,6 +994,15 @@ export class AdminService {
 
     const rec = await orNotFound('Support ticket', this.prisma.supportTicket.update({ where: { id }, data }));
     await this.recordAuditLog(actor, 'UPDATE_TICKET', 'SUPPORT', `Ticket ${rec.ticketNumber} -> ${rec.status}`, id);
+    if (rec.userId) {
+      await this.notifications?.notifyUser({
+        userId: rec.userId,
+        category: 'SYSTEM',
+        title: `Support ticket ${rec.ticketNumber} updated`,
+        message: `Status changed to ${rec.status}${rec.resolutionNote ? `: ${rec.resolutionNote}` : '.'}`,
+        href: supportHrefForRole(rec.requesterRole),
+      });
+    }
     return rec;
   }
 

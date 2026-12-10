@@ -18,12 +18,18 @@ export const metadata: Metadata = {
  * Step after the registration form: the registration exists but stays pending until Razorpay confirms the payment.
  * Checkout opens by itself once and the Pay button stays here for retries; the dashboard links back here too.
  */
-export default async function PayRunnerRegistrationPage() {
+export default async function PayRunnerRegistrationPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ reg?: string }>;
+}) {
   const user = await requireUser("/register/runner/pay");
   if (user.role !== "RUNNER") redirect(user.role ? "/dashboard" : "/register/runner");
 
+  const resolvedSearch = searchParams ? await searchParams : undefined;
+  const reg = resolvedSearch?.reg;
   const ctx = await authContext();
-  const res = ctx ? await api.runners.me(ctx) : null;
+  const res = ctx ? await api.runners.me(ctx, reg) : null;
   if (!res?.success || !res.data) redirect("/register/runner");
   const r = res.data;
 
@@ -74,7 +80,7 @@ export default async function PayRunnerRegistrationPage() {
             <p className="mt-2 text-xs text-charcoal-500">Inclusive of GST. Race on {formatDate(EVENT.raceDate)}, {EVENT.city}.</p>
           </Card>
 
-          <PayNow amountLabel={formatINR(r.netAmount)} autoOpen />
+          <PayNow amountLabel={formatINR(r.netAmount)} registrationNumber={r.registrationNumber} autoOpen />
 
           <Notice tone="info" className="mt-5">
             Closed the payment window or the payment failed? Nothing is lost: use the button above to try again. A deducted payment is confirmed automatically.
