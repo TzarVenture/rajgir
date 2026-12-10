@@ -228,6 +228,10 @@ export async function adminCreateNotificationAction(payload: { title: string; ch
   return adminAction((ctx) => api.admin.createNotification(payload, ctx), "Could not create campaign.");
 }
 
+export async function adminSendNotificationAction(id: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.sendNotification(id, ctx), "Could not send campaign.");
+}
+
 export async function adminCreateSupportAction(payload: {
   requesterName: string;
   requesterEmail: string;

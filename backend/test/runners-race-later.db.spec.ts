@@ -89,10 +89,10 @@ describe('choose my race later (PostgreSQL)', { skip: !url && 'set TEST_DATABASE
     assert.equal(res.registrationNumber, null);
     assert.equal(res.paymentStatus, null);
 
-    const saved = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, include: { runnerDraft: true, runnerRegistration: true } });
+    const saved = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, include: { runnerDraft: true, runnerRegistrations: true } });
     assert.equal(saved.role, 'RUNNER');
     assert.equal(saved.status, 'ACTIVE');
-    assert.equal(saved.runnerRegistration, null);
+    assert.equal(saved.runnerRegistrations.length, 0);
     assert.equal(saved.runnerDraft?.bibName, 'ASHA');
 
     const mine = await users.getRegistration(user.id);
@@ -157,7 +157,7 @@ describe('choose my race later (PostgreSQL)', { skip: !url && 'set TEST_DATABASE
     assert.match(res.registrationNumber!, /^RJG-2027-211K-\d{4}$/);
     assert.equal(res.paymentStatus, 'PENDING');
 
-    const reg = await prisma.runnerRegistration.findUniqueOrThrow({ where: { userId: user.id } });
+    const reg = await prisma.runnerRegistration.findFirstOrThrow({ where: { userId: user.id } });
     assert.equal(reg.raceCategoryId, cat.id);
     assert.deepEqual([reg.baseFee, reg.grossAmount, reg.discountAmount, reg.netAmount, reg.couponCode], [1400, 2299, 200, 2099, 'EARLYBIRD']);
     assert.deepEqual([reg.bibName, reg.city, reg.emergencyPhone, reg.estimatedFinishTime], ['ASHA', 'Patna', '9876543211', '1:55']);

@@ -60,13 +60,19 @@ function ProfileTile({ label, value, hint }: { label: string; value: React.React
   );
 }
 
-export default async function RunnerDashboard() {
+export default async function RunnerDashboard({
+  searchParams,
+}: {
+  searchParams?: Promise<{ reg?: string }>;
+}) {
   const user = await requireUser("/dashboard/runner");
   if (user.role !== "RUNNER") redirect("/dashboard");
 
+  const resolvedSearch = searchParams ? await searchParams : undefined;
+  const reg = resolvedSearch?.reg;
   const ctx = await authContext();
   const load = ctx
-    ? await loadRunnerDashboard(ctx)
+    ? await loadRunnerDashboard(ctx, reg)
     : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
 
   if (load.kind === "not-registered") return <RegistrationMissing roleLabel="Runner" registerHref="/register/runner" />;
@@ -85,6 +91,7 @@ export default async function RunnerDashboard() {
 
   const r: ApiRunnerRegistration = load.data;
   const limited = load.limited;
+  const allRegistrations = r.registrations && r.registrations.length > 0 ? r.registrations : [r];
   // Race details come from the runner's category in the race_categories table.
   const category = runnerRaceDetails(r);
   const ops = category.ops;
@@ -113,7 +120,7 @@ export default async function RunnerDashboard() {
         ? `Registration ${r.registrationNumber} for the ${r.distance} ${r.raceTitle}.`
         : "Your race category is not confirmed or locked until payment is complete. You can also revoke and switch categories in Profile & Account.",
       state: paid ? "done" : "todo",
-      action: paid ? undefined : { label: "Pay now", href: PAY_PAGE },
+      action: paid ? undefined : { label: "Pay now", href: `${PAY_PAGE}?reg=${encodeURIComponent(r.registrationNumber)}` },
     },
     {
       id: "medical",
@@ -171,6 +178,68 @@ export default async function RunnerDashboard() {
           so your login stays private.
         </Notice>
       ) : null}
+
+      {/* ---------- Your Races Switcher & Schedule ---------- */}
+      <Card className="space-y-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-charcoal-500">
+              {allRegistrations.length > 1 ? `Your Registered Races (${allRegistrations.length})` : "Your Registered Race"}
+            </p>
+            <p className="text-xs text-charcoal-600">
+              {formatDate(EVENT.raceDate, { weekday: "long" })} · {EVENT.startFinish}, {EVENT.city}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/dashboard/runner/payments"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-btn border border-charcoal-300 bg-white px-3 py-1.5 text-xs font-semibold text-charcoal-800 transition-colors hover:bg-charcoal-100"
+            >
+              <span>All Races &amp; Payments</span>
+            </Link>
+            <Link
+              href="/dashboard/runner/race"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-btn border border-brand-red px-3.5 py-1.5 text-xs font-semibold text-brand-red transition-colors hover:bg-brand-red hover:text-white"
+            >
+              <span>+ Register for another race</span>
+            </Link>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {allRegistrations.map((entry) => {
+            const active = entry.registrationNumber === r.registrationNumber;
+            const entryPaid = isPaid(entry.paymentStatus);
+            const entryOps = runnerRaceDetails(entry).ops;
+            return (
+              <Link
+                key={entry.registrationNumber}
+                href={`/dashboard/runner?reg=${encodeURIComponent(entry.registrationNumber)}`}
+                className={`flex flex-col justify-between rounded-card border p-3 transition-colors ${
+                  active
+                    ? "border-brand-red bg-brand-red/[0.05]"
+                    : "border-charcoal-200 bg-white hover:bg-charcoal-50"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className={`text-sm font-bold ${active ? "text-brand-red" : "text-charcoal-900"}`}>
+                      {entry.distance} {entry.raceTitle}
+                    </p>
+                    <p className="font-mono text-[11px] text-charcoal-500">{entry.registrationNumber}</p>
+                  </div>
+                  <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${entryPaid ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                    {entryPaid ? "Paid" : "Pending"}
+                  </span>
+                </div>
+                <p className="mt-2 text-xs text-charcoal-600">
+                  {formatDate(EVENT.raceDate, { year: undefined, weekday: "short" })} · Gun {formatClock(entryOps.startTime)} · {EVENT.startFinish}
+                </p>
+              </Link>
+            );
+          })}
+        </div>
+      </Card>
 
       {/* ---------- Athletic Profile Hero ---------- */}
       <Card padded={false} className="overflow-hidden">

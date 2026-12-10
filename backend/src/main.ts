@@ -1,9 +1,9 @@
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Logger } from '@nestjs/common';
-import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
+import { API_DOCS_PATH, setupApiDocs } from './common/http/api-docs';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -25,30 +25,23 @@ async function bootstrap() {
       if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV !== 'production') {
         callback(null, true);
       } else {
-        callback(new Error(`Origin ${origin} not allowed by CORS`));
+        // Refuse without an error: the browser blocks the response, the API does not log a 500.
+        callback(null, false);
       }
     },
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
   });
 
-  // Swagger OpenAPI Documentation
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Rajgir Marathon API')
-    .setDescription('Core Backend REST Services for Rajgir Marathon Platform')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
-
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api/docs', app, document);
+  // OpenAPI docs: never public (off in production; basic auth elsewhere). See common/http/api-docs.ts.
+  const docsEnabled = setupApiDocs(app);
 
   const port = process.env.PORT || 4000;
   await app.listen(port, '0.0.0.0');
 
   logger.log(`Rajgir Marathon Backend API running on port ${port}`);
   logger.log(`API Base URL: http://localhost:${port}/api/v1`);
-  logger.log(`Swagger Docs: http://localhost:${port}/api/docs`);
+  if (docsEnabled) logger.log(`API docs: http://localhost:${port}/${API_DOCS_PATH}`);
 }
 
 bootstrap();

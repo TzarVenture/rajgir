@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type ChatChannel, type Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   canPostInGroupChannel,
   canSeeGroupChannel,
@@ -96,7 +97,10 @@ export function toMessageView(m: MessageRow): ChatMessageView {
  */
 @Injectable()
 export class ChatService {
-  constructor(private readonly prisma: PrismaService) { }
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) { }
 
   /** The current account, or Forbidden when it may not use chat. */
   async actor(userId: string): Promise<ChatActor> {
@@ -282,7 +286,25 @@ export class ChatService {
     });
     // Sending counts as having read everything up to now.
     await this.markRead(userId, channelId).catch(() => undefined);
-    return toMessageView(row);
+    const recipients = await this.prisma.chatMember.findMany({
+      where: { channelId, userId: { not: userId } },
+      select: { userId: true },
+      take: 25,
+    });
+    const view = toMessageView(row);
+    const senderLabel = view.sender?.name || 'Someone';
+    await Promise.all(
+      recipients.map((m) =>
+        this.notifications.notifyUser({
+          userId: m.userId,
+          category: 'CHAT',
+          title: `New message from ${senderLabel}`,
+          message: checked.body.slice(0, 140),
+          href: '/chat',
+        }),
+      ),
+    );
+    return view;
   }
 
   /** Returns when it was read and whether the chat is a direct one (only direct chats show read receipts). */
@@ -340,6 +362,12 @@ export class ChatService {
     const row = await this.prisma.chatReport.create({
       data: { reporterId: userId, reportedUserId: other.userId, channelId, reason, description: description?.trim() || null, evidence },
       select: { id: true },
+    });
+    await this.notifications.notifyAdmins({
+      category: 'SYSTEM',
+      title: `New chat report: ${reason}`,
+      message: `A ${actor.role?.toLowerCase() ?? 'user'} submitted a chat report (${reason}).`,
+      href: '/admin/chat-reports',
     });
     return { id: row.id };
   }

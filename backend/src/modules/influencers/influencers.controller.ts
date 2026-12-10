@@ -1,3 +1,4 @@
+import { clampPage } from '../../common/http/pagination';
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
@@ -34,6 +35,7 @@ export class InfluencersController {
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'offset', required: false, type: Number })
   listInfluencers(@Query('limit') limit = 50, @Query('offset') offset = 0) {
-    return this.influencersService.listInfluencers(Number(limit), Number(offset));
+    const page = clampPage(limit, offset);
+    return this.influencersService.listInfluencers(page.limit, page.offset);
   }
 }

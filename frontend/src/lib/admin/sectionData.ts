@@ -10,6 +10,7 @@ import {
   type ApiIncident,
   type ApiMediaAsset,
   type ApiNotificationCampaign,
+  type ApiNotificationFeed,
   type ApiPaymentTransaction,
   type ApiPlatformSetting,
   type ApiQuotaAppeal,
@@ -51,6 +52,7 @@ export interface AdminSectionData {
   media: ApiMediaAsset[];
   cms: ApiCmsBlock[];
   notifications: ApiNotificationCampaign[];
+  notificationFeed: ApiNotificationFeed;
   support: ApiSupportTicket[];
   permissions: ApiAdminPermissionProfile[];
   auditLogs: ApiAuditLog[];
@@ -92,6 +94,7 @@ const EMPTY: AdminSectionData = {
   media: [],
   cms: [],
   notifications: [],
+  notificationFeed: { items: [], unreadCount: 0 },
   support: [],
   permissions: [],
   auditLogs: [],
@@ -118,6 +121,7 @@ const LABELS: Record<AdminDataKey, string> = {
   media: "media assets",
   cms: "content blocks",
   notifications: "notification campaigns",
+  notificationFeed: "platform notifications",
   support: "support tickets",
   permissions: "admin permissions",
   auditLogs: "audit log",
@@ -147,7 +151,7 @@ export const SECTION_DATA: Record<string, AdminDataKey[]> = {
   corporates: ["applications", "appeals"],
   influencers: ["influencers"],
   cms: ["cms"],
-  notifications: ["notifications"],
+  notifications: ["notifications", "notificationFeed"],
   support: ["support"],
   reports: ["overview", "runners"],
   users: ["users"],
@@ -184,6 +188,7 @@ const LOADERS: Record<Exclude<AdminDataKey, "runnersTotal">, Loader> = {
   media: (ctx) => wrap("media", api.admin.media(ctx)),
   cms: (ctx) => wrap("cms", api.admin.cms(ctx)),
   notifications: (ctx) => wrap("notifications", api.admin.notifications(ctx)),
+  notificationFeed: (ctx) => wrap("notificationFeed", api.admin.notificationFeed(ctx, 50)),
   support: (ctx) => wrap("support", api.admin.support(ctx)),
   permissions: (ctx) => wrap("permissions", api.admin.permissions(ctx)),
   auditLogs: (ctx) => wrap("auditLogs", api.admin.auditLogs(ctx, ADMIN_LIST_LIMIT)),

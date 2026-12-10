@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
+import { Body, Controller, Headers, HttpCode, HttpStatus, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
@@ -18,8 +18,8 @@ export class PaymentsController {
   @Roles(Role.RUNNER)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Create (or reuse) the payment order for my runner registration' })
-  createRunnerOrder(@CurrentUser() auth: AuthContext) {
-    return this.payments.createRunnerOrder(auth.dbUser.id);
+  createRunnerOrder(@CurrentUser() auth: AuthContext, @Query('reg') reg?: string) {
+    return this.payments.createRunnerOrder(auth.dbUser.id, reg);
   }
 
   @Post('runner/verify')

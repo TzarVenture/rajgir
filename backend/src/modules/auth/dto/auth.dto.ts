@@ -1,19 +1,21 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, Length, MaxLength, MinLength, ValidateIf } from 'class-validator';
 
-const PASSWORD_RULE = 'Password must be 8 to 72 characters long.';
+export const PASSWORD_RULE = 'Password must be 8 to 72 characters long.';
 
 export class SignupDto {
   @ApiProperty({ example: 'Rahul', maxLength: 64 })
   @ValidateIf((o: SignupDto) => !o.name)
   @IsString()
   @Length(1, 64, { message: 'Enter your first name (up to 64 characters).' })
+  @MaxLength(64)
   firstName: string;
 
   @ApiProperty({ example: 'Verma', maxLength: 64 })
   @ValidateIf((o: SignupDto) => !o.name)
   @IsString()
   @Length(1, 64, { message: 'Enter your last name (up to 64 characters).' })
+  @MaxLength(64)
   lastName: string;
 
   /**
@@ -136,11 +138,13 @@ export class AdminSetupDto {
   @ApiProperty({ example: 'Admin' })
   @IsString()
   @Length(1, 64, { message: 'Enter first name.' })
+  @MaxLength(64)
   firstName: string;
 
   @ApiProperty({ example: 'User' })
   @IsString()
   @Length(1, 64, { message: 'Enter last name.' })
+  @MaxLength(64)
   lastName: string;
 
   @ApiProperty({ example: 'admin@rajgirmarathon.com' })

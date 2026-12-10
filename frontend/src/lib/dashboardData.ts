@@ -117,8 +117,8 @@ function volunteerFromProfile(p: Record<string, unknown>): ApiVolunteer {
   };
 }
 
-export async function loadRunnerDashboard(ctx: CallContext): Promise<RunnerDashboardLoad> {
-  const res = await api.runners.me(ctx);
+export async function loadRunnerDashboard(ctx: CallContext, reg?: string): Promise<RunnerDashboardLoad> {
+  const res = await api.runners.me(ctx, reg);
   if (res.success && res.data) return { kind: "ok", data: res.data, limited: false };
 
   const fb = await registrationFallback(ctx, "RUNNER");

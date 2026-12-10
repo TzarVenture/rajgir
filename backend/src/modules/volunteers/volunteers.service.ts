@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { INCIDENT_STATUSES, isVolunteerCheckInOpen } from '../../common/constants/event';
 import { IDENTITY_SELECT, UsersService, displayName, withIdentity } from '../users/users.service';
 import { CreateVolunteerDto, RegisterVolunteerWithAccountDto } from './dto/create-volunteer.dto';
@@ -29,6 +30,7 @@ export class VolunteersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly users: UsersService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Atomically create account and volunteer registration in a single database transaction. */
@@ -56,6 +58,21 @@ export class VolunteersService {
     );
 
     this.logger.log(`Volunteer registered with account: ${record.id} (user ${user.id})`);
+    await Promise.all([
+      this.notifications.notifyUser({
+        userId: user.id,
+        category: 'APPROVAL',
+        title: 'Volunteer application submitted',
+        message: 'Your volunteer application is pending admin review.',
+        href: '/dashboard/volunteer',
+      }),
+      this.notifications.notifyAdmins({
+        category: 'APPROVAL',
+        title: 'New volunteer application',
+        message: `${displayName(user)} applied as a volunteer (${record.rolePreference}).`,
+        href: '/admin/approvals',
+      }),
+    ]);
     return {
       success: true,
       id: record.id,
@@ -94,6 +111,21 @@ export class VolunteersService {
       );
 
       this.logger.log(`Volunteer registered: ${record.id} (user ${userId})`);
+      await Promise.all([
+        this.notifications.notifyUser({
+          userId,
+          category: 'APPROVAL',
+          title: 'Volunteer application submitted',
+          message: 'Your volunteer application is pending admin review.',
+          href: '/dashboard/volunteer',
+        }),
+        this.notifications.notifyAdmins({
+          category: 'APPROVAL',
+          title: 'New volunteer application',
+          message: `${displayName(user)} applied as a volunteer (${record.rolePreference}).`,
+          href: '/admin/approvals',
+        }),
+      ]);
       return {
         success: true,
         id: record.id,
@@ -259,14 +291,30 @@ export class VolunteersService {
     if (volunteer.status !== 'rejected') {
       throw new BadRequestException('Only rejected volunteer applications can be re-appealed.');
     }
-    return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.volunteer.update({
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const rec = await tx.volunteer.update({
         where: { id: volunteer.id },
         data: { status: 'pending', submittedAt: new Date() },
       });
       await tx.user.update({ where: { id: userId }, data: { status: 'PENDING_APPROVAL' } });
-      return updated;
+      return rec;
     });
+    await Promise.all([
+      this.notifications.notifyUser({
+        userId,
+        category: 'APPROVAL',
+        title: 'Volunteer re-appeal submitted',
+        message: 'Your volunteer re-appeal has been submitted for admin review.',
+        href: '/dashboard/volunteer',
+      }),
+      this.notifications.notifyAdmins({
+        category: 'APPROVAL',
+        title: 'Volunteer re-appeal submitted',
+        message: 'A rejected volunteer submitted a re-appeal for review.',
+        href: '/admin/approvals',
+      }),
+    ]);
+    return updated;
   }
 
   // ---------- Staff operations ----------
@@ -274,18 +322,28 @@ export class VolunteersService {
   async approve(volunteerId: string) {
     const volunteer = await this.prisma.volunteer.findUnique({ where: { id: volunteerId } });
     if (!volunteer) throw new NotFoundException('Volunteer not found');
-    return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.volunteer.update({ where: { id: volunteerId }, data: { status: 'approved' } });
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const rec = await tx.volunteer.update({ where: { id: volunteerId }, data: { status: 'approved' } });
       if (volunteer.userId) await tx.user.update({ where: { id: volunteer.userId }, data: { status: 'ACTIVE' } });
-      return updated;
+      return rec;
     });
+    if (volunteer.userId) {
+      await this.notifications.notifyUser({
+        userId: volunteer.userId,
+        category: 'APPROVAL',
+        title: 'Volunteer application approved',
+        message: 'Your volunteer account is now approved! Check your dashboard for station assignments.',
+        href: '/dashboard/volunteer',
+      });
+    }
+    return updated;
   }
 
   async reject(volunteerId: string) {
     const volunteer = await this.prisma.volunteer.findUnique({ where: { id: volunteerId } });
     if (!volunteer) throw new NotFoundException('Volunteer not found');
-    return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.volunteer.update({
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const rec = await tx.volunteer.update({
         where: { id: volunteerId },
         data: {
           status: 'rejected',
@@ -300,8 +358,18 @@ export class VolunteersService {
         },
       });
       if (volunteer.userId) await tx.user.update({ where: { id: volunteer.userId }, data: { status: 'PENDING_APPROVAL' } });
-      return updated;
+      return rec;
     });
+    if (volunteer.userId) {
+      await this.notifications.notifyUser({
+        userId: volunteer.userId,
+        category: 'APPROVAL',
+        title: 'Volunteer application rejected',
+        message: 'Your volunteer application was rejected. You can submit a re-appeal from your dashboard.',
+        href: '/dashboard/volunteer',
+      });
+    }
+    return updated;
   }
 
   async assign(volunteerId: string, dto: AssignVolunteerDto) {
@@ -319,7 +387,17 @@ export class VolunteersService {
     if (dto.supervisorPhone !== undefined) data.supervisorPhone = text(dto.supervisorPhone);
     if (dto.shiftStart !== undefined) data.shiftStart = new Date(dto.shiftStart);
     if (dto.shiftEnd !== undefined) data.shiftEnd = new Date(dto.shiftEnd);
-    return this.prisma.volunteer.update({ where: { id: volunteerId }, data });
+    const updated = await this.prisma.volunteer.update({ where: { id: volunteerId }, data });
+    if (volunteer.userId) {
+      await this.notifications.notifyUser({
+        userId: volunteer.userId,
+        category: 'APPROVAL',
+        title: 'Volunteer duty assignment updated',
+        message: `Assigned${updated.assignedRole ? ` role: ${updated.assignedRole}` : ''}${updated.assignedStation ? ` at ${updated.assignedStation}` : ''}.`,
+        href: '/dashboard/volunteer',
+      });
+    }
+    return updated;
   }
 
   /** Race-control feed: unresolved SOS first, then newest. */

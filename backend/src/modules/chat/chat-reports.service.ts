@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ChatReportAction, ChatReportStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ChatGateway } from './chat.gateway';
 import type { ResolveChatReportDto } from './dto/chat-report.dto';
 
@@ -19,6 +20,7 @@ export class ChatReportsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gateway: ChatGateway,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async list(status: ChatReportStatus | undefined, page = 1, limit = 15) {
@@ -100,6 +102,42 @@ export class ChatReportsService {
 
     // A suspended person is cut off from chat straight away (their next request is refused too).
     if (action === ChatReportAction.USER_SUSPENDED) this.gateway.kick(report.reportedUserId);
+
+    const statusLabel =
+      dto.status === ChatReportStatus.RESOLVED
+        ? action === ChatReportAction.USER_SUSPENDED
+          ? 'Your account was suspended following a chat moderation review.'
+          : 'Moderation action was taken on a chat report involving your account.'
+        : dto.status === ChatReportStatus.UNDER_REVIEW
+          ? 'A chat report involving your account is currently under review.'
+          : 'A chat report involving your account was reviewed and dismissed.';
+
+    await Promise.all([
+      this.notifications.notifyUser({
+        userId: report.reportedUserId,
+        category: 'SYSTEM',
+        title:
+          action === ChatReportAction.USER_SUSPENDED
+            ? 'Account suspended by moderation'
+            : action === ChatReportAction.WARNING
+              ? 'Moderation warning from Rajgir Marathon'
+              : `Chat moderation update (${dto.status.replace(/_/g, ' ').toLowerCase()})`,
+        message: dto.adminNotes?.trim()
+          ? action === ChatReportAction.WARNING
+            ? dto.adminNotes.trim()
+            : `${statusLabel} Note: ${dto.adminNotes.trim()}`
+          : statusLabel,
+        href: null,
+      }),
+      this.notifications.notifyUser({
+        userId: report.reporterId,
+        category: 'SYSTEM',
+        title: 'Chat report update',
+        message: `Your chat report on ${name(report.reportedUser)} has been marked ${dto.status.replace(/_/g, ' ').toLowerCase()}.`,
+        href: null,
+      }),
+    ]);
+
     return updated;
   }
 }

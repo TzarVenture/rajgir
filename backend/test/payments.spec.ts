@@ -43,6 +43,7 @@ interface Reg {
   userId: string;
   registrationNumber: string;
   /** Category relation (race_categories), as Prisma returns it with include. */
+  raceCategoryId: string;
   raceCategory: { distance: string };
   netAmount: number;
   paymentStatus: string;
@@ -76,6 +77,7 @@ class FakePayPrisma {
       id: randomUUID(),
       userId,
       registrationNumber: `RJG-2027-10K-${1000 + this.regs.length}`,
+      raceCategoryId: 'cat-10k',
       raceCategory: { distance: '10 KM' },
       netAmount,
       paymentStatus: 'PENDING',
@@ -147,6 +149,15 @@ class FakePayPrisma {
       const e = this.events.find((x) => x.id === where.id)!;
       Object.assign(e, data);
       return e;
+    },
+  };
+
+  /** Late-entry passes consumed when a payment confirms. */
+  appealUpdates: Array<{ where: Record<string, unknown>; data: Record<string, unknown> }> = [];
+  runnerLateAppeal = {
+    updateMany: async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+      this.appealUpdates.push(args);
+      return { count: 0 };
     },
   };
 

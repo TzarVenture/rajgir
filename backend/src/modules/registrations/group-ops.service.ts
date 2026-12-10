@@ -53,6 +53,23 @@ export class GroupOpsService {
     return `RJG-2027-${prefix}-${rand}`;
   }
 
+  /**
+   * A registration number not used yet (in the database or earlier in this batch). Numbers are
+   * random, so a clash only means trying again; one clash no longer rolls back a whole import.
+   */
+  private async freeRegNumber(tx: Prisma.TransactionClient, distance: string, taken: Set<string>): Promise<string> {
+    for (let attempt = 0; attempt < 25; attempt++) {
+      const candidate = this.generateRegNumber(distance);
+      if (taken.has(candidate)) continue;
+      const existing = await tx.runnerRegistration.findUnique({ where: { registrationNumber: candidate }, select: { id: true } });
+      if (!existing) {
+        taken.add(candidate);
+        return candidate;
+      }
+    }
+    throw new ConflictException(`Could not allocate a registration number for ${distance}. Please try again.`);
+  }
+
   private async resolveGroupContext(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -119,7 +136,9 @@ export class GroupOpsService {
         passwordChangedAt: true,
         registrationSource: true,
         createdAt: true,
-        runnerRegistration: {
+        runnerRegistrations: {
+          take: 1,
+          orderBy: { createdAt: 'desc' },
           select: {
             id: true,
             registrationNumber: true,
@@ -149,9 +168,9 @@ export class GroupOpsService {
     });
 
     const runners = managedUsers
-      .filter((u) => u.runnerRegistration)
+      .filter((u) => u.runnerRegistrations.length > 0)
       .map((u) => {
-        const { raceCategory, ...regRest } = u.runnerRegistration!;
+        const { raceCategory, ...regRest } = u.runnerRegistrations[0];
         return {
           userId: u.id,
           ...identityOf(u),
@@ -344,12 +363,26 @@ export class GroupOpsService {
       }
 
       const created = await this.prisma.$transaction(async (tx) => {
+        // Quota, re-checked under a lock on the organisation's own row: two imports running at the
+        // same time queue here, so together they can never go past the quota.
+        await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+        const usedNow = await tx.user.count({ where: { registeredByUserId: userId, role: Role.RUNNER } });
+        if (usedNow + prepared.length > maxQuota) {
+          throw new ForbiddenException({
+            code: 'QUOTA_EXCEEDED',
+            message: `Quota limit reached (${usedNow}/${maxQuota} runners). Submit an appeal to Admin to add more than ${maxQuota} runners.`,
+            used: usedNow,
+            maxRunnerQuota: maxQuota,
+          });
+        }
+
         // Capacity per race category, checked under a row lock (admin-set capacity in race_categories).
         const addingPerCategory = new Map<string, number>();
         for (const item of prepared) addingPerCategory.set(item.categoryId, (addingPerCategory.get(item.categoryId) ?? 0) + 1);
         for (const [categoryId, adding] of addingPerCategory) await reserveCategoryPlaces(tx, categoryId, adding);
 
         const results = [];
+        const usedNumbers = new Set<string>();
         for (const item of prepared) {
           const runnerUser = await tx.user.create({
             data: {
@@ -370,7 +403,7 @@ export class GroupOpsService {
           const reg = await tx.runnerRegistration.create({
             data: {
               userId: runnerUser.id,
-              registrationNumber: this.generateRegNumber(item.quote.category.distance),
+              registrationNumber: await this.freeRegNumber(tx, item.quote.category.distance, usedNumbers),
               raceCategoryId: item.categoryId,
               baseFee: item.quote.category.fee,
               dateOfBirth: item.dob,
@@ -428,13 +461,13 @@ export class GroupOpsService {
     await this.resolveGroupContext(orgUserId);
     const runnerUser = await this.prisma.user.findUnique({
       where: { id: runnerUserId },
-      include: { runnerRegistration: { include: { raceCategory: { select: { id: true, distance: true, title: true, isTimed: true, minAge: true } } } } },
+      include: { runnerRegistrations: { take: 1, orderBy: { createdAt: 'desc' }, include: { raceCategory: { select: { id: true, distance: true, title: true, isTimed: true, minAge: true } } } } },
     });
-    if (!runnerUser || runnerUser.registeredByUserId !== orgUserId || !runnerUser.runnerRegistration) {
+    if (!runnerUser || runnerUser.registeredByUserId !== orgUserId || runnerUser.runnerRegistrations.length === 0) {
       throw new NotFoundException('Runner not found in your organization roster.');
     }
 
-    const reg = runnerUser.runnerRegistration;
+    const reg = runnerUser.runnerRegistrations[0];
     if (dto.categoryDistance && dto.categoryDistance !== reg.raceCategory.distance && (reg.bibNumber || reg.kitCollectedAt)) {
       throw new ForbiddenException('Cannot change race category after bib allotment or kit collection.');
     }
@@ -496,7 +529,7 @@ export class GroupOpsService {
         },
       });
       const r = await tx.runnerRegistration.update({
-        where: { userId: runnerUserId },
+        where: { id: reg.id },
         data: {
           raceCategoryId: nextCategoryId,
           baseFee: nextFee,
@@ -540,18 +573,19 @@ export class GroupOpsService {
     await this.resolveGroupContext(orgUserId);
     const runnerUser = await this.prisma.user.findUnique({
       where: { id: runnerUserId },
-      include: { runnerRegistration: true },
+      include: { runnerRegistrations: true },
     });
-    if (!runnerUser || runnerUser.registeredByUserId !== orgUserId || !runnerUser.runnerRegistration) {
+    if (!runnerUser || runnerUser.registeredByUserId !== orgUserId || runnerUser.runnerRegistrations.length === 0) {
       throw new NotFoundException('Runner not found in your organization roster.');
     }
-    if (runnerUser.runnerRegistration.bibNumber || runnerUser.runnerRegistration.kitCollectedAt) {
+    const targetReg = runnerUser.runnerRegistrations[0];
+    if (targetReg.bibNumber || targetReg.kitCollectedAt) {
       throw new ForbiddenException('Cannot delete a runner after bib allotment or kit collection.');
     }
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.raceResult.deleteMany({ where: { registrationId: runnerUser.runnerRegistration!.id } });
-      await tx.runnerRegistration.delete({ where: { userId: runnerUserId } });
+      await tx.raceResult.deleteMany({ where: { registrationId: targetReg.id } });
+      await tx.runnerRegistration.delete({ where: { id: targetReg.id } });
       await tx.user.delete({ where: { id: runnerUserId } });
     });
 

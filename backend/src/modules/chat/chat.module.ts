@@ -9,6 +9,6 @@ import { ChatTicketService } from './chat-ticket.service';
 @Module({
   controllers: [ChatController, ChatReportsController],
   providers: [ChatService, ChatTicketService, ChatGateway, ChatReportsService],
-  exports: [ChatService],
+  exports: [ChatService, ChatGateway],
 })
 export class ChatModule {}

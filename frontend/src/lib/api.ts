@@ -156,6 +156,7 @@ export interface ApiRunnerRegistration {
   kitCollectedBy: string | null;
   medicalUpdatedAt: string | null;
   result: ApiRaceResult | null;
+  registrations?: ApiRunnerRegistration[];
 }
 
 export interface ApiVolunteer {
@@ -325,8 +326,8 @@ export const api = {
     config: (ctx?: CallContext) =>
       request<{ requireEmailVerification: boolean }>("auth/config", { headers: contextHeaders(ctx), cache: "no-store" }),
 
-    checkAvailability: (payload: { email: string; mobile: string }) =>
-      post<{ available: boolean; emailTaken: boolean; mobileTaken: boolean }>("auth/check-availability", payload),
+    checkAvailability: (payload: { email: string; mobile: string }, ctx?: CallContext) =>
+      post<{ available: boolean; emailTaken: boolean; mobileTaken: boolean }>("auth/check-availability", payload, ctx),
 
     signup: (
       payload: { firstName: string; lastName: string; email: string; mobile: string; password: string },
@@ -440,9 +441,27 @@ export const api = {
       }),
   },
 
+  notifications: {
+    mine: (ctx: CallContext, category?: string, limit = 30) => {
+      const params = new URLSearchParams();
+      if (category && category !== "ALL") params.set("category", category);
+      params.set("limit", String(limit));
+      return get<ApiNotificationFeed>(`notifications/me?${params.toString()}`, ctx);
+    },
+    markRead: (id: string, ctx: CallContext) =>
+      send<{ updated: number }>("PATCH", `notifications/${encodeURIComponent(id)}/read`, {}, ctx),
+    markAllRead: (ctx: CallContext) =>
+      send<{ updated: number }>("PATCH", "notifications/read-all", {}, ctx),
+  },
+
   payments: {
     /** Creates (or reuses) the gateway order for the signed-in runner's own registration. */
-    createRunnerOrder: (ctx: CallContext) => post<ApiPaymentOrder>("payments/runner/order", {}, ctx),
+    createRunnerOrder: (ctx: CallContext, reg?: string) =>
+      post<ApiPaymentOrder>(
+        reg ? `payments/runner/order?reg=${encodeURIComponent(reg)}` : "payments/runner/order",
+        {},
+        ctx,
+      ),
     /** Sends what Checkout returned; the API verifies the signature and confirms the registration. */
     verifyRunnerPayment: (
       payload: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string },
@@ -470,7 +489,8 @@ export const api = {
       }),
 
     /** The signed-in runner's registration, bib, kit status and result. */
-    me: (ctx: CallContext) => get<ApiRunnerRegistration>("runners/me", ctx),
+    me: (ctx: CallContext, reg?: string) =>
+      get<ApiRunnerRegistration>(reg ? `runners/me?reg=${encodeURIComponent(reg)}` : "runners/me", ctx),
 
     updateMedical: (
       payload: {
@@ -716,6 +736,12 @@ export const api = {
     notifications: (ctx: CallContext) => get<ApiNotificationCampaign[]>("admin/notifications", ctx),
     createNotification: (payload: { title: string; channel: string; audience: string; message: string; sendNow?: boolean }, ctx: CallContext) =>
       post<ApiNotificationCampaign>("admin/notifications", payload, ctx),
+    sendNotification: (id: string, ctx: CallContext) =>
+      post<ApiNotificationCampaign>(`admin/notifications/${encodeURIComponent(id)}/send`, {}, ctx),
+    notificationFeed: (ctx: CallContext, limit = 50) =>
+      get<ApiNotificationFeed>(`notifications/admin-feed?limit=${limit}`, ctx),
+    markAdminFeedReadAll: (ctx: CallContext) =>
+      send<{ updated: number }>("PATCH", "notifications/admin-feed/read-all", {}, ctx),
     support: (ctx: CallContext) => get<ApiSupportTicket[]>("admin/support", ctx),
     createSupport: (payload: { requesterName: string; requesterEmail: string; category: string; subject: string; message: string; priority?: string }, ctx: CallContext) =>
       post<ApiSupportTicket>("admin/support", payload, ctx),
@@ -809,6 +835,24 @@ export interface ApiCmsBlock {
   isPublished: boolean;
   updatedByEmail: string | null;
   updatedAt: string;
+}
+
+export interface ApiNotification {
+  id: string;
+  userId: string;
+  category: string;
+  title: string;
+  message: string;
+  href: string | null;
+  isAdminFeed: boolean;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface ApiNotificationFeed {
+  items: ApiNotification[];
+  unreadCount: number;
 }
 
 export interface ApiNotificationCampaign {

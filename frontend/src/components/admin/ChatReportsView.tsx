@@ -18,7 +18,7 @@ const STATUS_META: Record<ApiChatReportStatus, { label: string; tone: BadgeTone 
 
 const ACTION_LABELS: Record<ApiChatReportAction, string> = {
   NONE: "No action",
-  WARNING: "Warning noted",
+  WARNING: "Warning sent",
   USER_SUSPENDED: "Account suspended",
 };
 
@@ -220,7 +220,7 @@ function ReviewDialog({ report, onClose }: { report: ApiChatReport; onClose: () 
             <label className="block text-sm">
               <span className="mb-1 block font-semibold text-charcoal-700">Action on the reported person</span>
               <select value={effectiveAction} onChange={(e) => setAction(e.target.value as ApiChatReportAction)} disabled={decision !== "RESOLVED"} className="h-10 w-full rounded-lg border border-charcoal-300 bg-white px-3 text-sm disabled:bg-charcoal-100">
-                <option value="WARNING">Warning noted (recorded, not sent)</option>
+                <option value="WARNING">Warning (notify reported user)</option>
                 <option value="USER_SUSPENDED">Suspend the account</option>
                 <option value="NONE">None</option>
               </select>
@@ -228,8 +228,8 @@ function ReviewDialog({ report, onClose }: { report: ApiChatReport; onClose: () 
           </div>
 
           <label className="block text-sm">
-            <span className="mb-1 block font-semibold text-charcoal-700">Internal note</span>
-            <textarea value={notes} onChange={(e) => setNotes(e.target.value.slice(0, 1000))} rows={2} placeholder="Only staff see this" className="w-full resize-none rounded-lg border border-charcoal-300 px-3 py-2 text-sm" />
+            <span className="mb-1 block font-semibold text-charcoal-700">Moderation note (sent to user)</span>
+            <textarea value={notes} onChange={(e) => setNotes(e.target.value.slice(0, 1000))} rows={2} placeholder="Message included in the user's notification" className="w-full resize-none rounded-lg border border-charcoal-300 px-3 py-2 text-sm" />
           </label>
 
           {suspending ? <Notice tone="warning">Suspending signs {report.reportedUser.name} out of chat straight away and blocks their sign-in until an admin reactivates the account.</Notice> : null}

@@ -1,12 +1,16 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { AccountStatus, Prisma, Role, User } from '@prisma/client';
 import type { User as SupabaseAuthUser } from '@supabase/supabase-js';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { SupabaseService } from '../supabase/supabase.service';
 import { ROLE_LABELS, STAFF_ROLES } from '../../common/constants/roles';
 
 const PROFILE_INCLUDE = {
-  runnerRegistration: { include: { raceCategory: { select: { id: true, distance: true, title: true, isTimed: true, startTime: true, cutoffMinutes: true, minAge: true } } } },
+  runnerRegistrations: {
+    orderBy: { createdAt: 'desc' },
+    include: { raceCategory: { select: { id: true, distance: true, title: true, isTimed: true, startTime: true, cutoffMinutes: true, minAge: true } } },
+  },
   runnerDraft: true,
   volunteer: true,
   influencer: true,
@@ -26,7 +30,7 @@ type ProfileKey = keyof typeof PROFILE_INCLUDE;
  * (runnerDraft): both count as their runner registration.
  */
 const ROLE_PROFILES: ReadonlyArray<readonly [Role, ProfileKey]> = [
-  [Role.RUNNER, "runnerRegistration"],
+  [Role.RUNNER, "runnerRegistrations"],
   [Role.RUNNER, "runnerDraft"],
   [Role.VOLUNTEER, "volunteer"],
   [Role.INFLUENCER, "influencer"],
@@ -136,6 +140,7 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly supabase: SupabaseService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   /**
@@ -144,7 +149,7 @@ export class UsersService {
    * If the user never submits their final registration wizard, ZERO database rows are created.
    */
   async createAccountAndRoleProfile<T>(
-    account: { email: string; mobile: string; firstName: string; lastName: string; password?: string; role?: Role },
+    account: { email: string; mobile: string; firstName: string; lastName: string; password: string; role?: Role },
     createProfileFn: (tx: Prisma.TransactionClient, user: User) => Promise<T>,
   ): Promise<{ user: User; profile: T; session: { accessToken: string; refreshToken: string; expiresAt: number } | null }> {
     const email = normalizeEmail(account.email);
@@ -158,36 +163,35 @@ export class UsersService {
     if (byEmail) throw new ConflictException('An account with this email already exists. Try signing in instead.');
     if (byPhone) throw new ConflictException('This mobile number is already linked to another account.');
 
-    let supabaseAuthId = '';
-    let session = null;
+    // Every account gets a real login: no password-less placeholder rows (they could never sign in
+    // and would block the email and mobile for the real person).
+    if (!account.password) throw new BadRequestException('Choose a password for your account.');
 
-    if (account.password) {
-      const { data, error } = await this.supabase.anon.auth.signUp({
-        email,
-        password: account.password,
-        options: {
-          data: { first_name: firstName, last_name: lastName, full_name: `${firstName} ${lastName}`, phone: mobile },
-        },
-      });
+    const { data, error } = await this.supabase.anon.auth.signUp({
+      email,
+      password: account.password,
+      options: {
+        data: { first_name: firstName, last_name: lastName, full_name: `${firstName} ${lastName}`, phone: mobile },
+      },
+    });
 
-      if (error) {
-        if (error.code === 'weak_password') throw new BadRequestException(error.message);
-        throw new BadRequestException('We could not create your account. Please check your details.');
-      }
+    if (error) {
+      if (error.code === 'weak_password') throw new BadRequestException(error.message);
+      throw new BadRequestException('We could not create your account. Please check your details.');
+    }
 
-      if (!data.user || data.user.identities?.length === 0) {
-        throw new ConflictException('An account with this email already exists. Try signing in instead.');
-      }
+    if (!data.user || data.user.identities?.length === 0) {
+      throw new ConflictException('An account with this email already exists. Try signing in instead.');
+    }
 
-      supabaseAuthId = data.user.id;
-      if (data.session) {
-        session = {
+    const supabaseAuthId = data.user.id;
+    const session = data.session
+      ? {
           accessToken: data.session.access_token,
           refreshToken: data.session.refresh_token,
           expiresAt: data.session.expires_at ?? Math.floor(Date.now() / 1000) + data.session.expires_in,
-        };
-      }
-    }
+        }
+      : null;
 
     try {
       const result = await this.prisma.$transaction(async (tx) => {
@@ -207,6 +211,12 @@ export class UsersService {
         return { user, profile };
       });
 
+      await this.notifications?.notifyAdmins({
+        category: 'SYSTEM',
+        title: 'New user signed up',
+        message: `${result.user.firstName} ${result.user.lastName}`.trim() + ` (${result.user.email}) created an account${account.role ? ` as ${account.role}` : ''}.`,
+        href: '/admin/users',
+      });
       return { ...result, session };
     } catch (err) {
       if (supabaseAuthId) {
@@ -248,7 +258,7 @@ export class UsersService {
   /** Create the user row during sign-up (after duplicate checks). */
   async createForSignup(input: { email: string; phone: string; firstName: string; lastName: string; supabaseAuthId: string }) {
     try {
-      return await this.prisma.user.create({
+      const created = await this.prisma.user.create({
         data: {
           firstName: cleanNamePart(input.firstName),
           lastName: cleanNamePart(input.lastName),
@@ -258,6 +268,13 @@ export class UsersService {
           status: 'PENDING_ONBOARDING',
         },
       });
+      await this.notifications?.notifyAdmins({
+        category: 'SYSTEM',
+        title: 'New user signed up',
+        message: `${created.firstName} ${created.lastName}`.trim() + ` (${created.email}) signed up.`,
+        href: '/admin/users',
+      });
+      return created;
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         throw new ConflictException('An account with this email or mobile number already exists.');
@@ -285,7 +302,8 @@ export class UsersService {
     const user = await this.getUserById(userId);
     const identity = identityOf(user);
     for (const [role, key] of ROLE_PROFILES) {
-      const profile = user[key] as Record<string, unknown> | null;
+      const raw = user[key];
+      const profile = (Array.isArray(raw) ? raw[0] : raw) as Record<string, unknown> | null | undefined;
       if (profile) {
         if (key === "runnerDraft") {
           // Details saved, race not chosen yet: nothing to pay, no registration number.
@@ -294,8 +312,8 @@ export class UsersService {
         const profileStatus = (profile.status ?? profile.paymentStatus ?? "submitted") as string;
         // A runner's QR / check-in token is only handed out once the payment is confirmed.
         let shown: Record<string, unknown> =
-          key === "runnerRegistration" && profile.paymentStatus !== "CONFIRMED" ? { ...profile, qrCodeToken: null } : profile;
-        if (key === "runnerRegistration" && shown.raceCategory && typeof shown.raceCategory === "object") {
+          key === "runnerRegistrations" && profile.paymentStatus !== "CONFIRMED" ? { ...profile, qrCodeToken: null } : profile;
+        if (key === "runnerRegistrations" && shown.raceCategory && typeof shown.raceCategory === "object") {
           const rc = shown.raceCategory as { distance?: string; title?: string };
           shown = { ...shown, distance: rc.distance ?? "", raceTitle: rc.title ?? "" };
         }
@@ -370,7 +388,11 @@ export class UsersService {
     }
 
     for (const [existingRole, key] of ROLE_PROFILES) {
-      if (user[key]) {
+      const raw = user[key];
+      const hasEntry = Array.isArray(raw) ? raw.length > 0 : Boolean(raw);
+      if (hasEntry) {
+        // Runners are allowed to enter additional race categories (uniqueness per category is enforced by runners.service & DB).
+        if (existingRole === Role.RUNNER && role === Role.RUNNER) continue;
         throw new ConflictException(
           key === "runnerDraft" && role === Role.RUNNER
             ? "Your runner details are already saved. Choose your race from your runner portal."

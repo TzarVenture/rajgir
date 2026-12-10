@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { AccountStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
@@ -9,6 +11,35 @@ import { RegisterSchoolDto } from './dto/register-school.dto';
 import { RegisterSponsorDto } from './dto/register-sponsor.dto';
 import { RegisterVendorDto } from './dto/register-vendor.dto';
 import { RegisterTourismDto } from './dto/register-tourism.dto';
+
+/** The same DTOs the signed-in routes use, so both entry points validate the form identically. */
+const GROUP_REGISTRATION_DTOS = {
+  team: RegisterTeamDto,
+  corporate: RegisterCorporateDto,
+  school: RegisterSchoolDto,
+  sponsor: RegisterSponsorDto,
+  vendor: RegisterVendorDto,
+  tourism: RegisterTourismDto,
+} as const;
+
+/**
+ * Validates the free-form registration object of the public "create account + register" route
+ * against its DTO (lengths, required fields, types). Unknown fields are dropped.
+ */
+export async function validatedGroupRegistration(type: keyof typeof GROUP_REGISTRATION_DTOS, plain: unknown) {
+  if (!plain || typeof plain !== 'object' || Array.isArray(plain)) {
+    throw new BadRequestException(['The registration details are missing.']);
+  }
+  const dtoClass: new () => object = GROUP_REGISTRATION_DTOS[type];
+  const instance = plainToInstance(dtoClass, plain, { enableImplicitConversion: true });
+  const errors = await validate(instance, { whitelist: true, forbidNonWhitelisted: false });
+  if (errors.length > 0) {
+    const messages = errors.flatMap((e) => Object.values(e.constraints ?? {}));
+    throw new BadRequestException(messages.length > 0 ? messages : ['The registration details are invalid.']);
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return instance as any;
+}
 
 /**
  * Group and partner registrations.
@@ -64,6 +95,8 @@ export class RegistrationsService {
     const role = roleMap[type];
     if (!role) throw new BadRequestException(`Unknown group registration type: ${type}`);
 
+    const registration = await validatedGroupRegistration(type, dto.registration);
+
     const isInstant = type === 'team';
     const status: AccountStatus = isInstant ? 'ACTIVE' : 'PENDING_APPROVAL';
 
@@ -76,7 +109,7 @@ export class RegistrationsService {
       const { user, profile, session } = await this.users.createAccountAndRoleProfile(
         { ...dto.account, role },
         async (tx, user) => {
-          const reg = dto.registration;
+          const reg = registration;
           switch (type) {
             case 'team': {
               const members = Math.min(50, Math.max(2, Number(reg.estimatedMembers) || 10));

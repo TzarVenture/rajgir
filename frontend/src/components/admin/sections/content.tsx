@@ -1,16 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { LuPlus } from "react-icons/lu";
+import Link from "next/link";
+import { LuCheckCheck, LuPlus } from "react-icons/lu";
+import { markAdminFeedReadAllAction } from "@/app/actions/notifications";
 import {
   adminCreateMediaAction,
   adminCreateNotificationAction,
+  adminSendNotificationAction,
   adminCreateSupportAction,
   adminToggleMediaAction,
   adminUpdateSupportAction,
   adminUpsertCmsAction,
 } from "@/app/actions/adminOps";
-import type { ApiCmsBlock, ApiMediaAsset, ApiNotificationCampaign, ApiSupportTicket } from "@/lib/api";
+import type { ApiCmsBlock, ApiMediaAsset, ApiNotificationCampaign, ApiNotificationFeed, ApiSupportTicket } from "@/lib/api";
 import { Badge, Button, Checkbox, ChoiceChip, Field, Modal, Notice, Select, TextInput, Textarea } from "@/components/ui";
 import { AdminTable, EmptyRow, FormActions, Panel, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
 
@@ -245,7 +248,7 @@ export function CmsSection({ cms }: { cms: ApiCmsBlock[] }) {
 // Notifications
 // ------------------------------------------------------------------------------------------------
 
-const CHANNELS = ["EMAIL", "SMS", "WHATSAPP", "PUSH"];
+const CHANNELS = ["IN_APP", "PUSH", "EMAIL", "SMS", "WHATSAPP"];
 /** Audiences the API can count (anything else is treated as "all users" by the API). */
 const AUDIENCES = [
   ["ALL_RUNNERS", "All runners"],
@@ -253,56 +256,146 @@ const AUDIENCES = [
   ["VOLUNTEERS", "All volunteers"],
   ["ALL_USERS", "Everyone with an account"],
 ] as const;
-const EMPTY_CAMPAIGN = { title: "", channel: "EMAIL", audience: "ALL_RUNNERS", message: "", sendNow: false };
+const EMPTY_CAMPAIGN = { title: "", channel: "IN_APP", audience: "ALL_RUNNERS", message: "", sendNow: true };
 
-export function NotificationsSection({ notifications }: { notifications: ApiNotificationCampaign[] }) {
+export function NotificationsSection({
+  notifications,
+  feed = { items: [], unreadCount: 0 },
+}: {
+  notifications: ApiNotificationCampaign[];
+  feed?: ApiNotificationFeed;
+}) {
   const { run, pending } = useAdminAction();
+  const [view, setView] = useState<"feed" | "campaigns">("feed");
+  const [feedItems, setFeedItems] = useState(feed.items);
+  const [unreadCount, setUnreadCount] = useState(feed.unreadCount);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_CAMPAIGN);
   const audienceLabel = (a: string) => AUDIENCES.find(([v]) => v === a)?.[1] ?? a;
 
+  const handleMarkFeedReadAll = async () => {
+    if (unreadCount === 0) return;
+    const res = await markAdminFeedReadAllAction();
+    if (res.ok) {
+      setFeedItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setUnreadCount(0);
+    }
+  };
+
   return (
     <div className="space-y-4">
-      <RecordsOnly>
-        Campaigns are recorded with their recipient count, but no email, SMS, WhatsApp or push service is connected yet, so nothing is delivered.
-      </RecordsOnly>
-      <Toolbar>
-        <Button
-          type="button"
-          size="sm"
-          variant="primary"
-          icon={LuPlus}
-          onClick={() => {
-            setForm(EMPTY_CAMPAIGN);
-            setOpen(true);
-          }}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-2">
+          <Button type="button" size="sm" variant={view === "feed" ? "primary" : "secondary"} onClick={() => setView("feed")}>
+            Platform Activity Feed {unreadCount > 0 ? `(${unreadCount})` : ""}
+          </Button>
+          <Button type="button" size="sm" variant={view === "campaigns" ? "primary" : "secondary"} onClick={() => setView("campaigns")}>
+            Broadcast Campaigns ({notifications.length})
+          </Button>
+        </div>
+        {view === "feed" ? (
+          <Button type="button" size="sm" variant="secondary" icon={LuCheckCheck} disabled={unreadCount === 0} onClick={handleMarkFeedReadAll}>
+            {unreadCount > 0 ? "Mark all read" : "All caught up"}
+          </Button>
+        ) : null}
+      </div>
+
+      {view === "feed" ? (
+        <AdminTable
+          columns={["Event", "Category", "Status", "Time", "Action"]}
+          isEmpty={feedItems.length === 0}
+          empty="No platform notifications yet. Race bookings, payments, volunteer applications, and support tickets will appear here."
+          caption="Platform activity notifications"
         >
-          New campaign
-        </Button>
-      </Toolbar>
-      <AdminTable columns={["Campaign", "Channel", "Audience", "Recipients", "Status", "Created"]} isEmpty={notifications.length === 0} empty="No campaigns yet." caption="Notification campaigns">
-        {notifications.map((n) => (
-          <tr key={n.id}>
-            <td className={td}>
-              <p className="font-semibold text-charcoal-900">{n.title}</p>
-              <p className="line-clamp-2 text-xs text-charcoal-500">{n.message}</p>
-            </td>
-            <td className={td}>
-              <Badge tone="neutral">{n.channel}</Badge>
-            </td>
-            <td className={`${td} text-xs`}>{audienceLabel(n.audience)}</td>
-            <td className={`${td} font-bold`}>{n.recipientCount}</td>
-            <td className={td}>
-              <StatusBadge status={n.status} />
-            </td>
-            <td className={`${td} text-xs text-charcoal-600`}>
-              {formatDateTime(n.createdAt)}
-              {n.createdByEmail ? <br /> : null}
-              {n.createdByEmail}
-            </td>
-          </tr>
-        ))}
-      </AdminTable>
+          {feedItems.map((n) => (
+            <tr key={n.id} className={n.isRead ? "" : "bg-brand-red/[0.03]"}>
+              <td className={td}>
+                <p className="font-semibold text-charcoal-900">{n.title}</p>
+                <p className="text-xs text-charcoal-600">{n.message}</p>
+              </td>
+              <td className={td}>
+                <Badge tone={n.isRead ? "neutral" : "brand"}>{n.category}</Badge>
+              </td>
+              <td className={td}>
+                <StatusBadge status={n.isRead ? "READ" : "UNREAD"} label={n.isRead ? "Read" : "New"} />
+              </td>
+              <td className={`${td} text-xs text-charcoal-600`}>{formatDateTime(n.createdAt)}</td>
+              <td className={td}>
+                {n.href ? (
+                  <Link href={n.href} className="text-xs font-semibold text-brand-red hover:underline">
+                    Open
+                  </Link>
+                ) : (
+                  <span className="text-xs text-charcoal-400">—</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </AdminTable>
+      ) : (
+        <>
+          <RecordsOnly>
+            In-App and Push campaigns deliver directly to users&apos; notification bells and /dashboard/notifications when sent. Email, SMS and WhatsApp remain record-only until an external provider is connected.
+          </RecordsOnly>
+          <Toolbar>
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              icon={LuPlus}
+              onClick={() => {
+                setForm(EMPTY_CAMPAIGN);
+                setOpen(true);
+              }}
+            >
+              New campaign
+            </Button>
+          </Toolbar>
+          <AdminTable columns={["Campaign", "Channel", "Audience", "Recipients", "Status", "Created", "Actions"]} isEmpty={notifications.length === 0} empty="No campaigns yet." caption="Notification campaigns">
+            {notifications.map((n) => (
+              <tr key={n.id}>
+                <td className={td}>
+                  <p className="font-semibold text-charcoal-900">{n.title}</p>
+                  <p className="line-clamp-2 text-xs text-charcoal-500">{n.message}</p>
+                </td>
+                <td className={td}>
+                  <Badge tone="neutral">{n.channel}</Badge>
+                </td>
+                <td className={`${td} text-xs`}>{audienceLabel(n.audience)}</td>
+                <td className={`${td} font-bold`}>{n.recipientCount}</td>
+                <td className={td}>
+                  <StatusBadge status={n.status} />
+                </td>
+                <td className={`${td} text-xs text-charcoal-600`}>
+                  {formatDateTime(n.createdAt)}
+                  {n.createdByEmail ? <br /> : null}
+                  {n.createdByEmail}
+                </td>
+                <td className={td}>
+                  {n.status !== "SENT" ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={pending}
+                      onClick={() =>
+                        run(
+                          () => adminSendNotificationAction(n.id),
+                          `Sent "${n.title}" to ${n.recipientCount} recipient(s).`,
+                        )
+                      }
+                    >
+                      Send now
+                    </Button>
+                  ) : (
+                    <span className="text-xs font-semibold text-emerald-700">Delivered</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </AdminTable>
+        </>
+      )}
 
       <Modal open={open} onClose={() => setOpen(false)} title="New notification campaign" size="lg">
         <form
@@ -310,7 +403,11 @@ export function NotificationsSection({ notifications }: { notifications: ApiNoti
             e.preventDefault();
             run(
               () => adminCreateNotificationAction({ ...form, title: form.title.trim(), message: form.message.trim() }),
-              form.sendNow ? "Campaign saved as queued." : "Campaign saved as draft.",
+              form.sendNow && (form.channel === "IN_APP" || form.channel === "PUSH")
+                ? "Campaign sent to users' notification boards."
+                : form.sendNow
+                  ? "Campaign saved as queued."
+                  : "Campaign saved as draft.",
               () => setOpen(false),
             );
           }}
@@ -499,7 +596,7 @@ export function SupportSection({ support }: { support: ApiSupportTicket[] }) {
           className="space-y-3"
         >
           <Field htmlFor="tk-note" label="Resolution note (optional)">
-            <Textarea id="tk-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} />
+            <Textarea id="tk-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
           </Field>
           <FormActions onCancel={() => setResolveTarget(null)} submitLabel="Mark resolved" pending={pending} />
         </form>

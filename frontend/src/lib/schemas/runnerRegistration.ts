@@ -74,11 +74,13 @@ const runnerDetailsSchema = z.object({
   emergencyName: z
     .string()
     .trim()
-    .min(2, "Emergency contact name is required"),
+    .min(2, "Emergency contact name is required")
+    .max(64, "Emergency contact name is too long (max 64 characters)"),
   emergencyRelation: z
     .string()
     .trim()
-    .min(2, "Emergency contact relation is required"),
+    .min(2, "Emergency contact relation is required")
+    .max(32, "Relation is too long (max 32 characters)"),
   emergencyPhone: z
     .string()
     .trim()
@@ -86,14 +88,14 @@ const runnerDetailsSchema = z.object({
   medicalNotes: z.string().max(500).optional(),
 
   // Address
-  city: z.string().trim().min(2, "City is required"),
-  state: z.string().trim().min(2, "State is required"),
+  city: z.string().trim().min(2, "City is required").max(64, "City is too long (max 64 characters)"),
+  state: z.string().trim().min(2, "State is required").max(64, "State is too long (max 64 characters)"),
   pincode: z
     .string()
     .trim()
     .regex(/^[0-9]{6}$/, "Pincode must be 6 digits"),
-  country: z.string().default("India"),
-  runningClub: z.string().max(100).optional(),
+  country: z.string().max(32).default("India"),
+  runningClub: z.string().max(64, "Running club is too long (max 64 characters)").optional(),
 
   // Waiver
   waiverAgreed: z.literal(true, {
