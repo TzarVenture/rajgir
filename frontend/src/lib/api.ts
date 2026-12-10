@@ -429,6 +429,26 @@ export const api = {
     listMine: (ctx: CallContext) => get<ApiMyTicket[]>("support/tickets/me", ctx),
   },
 
+  /** Club communities (create, browse, join requests). Chat itself goes through app/api/chat. */
+  community: {
+    list: (q: string | undefined, ctx: CallContext) => get<ApiCommunity[]>(`communities${q ? `?q=${encodeURIComponent(q)}` : ""}`, ctx),
+    mine: (ctx: CallContext) => get<ApiMyCommunity[]>("communities/mine", ctx),
+    create: (payload: { name: string; description: string; city: string; focus?: string }, ctx: CallContext) => post<ApiCommunity>("communities", payload, ctx),
+    requestJoin: (communityId: string, note: string | undefined, ctx: CallContext) =>
+      post<{ status: "PENDING" }>(`communities/${communityId}/join-requests`, note ? { note } : {}, ctx),
+    requests: (communityId: string, ctx: CallContext) => get<ApiJoinRequest[]>(`communities/${communityId}/join-requests`, ctx),
+    decide: (requestId: string, approve: boolean, ctx: CallContext) =>
+      post<{ status: "APPROVED" | "REJECTED" }>(`communities/join-requests/${requestId}/${approve ? "approve" : "reject"}`, {}, ctx),
+    leave: (communityId: string, ctx: CallContext) => post<{ left: true }>(`communities/${communityId}/leave`, {}, ctx),
+    members: (communityId: string, ctx: CallContext) => get<ApiCommunityMember[]>(`communities/${communityId}/members`, ctx),
+    removeMember: (communityId: string, userId: string, ctx: CallContext) =>
+      request<{ removed: true }>(`communities/${communityId}/members/${userId}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+    update: (communityId: string, payload: { name?: string; description?: string; city?: string; focus?: string }, ctx: CallContext) =>
+      send<ApiCommunity>("PATCH", `communities/${communityId}`, payload, ctx),
+    remove: (communityId: string, ctx: CallContext) =>
+      request<{ deleted: true }>(`communities/${communityId}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+  },
+
   /** Live chat. The browser reaches these only through app/api/chat (which holds the session); see lib/chat/proxy.ts. */
   chat: {
     /** Forwards one allow-listed chat call as the signed-in user. */
@@ -959,6 +979,40 @@ export interface ApiAdminOverview {
   totalRevenue: number;
   categoryBreakdown: { distance: string; count: number }[];
   tshirtBreakdown: { size: string; count: number }[];
+}
+
+export type ApiCommunityStatus = "OWNER" | "MEMBER" | "PENDING" | "REJECTED" | "NONE";
+
+export interface ApiCommunity {
+  id: string;
+  name: string;
+  description: string;
+  city: string;
+  focus: string | null;
+  clubName: string;
+  memberCount: number;
+  myStatus: ApiCommunityStatus;
+  /** Only for the owner and members. */
+  channelId: string | null;
+}
+
+export interface ApiMyCommunity extends ApiCommunity {
+  pendingRequests: number;
+}
+
+export interface ApiJoinRequest {
+  id: string;
+  note: string | null;
+  createdAt: string;
+  person: { id: string; name: string; role: string | null };
+}
+
+export interface ApiCommunityMember {
+  id: string;
+  name: string;
+  role: string | null;
+  isOwner: boolean;
+  joinedAt: string;
 }
 
 export type ApiChatReportStatus = "PENDING" | "UNDER_REVIEW" | "RESOLVED" | "DISMISSED";

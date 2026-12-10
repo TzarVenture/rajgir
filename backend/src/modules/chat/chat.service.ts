@@ -35,7 +35,7 @@ export interface ChatMessageView {
 
 export interface ChatChannelView {
   id: string;
-  kind: 'PUBLIC' | 'COMMUNITY' | 'ROLE' | 'DIRECT';
+  kind: 'PUBLIC' | 'ROLE' | 'DIRECT' | 'COMMUNITY';
   name: string;
   description: string | null;
   canPost: boolean;
@@ -44,6 +44,8 @@ export interface ChatChannelView {
   peer: { id: string; name: string } | null;
   /** DIRECT only: when the other person last read this chat (drives the read ticks). */
   peerReadAt: string | null;
+  /** COMMUNITY only: how many people are in the group chat. */
+  memberCount: number | null;
   /** DIRECT only: the newest message I can see (for the list preview); null for an empty chat. */
   lastMessage: { body: string | null; at: string; mine: boolean } | null;
 }
@@ -117,8 +119,9 @@ export class ChatService {
 
   private async visibleChannels(actor: ChatActor): Promise<ChatChannel[]> {
     const [groups, directs] = await Promise.all([
-      this.prisma.chatChannel.findMany({ where: { kind: { not: 'DIRECT' }, isArchived: false }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
-      this.prisma.chatChannel.findMany({ where: { kind: 'DIRECT', members: { some: { userId: actor.id } } } }),
+      this.prisma.chatChannel.findMany({ where: { kind: { in: ['PUBLIC', 'ROLE'] }, isArchived: false }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
+      // Direct chats and community group chats are open only to the people with a membership row.
+      this.prisma.chatChannel.findMany({ where: { kind: { in: ['DIRECT', 'COMMUNITY'] }, isArchived: false, members: { some: { userId: actor.id } } } }),
     ]);
     return [...groups.filter((c) => canSeeGroupChannel(actor, c)), ...directs];
   }
@@ -137,7 +140,10 @@ export class ChatService {
       : [];
     const peerOf = new Map(peers.map((p) => [p.channelId, { id: p.user.id, name: fullName(p.user), readAt: p.lastReadAt }]));
     const unread = await this.unreadByChannel(userId, ids);
-    const last = await this.lastMessages(userId, directIds);
+    const communityIds = channels.filter((c) => c.kind === 'COMMUNITY').map((c) => c.id);
+    const counts = communityIds.length ? await this.prisma.chatMember.groupBy({ by: ['channelId'], where: { channelId: { in: communityIds } }, _count: { _all: true } }) : [];
+    const memberCount = new Map(counts.map((c) => [c.channelId, c._count._all]));
+    const last = await this.lastMessages(userId, [...directIds, ...communityIds]);
 
     const views = channels.map(
       (c): ChatChannelView => ({
@@ -145,7 +151,8 @@ export class ChatService {
         kind: c.kind,
         name: c.kind === 'DIRECT' ? (peerOf.get(c.id)?.name ?? 'Direct message') : c.name,
         description: c.description,
-        canPost: c.kind === 'DIRECT' || canPostInGroupChannel(actor, c),
+        canPost: c.kind === 'DIRECT' || c.kind === 'COMMUNITY' || canPostInGroupChannel(actor, c),
+        memberCount: c.kind === 'COMMUNITY' ? (memberCount.get(c.id) ?? 0) : null,
         unread: unread.get(c.id) ?? 0,
         peer: peerOf.has(c.id) ? { id: peerOf.get(c.id)!.id, name: peerOf.get(c.id)!.name } : null,
         peerReadAt: c.kind === 'DIRECT' ? (peerOf.get(c.id)?.readAt.toISOString() ?? null) : null,
@@ -153,8 +160,9 @@ export class ChatService {
       }),
     );
     // Newest conversation first; chats with no messages yet go last.
-    const directs = views.filter((v) => v.kind === 'DIRECT').sort((a, b) => (b.lastMessage?.at ?? '').localeCompare(a.lastMessage?.at ?? ''));
-    return { channels: views.filter((v) => v.kind !== 'DIRECT'), directs };
+    const newestFirst = (a: ChatChannelView, b: ChatChannelView) => (b.lastMessage?.at ?? '').localeCompare(a.lastMessage?.at ?? '');
+    const directs = views.filter((v) => v.kind === 'DIRECT').sort(newestFirst);
+    return { channels: views.filter((v) => v.kind !== 'DIRECT').sort((a, b) => (a.kind === 'COMMUNITY' ? 0 : 1) - (b.kind === 'COMMUNITY' ? 0 : 1) || newestFirst(a, b)), directs };
   }
 
   /** The newest visible message of each given chat in one query (messages before "Clear chat" are not shown). */
@@ -219,7 +227,7 @@ export class ChatService {
   private async readableChannel(actor: ChatActor, channelId: string): Promise<ChatChannel> {
     const channel = await this.prisma.chatChannel.findUnique({ where: { id: channelId } });
     if (!channel) throw new NotFoundException('Conversation not found.');
-    if (channel.kind === 'DIRECT') {
+    if (channel.kind === 'DIRECT' || channel.kind === 'COMMUNITY') {
       const member = await this.prisma.chatMember.findUnique({ where: { channelId_userId: { channelId, userId: actor.id } } });
       if (!member) throw new NotFoundException('Conversation not found.');
       return channel;
@@ -268,6 +276,8 @@ export class ChatService {
         select: { blockerId: true },
       });
       if (block) throw new ForbiddenException('You cannot message this person.');
+    } else if (channel.kind === 'COMMUNITY') {
+      // Members (checked above) may post; nothing else to enforce.
     } else if (!canPostInGroupChannel(actor, channel)) {
       throw new ForbiddenException('Only the organisers can post in this channel.');
     }

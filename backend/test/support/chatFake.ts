@@ -27,8 +27,11 @@ export class FakeChatPrisma {
   };
   chatChannel = {
     findMany: async ({ where }: any) =>
-      this.channels.filter((c) =>
-        where.kind === 'DIRECT' ? c.kind === 'DIRECT' && this.members.some((m) => m.channelId === c.id && m.userId === where.members.some.userId) : c.kind !== 'DIRECT' && !c.isArchived,
+      this.channels.filter(
+        (c) =>
+          where.kind.in.includes(c.kind) &&
+          !c.isArchived &&
+          (!where.members || this.members.some((m) => m.channelId === c.id && m.userId === where.members.some.userId)),
       ),
     findUnique: async ({ where }: any) => this.channels.find((c) => (where.id ? c.id === where.id : c.dmKey === where.dmKey)) ?? null,
     create: async ({ data }: any) => {
@@ -37,7 +40,7 @@ export class FakeChatPrisma {
       }
       const { members, ...rest } = data;
       const c = this.addChannel(rest);
-      for (const m of members.create) this.members.push({ channelId: c.id, userId: m.userId, lastReadAt: new Date(), clearedAt: null });
+      for (const m of members?.create ?? []) this.members.push({ channelId: c.id, userId: m.userId, lastReadAt: new Date(), clearedAt: null });
       return c;
     },
   };
@@ -65,6 +68,16 @@ export class FakeChatPrisma {
       const found = this.members.find((m) => m.channelId === where.channelId_userId.channelId && m.userId === where.channelId_userId.userId);
       if (found) Object.assign(found, update);
       else this.members.push({ ...create });
+    },
+    createMany: async ({ data }: any) => {
+      for (const d of data) {
+        if (!this.members.some((m) => m.channelId === d.channelId && m.userId === d.userId)) this.members.push({ channelId: d.channelId, userId: d.userId, lastReadAt: new Date(), clearedAt: null });
+      }
+    },
+    groupBy: async ({ where }: any) => {
+      const counts = new Map<string, number>();
+      for (const m of this.members) if (where.channelId.in.includes(m.channelId)) counts.set(m.channelId, (counts.get(m.channelId) ?? 0) + 1);
+      return [...counts].map(([channelId, n]) => ({ channelId, _count: { _all: n } }));
     },
   };
   chatMessage = {

@@ -10,6 +10,7 @@ import { Prisma, RegistrationSource, Role } from '@prisma/client';
 import { ageOnRaceDay } from '../../common/constants/event';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SupabaseService } from '../supabase/supabase.service';
+import { CommunitiesService } from '../communities/communities.service';
 import { reserveCategoryPlaces } from '../runners/race-capacity';
 import { registrationClosedMessage, registrationState } from '../runners/registration-window';
 import { quoteCategory } from '../runners/pricing';
@@ -44,6 +45,7 @@ export class GroupOpsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly supabase: SupabaseService,
+    private readonly communities: CommunitiesService,
   ) {}
 
   private generateRegNumber(distance: string): string {
@@ -446,6 +448,8 @@ export class GroupOpsService {
       });
 
       this.logger.log(`${ctx.role} (${userId}) registered ${created.length} managed runner(s)`);
+      // New club members join the captain's community and its chat (best effort; never fails this request).
+      if (ctx.role === Role.TEAM_CAPTAIN) await this.communities.addClubMembers(userId, created.map((r) => r.userId));
       return { success: true, count: created.length, runners: created };
     } catch (err) {
       // Roll back any Supabase Auth accounts created before the error
