@@ -22,7 +22,7 @@ export interface ChatMessage {
 
 export interface ChatChannel {
   id: string;
-  kind: "PUBLIC" | "ROLE" | "DIRECT";
+  kind: "PUBLIC" | "ROLE" | "DIRECT" | "COMMUNITY";
   name: string;
   description: string | null;
   canPost: boolean;
@@ -30,6 +30,8 @@ export interface ChatChannel {
   peer: { id: string; name: string } | null;
   /** DIRECT only: when the other person last read the chat (read ticks). */
   peerReadAt: string | null;
+  /** COMMUNITY only: how many people are in the group chat. */
+  memberCount: number | null;
   /** DIRECT only: newest message shown as the list preview (body is null when it was removed). */
   lastMessage: { body: string | null; at: string; mine: boolean } | null;
 }

@@ -88,6 +88,9 @@ model User {
   chatReportsMade     ChatReport[]       @relation("ChatReporter")
   chatReportsAgainst  ChatReport[]       @relation("ChatReported")
   chatReportsResolved ChatReport[]       @relation("ChatReportResolver")
+  communityOwned      Community?
+  communityMemberships CommunityMember[]
+  communityJoinRequests CommunityJoinRequest[]
 
   @@index([email])
   @@index([phone])
@@ -709,7 +712,7 @@ enum ChatChannelKind {
   PUBLIC // anyone signed in may read and post
   ROLE   // only the roles in allowed_roles (staff always allowed)
   DIRECT // private chat between exactly two users
-  COMMUNITY // community group chat
+  COMMUNITY // group chat of one club community; open only to its members (chat_members rows)
 }
 
 model ChatChannel {
@@ -726,6 +729,9 @@ model ChatChannel {
   /// DIRECT only: "<smaller user id>:<larger user id>", so a pair of people has exactly one chat.
   dmKey        String?         @unique @map("dm_key") @db.VarChar(80)
   sortOrder    Int             @default(0) @map("sort_order")
+  /// COMMUNITY only: the community this group chat belongs to.
+  communityId  String?         @unique @map("community_id") @db.Uuid
+  community    Community?      @relation(fields: [communityId], references: [id], onDelete: Cascade)
   createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
 
   members      ChatMember[]
@@ -825,4 +831,68 @@ model ChatReport {
   @@index([reportedUserId])
   @@index([reporterId])
   @@map("chat_reports")
+}
+
+// ==========================================
+// COMMUNITY (club communities with a group chat)
+// ==========================================
+
+enum CommunityMemberRole {
+  OWNER
+  MEMBER
+}
+
+enum CommunityRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// A club's community, created by its Team Captain (one each). Its group chat is a ChatChannel of kind COMMUNITY.
+model Community {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId     String   @unique @map("owner_id") @db.Uuid
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name        String   @db.VarChar(80)
+  description String   @db.VarChar(500)
+  city        String   @db.VarChar(64)
+  focus       String?  @db.VarChar(64)
+  /// The club's name when the community was created (from the captain's team profile).
+  clubName    String   @map("club_name") @db.VarChar(128)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  members      CommunityMember[]
+  joinRequests CommunityJoinRequest[]
+  channel      ChatChannel?
+
+  @@map("communities")
+}
+
+model CommunityMember {
+  communityId String              @map("community_id") @db.Uuid
+  community   Community           @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  userId      String              @map("user_id") @db.Uuid
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        CommunityMemberRole @default(MEMBER)
+  joinedAt    DateTime            @default(now()) @map("joined_at") @db.Timestamptz(6)
+
+  @@id([communityId, userId])
+  @@index([userId])
+  @@map("community_members")
+}
+
+model CommunityJoinRequest {
+  id          String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  communityId String                 @map("community_id") @db.Uuid
+  community   Community              @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  userId      String                 @map("user_id") @db.Uuid
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  note        String?                @db.VarChar(200)
+  status      CommunityRequestStatus @default(PENDING)
+  decidedAt   DateTime?              @map("decided_at") @db.Timestamptz(6)
+  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([communityId, userId])
+  @@index([communityId, status])
+  @@map("community_join_requests")
 }

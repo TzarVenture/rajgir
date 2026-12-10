@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LuArrowLeft, LuBan, LuCheck, LuCheckCheck, LuCircleAlert, LuClock, LuEraser, LuEllipsisVertical, LuFlag, LuHash, LuLock, LuReply, LuSearch, LuTrash2, LuVolume2, LuVolumeX, LuX } from "react-icons/lu";
+import { LuArrowLeft, LuBan, LuCheck, LuCheckCheck, LuCircleAlert, LuClock, LuEraser, LuEllipsisVertical, LuFlag, LuHash, LuLock, LuReply, LuSearch, LuTrash2, LuUsers, LuVolume2, LuVolumeX, LuX } from "react-icons/lu";
 import { chatApi } from "@/lib/chat/client";
 import type { ChatChannel, ChatMe, ChatMessage, ChatPerson } from "@/lib/chat/types";
 import Composer from "./Composer";
@@ -128,6 +128,7 @@ export default function ChatApp({ me }: { me: ChatMe }) {
     onMessage: (m) => {
       setThreads((t) => ({ ...t, [m.channelId]: { ...(t[m.channelId] ?? EMPTY), messages: addMessage((t[m.channelId] ?? EMPTY).messages, m) } }));
       setDirects((l) => withLatest(l, m, m.sender?.id === me.id));
+      setChannels((l) => withLatest(l, m, m.sender?.id === me.id));
       if (m.sender?.id === me.id) return;
       setTyping((t) => ({ ...t, [m.channelId]: false }));
       // A chime unless the person is already looking at this very conversation.
@@ -149,6 +150,14 @@ export default function ChatApp({ me }: { me: ChatMe }) {
         const hideQuote = (m: ChatMessage): ChatMessage => (m.replyTo?.id === messageId ? { ...m, replyTo: { ...m.replyTo, deleted: true, body: null } } : m);
         return { ...t, [channelId]: { ...cur, messages: cur.messages.map((m) => hideQuote(hide(m))) } };
       }),
+    // Taken out of a community while looking at its chat: leave that screen (the lists refresh on their own).
+    onRemoved: (channelId) => {
+      if (activeRef.current === channelId) {
+        activeRef.current = null; // so the refresh below does not try to reload the chat that is gone
+        setActiveId(null);
+      }
+      void refreshLists();
+    },
     onResync: () => {
       void refreshLists();
       if (activeRef.current) void loadThread(activeRef.current);
@@ -176,6 +185,16 @@ export default function ChatApp({ me }: { me: ChatMe }) {
   useEffect(() => {
     void refreshLists();
   }, [refreshLists]);
+
+  // /chat?c=<channel id> (the "Open group chat" button on the Community page) opens that conversation once the lists are in.
+  const deepLink = useRef<string | null>(typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("c"));
+  useEffect(() => {
+    const wanted = deepLink.current;
+    if (wanted && all.some((c) => c.id === wanted)) {
+      deepLink.current = null;
+      open(wanted);
+    }
+  }, [all]);
 
   useEffect(() => {
     const timers = typingTimers.current;
@@ -213,6 +232,7 @@ export default function ChatApp({ me }: { me: ChatMe }) {
       };
       pendingRef.current.set(localId, { channelId, body, replyTo: quoted });
       setDirects((l) => withLatest(l, optimistic, true));
+      setChannels((l) => withLatest(l, optimistic, true));
       setThreads((t) => {
         const cur = t[channelId] ?? EMPTY;
         const kept = retryOf ? cur.messages.filter((m) => m.id !== retryOf) : cur.messages;
@@ -287,6 +307,16 @@ export default function ChatApp({ me }: { me: ChatMe }) {
         ) : null}
         {query.trim() === "" ? (
           <>
+            {channels.length > 0 ? (
+              <>
+                <p className="px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--rd-mute)]">Communities</p>
+                <ul className="px-2">
+                  {channels.map((c) => (
+                    <ConversationRow key={c.id} channel={c} active={c.id === activeId} online={false} typing={false} onOpen={() => open(c.id)} />
+                  ))}
+                </ul>
+              </>
+            ) : null}
             <p className="px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--rd-mute)]">Messages</p>
             <ul className="px-2 pb-4">
               {directs.map((c) => (
@@ -316,9 +346,13 @@ export default function ChatApp({ me }: { me: ChatMe }) {
                   {active.name.charAt(0)}
                   {peerOnline ? <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#12B76A]" /> : null}
                 </span>
+              ) : active.kind === "COMMUNITY" ? (
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--rd-accent)] text-white" aria-hidden>
+                  <LuUsers className="h-4 w-4" />
+                </span>
               ) : null}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-semibold text-[var(--rd-ink)]">{active.kind === "DIRECT" ? active.name : `# ${active.name}`}</p>
+                <p className="truncate text-[15px] font-semibold text-[var(--rd-ink)]">{active.kind === "DIRECT" || active.kind === "COMMUNITY" ? active.name : `# ${active.name}`}</p>
                 {active.kind === "DIRECT" ? (
                   peerTyping ? (
                     <p className="text-[13px] font-medium text-[#E31B23]" aria-live="polite">
@@ -329,6 +363,10 @@ export default function ChatApp({ me }: { me: ChatMe }) {
                       <span className="h-2 w-2 rounded-full bg-[#12B76A]" aria-hidden /> Online
                     </p>
                   ) : null
+                ) : active.kind === "COMMUNITY" ? (
+                  <p className="truncate text-[13px] text-[var(--rd-mute)]">
+                    {active.memberCount ?? 0} {active.memberCount === 1 ? "member" : "members"} · Group chat
+                  </p>
                 ) : active.description ? (
                   <p className="truncate text-[13px] text-[var(--rd-mute)]">{active.description}</p>
                 ) : null}
@@ -524,6 +562,10 @@ function ConversationRow({ channel, active, online, typing, onOpen }: { channel:
           <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--rd-ink)] text-[13px] font-semibold uppercase text-white" aria-hidden>
             {channel.name.charAt(0)}
             {online ? <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--rd-soft)] bg-[#12B76A]" /> : null}
+          </span>
+        ) : channel.kind === "COMMUNITY" ? (
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--rd-accent)] text-white" aria-hidden>
+            <LuUsers className="h-4 w-4" />
           </span>
         ) : channel.kind === "ROLE" ? (
           <LuLock className="h-4 w-4 shrink-0 text-[var(--rd-mute)]" aria-hidden />
