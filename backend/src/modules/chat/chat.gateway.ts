@@ -169,4 +169,17 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       this.server?.to(`user:${id}`).emit('channel:new', { channelId });
     }
   }
+
+  /** The opposite of subscribe: these people left (or were removed from) the channel, so stop delivering to them. */
+  async unsubscribe(userIds: string[], channelId: string): Promise<void> {
+    for (const id of userIds) {
+      this.server?.in(`user:${id}`).socketsLeave(`ch:${channelId}`);
+      this.server?.to(`user:${id}`).emit('channel:removed', { channelId });
+    }
+  }
+
+  /** A small "something changed" signal for one person's open pages (e.g. a new join request). */
+  notifyUser(userId: string, event: string, payload: unknown): void {
+    this.server?.to(`user:${userId}`).emit(event, payload);
+  }
 }

@@ -12,6 +12,8 @@ interface Handlers {
   onDeleted(channelId: string, messageId: string): void;
   /** A new direct chat appeared, or the connection came back: refresh the lists. */
   onResync(): void;
+  /** I was removed from this conversation (left, removed by the owner, or the community was deleted). */
+  onRemoved?(channelId: string): void;
   /** The other person read the chat up to `readAt`. */
   onRead(channelId: string, userId: string, readAt: string): void;
   /** The other person started or stopped typing. */
@@ -68,6 +70,13 @@ export function useChatSocket(handlers: Handlers) {
     socket.on("channel:new", () => {
       handlersRef.current.onResync();
       askPresence();
+    });
+    // A community I am in changed (renamed, member count) or I was taken out of one.
+    socket.on("community:update", () => handlersRef.current.onResync());
+    socket.on("channel:removed", (d: { channelId: string }) => {
+      const { onRemoved, onResync } = handlersRef.current;
+      if (onRemoved) onRemoved(d.channelId);
+      else onResync();
     });
     socket.on("channel:read", (d: { channelId: string; userId: string; readAt: string }) => handlersRef.current.onRead(d.channelId, d.userId, d.readAt));
     socket.on("typing", (d: { channelId: string; userId: string; typing: boolean }) => handlersRef.current.onTyping(d.channelId, d.userId, d.typing));

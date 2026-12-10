@@ -26,9 +26,9 @@ export function canUseChat(actor: ChatActor): boolean {
   return actor.role !== null && (actor.status === 'ACTIVE' || actor.status === 'PENDING_APPROVAL');
 }
 
-/** Group channels only. A DIRECT chat is open to its two members, which the caller checks separately. */
+/** PUBLIC/ROLE channels only. DIRECT and COMMUNITY chats are open to their members, which the caller checks separately. */
 export function canSeeGroupChannel(actor: ChatActor, channel: ChannelRules): boolean {
-  if (!canUseChat(actor) || channel.isArchived || channel.kind === 'DIRECT') return false;
+  if (!canUseChat(actor) || channel.isArchived || channel.kind === 'DIRECT' || channel.kind === 'COMMUNITY') return false;
   if (channel.kind === 'PUBLIC') return true;
   return isStaff(actor.role) || (actor.role !== null && channel.allowedRoles.includes(actor.role));
 }
