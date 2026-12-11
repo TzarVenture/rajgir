@@ -162,7 +162,7 @@ export default function PublicHeader({ hasPreviewBanner = false }: PublicHeaderP
               {user ? (
                 <>
                   <NotificationBell role={user.role} />
-                  <AvatarMenu name={user.name} role={user.role} status={user.status} compact />
+                  <AvatarMenu name={user.name} role={user.role} status={user.status} avatarUrl={user.avatarUrl} compact />
                 </>
               ) : (
                 <>

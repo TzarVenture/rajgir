@@ -45,6 +45,8 @@ export interface ApiUser {
   status: "PENDING_ONBOARDING" | "PENDING_APPROVAL" | "ACTIVE" | "SUSPENDED";
   emailVerified: boolean;
   mustChangePassword?: boolean;
+  /** Profile photo address; null when the person has none. */
+  avatarUrl?: string | null;
 }
 
 /**
@@ -283,8 +285,10 @@ async function request<T>(
   try {
     const url = `${BACKEND_URL.replace(/\/$/, "")}/${endpoint.replace(/^\//, "")}`;
 
+    // A FormData body sets its own multipart Content-Type (with the boundary); everything else is JSON.
+    const isForm = typeof FormData !== "undefined" && options.body instanceof FormData;
     const headers: Record<string, string> = {
-      "Content-Type": "application/json",
+      ...(isForm ? {} : { "Content-Type": "application/json" }),
       ...(options.headers as Record<string, string>),
     };
 
@@ -459,6 +463,14 @@ export const api = {
         body: method === "POST" ? JSON.stringify(body ?? {}) : undefined,
         cache: "no-store",
       }),
+  },
+
+  /** The signed-in person's own profile photo (stored on Cloudflare R2 by the API). */
+  profile: {
+    uploadAvatar: (form: FormData, ctx: CallContext) =>
+      request<{ avatarUrl: string }>("users/me/avatar", { method: "POST", headers: contextHeaders(ctx), body: form, cache: "no-store" }),
+    removeAvatar: (ctx: CallContext) =>
+      request<{ avatarUrl: null }>("users/me/avatar", { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
   },
 
   notifications: {
@@ -1004,7 +1016,7 @@ export interface ApiJoinRequest {
   id: string;
   note: string | null;
   createdAt: string;
-  person: { id: string; name: string; role: string | null };
+  person: { id: string; name: string; role: string | null; avatarUrl?: string | null };
 }
 
 export interface ApiCommunityMember {
@@ -1013,6 +1025,7 @@ export interface ApiCommunityMember {
   role: string | null;
   isOwner: boolean;
   joinedAt: string;
+  avatarUrl?: string | null;
 }
 
 export type ApiChatReportStatus = "PENDING" | "UNDER_REVIEW" | "RESOLVED" | "DISMISSED";

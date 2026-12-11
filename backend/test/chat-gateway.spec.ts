@@ -12,6 +12,8 @@ import { ChatService } from '../src/modules/chat/chat.service';
 import { ChatTicketService } from '../src/modules/chat/chat-ticket.service';
 import { dmKeyFor } from '../src/modules/chat/chat.rules';
 import { FakeChatPrisma } from './support/chatFake';
+import { NotificationsService } from '../src/modules/notifications/notifications.service';
+import { noopNotifications } from './support/notificationsStub';
 
 /** Real Socket.IO server and clients over a real port; only the database is an in-memory stand-in. */
 describe('chat WebSocket gateway', () => {
@@ -37,7 +39,7 @@ describe('chat WebSocket gateway', () => {
   before(async () => {
     process.env.CHAT_TICKET_SECRET = 'gateway-test-secret-long-enough';
     @Module({
-      providers: [{ provide: PrismaService, useValue: db }, ChatService, ChatTicketService, ChatGateway],
+      providers: [{ provide: PrismaService, useValue: db }, { provide: NotificationsService, useValue: noopNotifications }, ChatService, ChatTicketService, ChatGateway],
     })
     class TestModule {}
     app = await NestFactory.create(TestModule, { logger: false });

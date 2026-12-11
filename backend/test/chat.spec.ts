@@ -7,6 +7,7 @@ import { ChatService } from '../src/modules/chat/chat.service';
 import { ChatTicketService } from '../src/modules/chat/chat-ticket.service';
 import { FakeChatPrisma } from './support/chatFake';
 import { SendLimiter, canPostInGroupChannel, canSeeGroupChannel, checkBody, dmKeyFor, type ChannelRules } from '../src/modules/chat/chat.rules';
+import { noopNotifications } from './support/notificationsStub';
 
 const group = (over: Partial<ChannelRules> = {}): ChannelRules => ({ kind: 'PUBLIC', allowedRoles: [], staffOnlyPost: false, isArchived: false, ...over });
 const person = (role: any, status: any = 'ACTIVE') => ({ id: randomUUID(), role, status });
@@ -88,7 +89,7 @@ describe('chat tickets', () => {
 
 const setup = () => {
   const db = new FakeChatPrisma();
-  return { db, chat: new ChatService(db as unknown as PrismaService) };
+  return { db, chat: new ChatService(db as unknown as PrismaService, noopNotifications) };
 };
 
 describe('ChatService', () => {

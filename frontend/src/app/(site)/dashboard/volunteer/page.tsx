@@ -18,6 +18,7 @@ import {
 import { getVolunteerDashboardContext, DUTY_LABELS } from "@/lib/volunteerDashboard";
 import { ActionItems, RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { VolunteerReappealButton } from "@/components/dashboard/VolunteerReappealButton";
+import { Avatar } from "@/components/profile/Avatar";
 import { Badge, Card, Notice, cn } from "@/components/ui";
 import { DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
 import { EVENT, formatDate, formatDateTime, formatTime } from "@/lib/event";
@@ -58,7 +59,7 @@ function ProfileTile({
 }
 
 export default async function VolunteerDashboard() {
-  const { load, data } = await getVolunteerDashboardContext("/dashboard/volunteer");
+  const { user, load, data } = await getVolunteerDashboardContext("/dashboard/volunteer");
 
   if (load.kind === "not-registered") return <RegistrationMissing roleLabel="Volunteer" registerHref="/register/volunteer" />;
   if (load.kind !== "ok" || !data) {
@@ -100,13 +101,13 @@ export default async function VolunteerDashboard() {
         <div className="p-5 sm:p-6 lg:p-7">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex min-w-0 items-start sm:items-center gap-4">
-              <span
+              <Avatar
+                name={initials || "VOL"}
+                src={user?.avatarUrl}
+                fallback={initials || "VOL"}
                 className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl font-barlow text-2xl font-bold text-white shadow-sm"
                 style={{ backgroundColor: color }}
-                aria-hidden
-              >
-                {initials || "VOL"}
-              </span>
+              />
               <div className="min-w-0">
                 <div className="mb-1.5 flex flex-wrap items-center gap-2">
                   {approved ? (

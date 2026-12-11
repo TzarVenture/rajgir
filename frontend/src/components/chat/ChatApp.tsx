@@ -7,6 +7,7 @@ import type { ChatChannel, ChatMe, ChatMessage, ChatPerson } from "@/lib/chat/ty
 import Composer from "./Composer";
 import ReplyQuote from "./ReplyQuote";
 import BlockedDialog from "./BlockedDialog";
+import { Avatar } from "@/components/profile/Avatar";
 import ConfirmDialog from "./ConfirmDialog";
 import ReportDialog from "./ReportDialog";
 import { publishChatUnread } from "./ChatUnreadBadge";
@@ -226,7 +227,7 @@ export default function ChatApp({ me }: { me: ChatMe }) {
         body,
         deleted: false,
         createdAt: new Date().toISOString(),
-        sender: { id: me.id, name: me.name, staff: me.staff },
+        sender: { id: me.id, name: me.name, staff: me.staff, avatarUrl: me.avatarUrl },
         replyTo: quoted ? { id: quoted.id, body: quoted.body, deleted: quoted.deleted, sender: quoted.sender ? { id: quoted.sender.id, name: quoted.sender.name } : null } : null,
         local: { status: "sending" },
       };
@@ -255,7 +256,7 @@ export default function ChatApp({ me }: { me: ChatMe }) {
           }),
         );
     },
-    [me.id, me.name, me.staff, socketSend],
+    [me.id, me.name, me.staff, me.avatarUrl, socketSend],
   );
 
   function retry(failed: ChatMessage) {
@@ -342,10 +343,9 @@ export default function ChatApp({ me }: { me: ChatMe }) {
                 <LuArrowLeft className="h-4 w-4" aria-hidden />
               </button>
               {active.kind === "DIRECT" ? (
-                <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--rd-ink)] text-[13px] font-semibold uppercase text-white" aria-hidden>
-                  {active.name.charAt(0)}
+                <Avatar name={active.name} src={active.peer?.avatarUrl} letters={1} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--rd-ink)] text-[13px] font-semibold uppercase text-white">
                   {peerOnline ? <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#12B76A]" /> : null}
-                </span>
+                </Avatar>
               ) : active.kind === "COMMUNITY" ? (
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--rd-accent)] text-white" aria-hidden>
                   <LuUsers className="h-4 w-4" />
@@ -559,10 +559,9 @@ function ConversationRow({ channel, active, online, typing, onOpen }: { channel:
         className={`flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[14px] transition-colors ${active ? "bg-white font-semibold text-[var(--rd-ink)] shadow-[0_1px_2px_rgba(22,22,26,.06)]" : "text-[var(--rd-text)] hover:bg-white"}`}
       >
         {channel.kind === "DIRECT" ? (
-          <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--rd-ink)] text-[13px] font-semibold uppercase text-white" aria-hidden>
-            {channel.name.charAt(0)}
+          <Avatar name={channel.name} src={channel.peer?.avatarUrl} letters={1} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--rd-ink)] text-[13px] font-semibold uppercase text-white">
             {online ? <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--rd-soft)] bg-[#12B76A]" /> : null}
-          </span>
+          </Avatar>
         ) : channel.kind === "COMMUNITY" ? (
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--rd-accent)] text-white" aria-hidden>
             <LuUsers className="h-4 w-4" />
@@ -681,6 +680,13 @@ function MessageList({ me, thread, direct, peerReadAt, highlightId, onLoadOlder,
             <li key={m.id} id={`msg-${m.id}`} className={`rounded-lg transition-colors duration-500 ${firstOfGroup && i > 0 && !newDay ? "pt-3" : ""} ${highlightId === m.id ? "bg-[#FFF3C4]" : ""}`}>
               {newDay ? <p className="my-3 text-center text-[12px] font-medium text-[var(--rd-mute)]">{dayLabel(m.createdAt)}</p> : null}
               <div className={`group flex items-end gap-1.5 ${mine ? "flex-row-reverse" : ""}`}>
+                {!direct && !mine ? (
+                  firstOfGroup ? (
+                    <Avatar name={name} src={m.sender?.avatarUrl} letters={1} className="flex h-7 w-7 shrink-0 items-center justify-center self-start rounded-full bg-[var(--rd-ink)] text-[11px] font-semibold uppercase text-white" />
+                  ) : (
+                    <span className="h-7 w-7 shrink-0" aria-hidden />
+                  )
+                ) : null}
                 <div className={`flex min-w-0 max-w-[85%] flex-col sm:max-w-[70%] ${mine ? "items-end" : "items-start"}`}>
                   {!direct && !mine && firstOfGroup ? (
                     <p className="mb-0.5 flex items-center text-[12px]">
@@ -798,9 +804,7 @@ function PeopleSearch({ query, setQuery, onPick }: { query: string; setQuery: (q
             ? people.map((p) => (
                 <li key={p.id}>
                   <button type="button" onClick={() => onPick(p)} className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-white">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--rd-ink)] text-[12px] font-semibold uppercase text-white" aria-hidden>
-                      {p.name.charAt(0)}
-                    </span>
+                    <Avatar name={p.name} src={p.avatarUrl} letters={1} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--rd-ink)] text-[12px] font-semibold uppercase text-white" />
                     <span className="min-w-0">
                       <span className="block truncate text-[14px] font-medium text-[var(--rd-ink)]">{p.name}</span>
                       {p.role ? <span className="block text-[12px] capitalize text-[var(--rd-mute)]">{p.role.replace(/_/g, " ").toLowerCase()}</span> : null}

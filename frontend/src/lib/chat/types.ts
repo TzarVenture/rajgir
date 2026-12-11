@@ -14,7 +14,7 @@ export interface ChatMessage {
   body: string | null;
   deleted: boolean;
   createdAt: string;
-  sender: { id: string; name: string; staff: boolean } | null;
+  sender: { id: string; name: string; staff: boolean; avatarUrl?: string | null } | null;
   replyTo: ChatReply | null;
   /** Browser only: a message that has not been confirmed by the server yet, or could not be sent. */
   local?: { status: "sending" | "failed"; error?: string };
@@ -27,7 +27,7 @@ export interface ChatChannel {
   description: string | null;
   canPost: boolean;
   unread: number;
-  peer: { id: string; name: string } | null;
+  peer: { id: string; name: string; avatarUrl?: string | null } | null;
   /** DIRECT only: when the other person last read the chat (read ticks). */
   peerReadAt: string | null;
   /** COMMUNITY only: how many people are in the group chat. */
@@ -39,18 +39,21 @@ export interface ChatChannel {
 export interface ChatBlocked {
   id: string;
   name: string;
+  avatarUrl?: string | null;
 }
 
 export interface ChatPerson {
   id: string;
   name: string;
   role: string | null;
+  avatarUrl?: string | null;
 }
 
 export interface ChatMe {
   id: string;
   name: string;
   staff: boolean;
+  avatarUrl?: string | null;
 }
 
 export const MAX_MESSAGE_LENGTH = 1000;

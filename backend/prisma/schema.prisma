@@ -58,6 +58,8 @@ model User {
   initialTempPassword String?            @map("initial_temp_password") @db.VarChar(128)
   passwordChangedAt   DateTime?          @map("password_changed_at") @db.Timestamptz(6)
   registrationSource  RegistrationSource @default(SELF_REGISTERED) @map("registration_source")
+  /// Object key of the profile photo in the public R2 bucket (never a full URL: the CDN domain can change).
+  avatarKey          String?            @map("avatar_key") @db.VarChar(160)
   registeredByUserId String?            @map("registered_by_user_id") @db.Uuid
   registeredBy       User?              @relation("ManagedRegistrations", fields: [registeredByUserId], references: [id], onDelete: SetNull)
   managedUsers       User[]             @relation("ManagedRegistrations")

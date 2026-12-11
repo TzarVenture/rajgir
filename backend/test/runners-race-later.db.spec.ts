@@ -5,6 +5,7 @@ import { PrismaClient } from '@prisma/client';
 import { AdminService } from '../src/modules/admin/admin.service';
 import { RunnersService } from '../src/modules/runners/runners.service';
 import { UsersService, RUNNER_AWAITING_RACE } from '../src/modules/users/users.service';
+import { noopNotifications } from './support/notificationsStub';
 
 /**
  * "Choose my race later" end to end against a real PostgreSQL database with all migrations applied:
@@ -71,7 +72,7 @@ describe('choose my race later (PostgreSQL)', { skip: !url && 'set TEST_DATABASE
   before(async () => {
     prisma = new PrismaClient({ datasources: { db: { url } } });
     users = new UsersService(prisma as any, {} as any);
-    runners = new RunnersService(prisma as any, users);
+    runners = new RunnersService(prisma as any, users, noopNotifications);
   });
 
   after(async () => {

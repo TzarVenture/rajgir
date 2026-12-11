@@ -3,6 +3,7 @@ import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { canUseChat } from '../chat/chat.rules';
+import { publicFileUrl } from '../storage/public-url';
 import type { CreateCommunityDto, UpdateCommunityDto } from './dto/community.dto';
 
 /** One live signal for every community change; pages simply reload their data when they get it. */
@@ -14,6 +15,7 @@ export interface MemberView {
   role: Role | null;
   isOwner: boolean;
   joinedAt: string;
+  avatarUrl: string | null;
 }
 
 export type MyStatus = 'OWNER' | 'MEMBER' | 'PENDING' | 'REJECTED' | 'NONE';
@@ -35,7 +37,7 @@ export interface JoinRequestView {
   id: string;
   note: string | null;
   createdAt: string;
-  person: { id: string; name: string; role: Role | null };
+  person: { id: string; name: string; role: Role | null; avatarUrl: string | null };
 }
 
 const fullName = (u: { firstName: string; lastName: string }) => `${u.firstName} ${u.lastName}`.trim();
@@ -219,9 +221,9 @@ export class CommunitiesService {
       where: { communityId },
       orderBy: { joinedAt: 'asc' },
       take: 500,
-      select: { role: true, joinedAt: true, user: { select: { id: true, firstName: true, lastName: true, role: true } } },
+      select: { role: true, joinedAt: true, user: { select: { id: true, firstName: true, lastName: true, role: true, avatarKey: true } } },
     });
-    return rows.map((m) => ({ id: m.user.id, name: fullName(m.user), role: m.user.role, isOwner: m.role === 'OWNER', joinedAt: m.joinedAt.toISOString() }));
+    return rows.map((m) => ({ id: m.user.id, name: fullName(m.user), role: m.user.role, isOwner: m.role === 'OWNER', joinedAt: m.joinedAt.toISOString(), avatarUrl: publicFileUrl(m.user.avatarKey) }));
   }
 
   /** A member leaves. The owner cannot; they delete the community instead. */
@@ -301,9 +303,9 @@ export class CommunitiesService {
       where: { communityId, status: 'PENDING' },
       orderBy: { createdAt: 'asc' },
       take: 200,
-      select: { id: true, note: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, role: true } } },
+      select: { id: true, note: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, role: true, avatarKey: true } } },
     });
-    return rows.map((r) => ({ id: r.id, note: r.note, createdAt: r.createdAt.toISOString(), person: { id: r.user.id, name: fullName(r.user), role: r.user.role } }));
+    return rows.map((r) => ({ id: r.id, note: r.note, createdAt: r.createdAt.toISOString(), person: { id: r.user.id, name: fullName(r.user), role: r.user.role, avatarUrl: publicFileUrl(r.user.avatarKey) } }));
   }
 
   /** Approve or reject. Approving adds the person to the community and its group chat straight away. */
