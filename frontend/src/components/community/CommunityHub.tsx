@@ -16,6 +16,7 @@ import {
   updateCommunityAction,
 } from "@/app/actions/community";
 import ConfirmDialog from "@/components/chat/ConfirmDialog";
+import { Avatar } from "@/components/profile/Avatar";
 import { useCommunityLive } from "@/components/community/useCommunityLive";
 import type { ApiCommunity, ApiCommunityMember, ApiJoinRequest, ApiMyCommunity } from "@/lib/api";
 
@@ -327,8 +328,13 @@ function RequestsDialog({ community, onClose }: { community: ApiMyCommunity; onC
       <ul className="max-h-[55vh] divide-y divide-[var(--rd-line)] overflow-y-auto">
         {(requests ?? []).map((r) => (
           <li key={r.id} className="py-3">
-            <p className="text-[14px] font-medium">{r.person.name}</p>
-            {r.person.role ? <p className="text-[12px] capitalize text-[var(--rd-mute)]">{r.person.role.replace(/_/g, " ").toLowerCase()}</p> : null}
+            <div className="flex items-center gap-3">
+              <Avatar name={r.person.name} src={r.person.avatarUrl} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--rd-ink)] text-[13px] font-semibold text-white" />
+              <div className="min-w-0">
+                <p className="truncate text-[14px] font-medium">{r.person.name}</p>
+                {r.person.role ? <p className="text-[12px] capitalize text-[var(--rd-mute)]">{r.person.role.replace(/_/g, " ").toLowerCase()}</p> : null}
+              </div>
+            </div>
             {r.note ? <p className="mt-1 whitespace-pre-wrap break-words text-[13px] text-[var(--rd-text)]">{r.note}</p> : null}
             <div className="mt-2 flex gap-2">
               <button type="button" disabled={busyId === r.id} onClick={() => void decide(r.id, true)} className={primary}>
@@ -388,9 +394,12 @@ function MembersDialog({ community, onClose }: { community: ApiMyCommunity; onCl
       <ul className="max-h-[55vh] divide-y divide-[var(--rd-line)] overflow-y-auto">
         {(members ?? []).map((m) => (
           <li key={m.id} className="flex items-center justify-between gap-3 py-2.5">
-            <div className="min-w-0">
-              <p className="truncate text-[14px] font-medium">{m.name}</p>
-              <p className="text-[12px] capitalize text-[var(--rd-mute)]">{m.isOwner ? "Owner" : (m.role ?? "member").replace(/_/g, " ").toLowerCase()}</p>
+            <div className="flex min-w-0 items-center gap-3">
+              <Avatar name={m.name} src={m.avatarUrl} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--rd-ink)] text-[13px] font-semibold text-white" />
+              <div className="min-w-0">
+                <p className="truncate text-[14px] font-medium">{m.name}</p>
+                <p className="text-[12px] capitalize text-[var(--rd-mute)]">{m.isOwner ? "Owner" : (m.role ?? "member").replace(/_/g, " ").toLowerCase()}</p>
+              </div>
             </div>
             {m.isOwner ? null : (
               <button type="button" disabled={busyId === m.id} onClick={() => setRemoving(m)} className={`${secondary} shrink-0 text-[#B4141A]`}>

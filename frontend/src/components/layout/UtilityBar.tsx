@@ -85,7 +85,7 @@ export function UtilityBar({ user }: { user: HeaderUser | null }) {
           {user ? (
             <div className="flex items-center gap-1">
               <NotificationBell role={user.role} onDark />
-              <AvatarMenu name={user.name} role={user.role} status={user.status} />
+              <AvatarMenu name={user.name} role={user.role} status={user.status} avatarUrl={user.avatarUrl} />
             </div>
           ) : null}
         </div>

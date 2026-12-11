@@ -8,6 +8,7 @@ import { SupportController } from '../src/modules/support/support.controller';
 import { SupportService } from '../src/modules/support/support.service';
 import { expectedResolution } from '../src/common/constants/support';
 import { call, startTestApp, type TestApp } from './support/app';
+import { noopNotifications } from './support/notificationsStub';
 
 /**
  * Support tickets, part 1: SupportService against a small in-memory Prisma stand-in.
@@ -89,7 +90,7 @@ describe('SupportService', () => {
 
   beforeEach(() => {
     prisma = new FakeSupportPrisma();
-    service = new SupportService(prisma as unknown as PrismaService);
+    service = new SupportService(prisma as unknown as PrismaService, noopNotifications);
   });
 
   it('takes the sender details from the account, not from the request', async () => {

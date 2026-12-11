@@ -36,6 +36,8 @@ export interface AppUser {
   status: "PENDING_ONBOARDING" | "PENDING_APPROVAL" | "ACTIVE" | "SUSPENDED" | string;
   emailVerified: boolean;
   mustChangePassword?: boolean;
+  /** Profile photo address, or null/undefined when the person has none (show initials). */
+  avatarUrl?: string | null;
   isPending?: boolean;
 }
 
@@ -123,6 +125,7 @@ function toAppUser(user: ApiUser): AppUser {
     status: user.status,
     emailVerified: user.emailVerified,
     mustChangePassword: user.mustChangePassword,
+    avatarUrl: user.avatarUrl ?? null,
   };
 }
 

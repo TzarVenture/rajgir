@@ -6,6 +6,7 @@ import { ChatGateway } from '../src/modules/chat/chat.gateway';
 import { ChatService } from '../src/modules/chat/chat.service';
 import { CommunitiesService } from '../src/modules/communities/communities.service';
 import { FakeCommunityPrisma } from './support/communityFake';
+import { noopNotifications } from './support/notificationsStub';
 
 const setup = () => {
   const db = new FakeCommunityPrisma();
@@ -18,7 +19,7 @@ const setup = () => {
     notifyUser: (userId: string, event: string) => void notified.push({ userId, event }),
   } as unknown as ChatGateway;
   const communities = new CommunitiesService(db as unknown as PrismaService, gateway);
-  const chat = new ChatService(db as unknown as PrismaService);
+  const chat = new ChatService(db as unknown as PrismaService, noopNotifications);
   const captain = db.addCaptain('Chitra');
   const input = { name: 'Rajgir Road Runners', description: 'Weekend long runs and race-day support.', city: 'Patna', focus: 'Marathon' };
   return { db, communities, chat, captain, input, subscribed, unsubscribed, notified };

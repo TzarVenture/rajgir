@@ -62,7 +62,7 @@ export default function MemberHeader({ user, hasPreviewBanner = false }: { user:
 
             <div className="flex shrink-0 items-center gap-1.5 lg:justify-self-end">
               <NotificationBell role={user.role} />
-              <ProfileMenu name={user.name} role={user.role} status={user.status} />
+              <ProfileMenu name={user.name} role={user.role} status={user.status} avatarUrl={user.avatarUrl} />
             </div>
           </div>
         </div>

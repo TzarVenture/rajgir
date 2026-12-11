@@ -8,6 +8,7 @@ import { RunnersModule } from './modules/runners/runners.module';
 import { VolunteersModule } from './modules/volunteers/volunteers.module';
 import { InfluencersModule } from './modules/influencers/influencers.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { StorageModule } from './modules/storage/storage.module';
 import { UsersModule } from './modules/users/users.module';
 import { RegistrationsModule } from './modules/registrations/registrations.module';
 import { SupabaseModule } from './modules/supabase/supabase.module';
@@ -30,6 +31,7 @@ import { CommunitiesModule } from './modules/communities/communities.module';
     NotificationsModule,
     SupabaseModule,
     HealthModule,
+    StorageModule,
     UsersModule,
     AuthModule,
     RegistrationsModule,

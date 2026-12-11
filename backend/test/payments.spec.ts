@@ -10,6 +10,7 @@ import { PaymentsService } from '../src/modules/payments/payments.service';
 import { RazorpayGateway } from '../src/modules/payments/razorpay.gateway';
 import { gstShareOfInclusive, isPaid } from '../src/common/constants/payments';
 import { call, startTestApp, type TestApp } from './support/app';
+import { noopNotifications } from './support/notificationsStub';
 
 /**
  * Payments, part 1: PaymentsService rules against a tiny in-memory Prisma stand-in and a fake gateway
@@ -186,7 +187,7 @@ describe('PaymentsService', () => {
   beforeEach(() => {
     prisma = new FakePayPrisma();
     gateway = new FakeGateway();
-    service = new PaymentsService(prisma as unknown as PrismaService, gateway);
+    service = new PaymentsService(prisma as unknown as PrismaService, gateway, noopNotifications);
     reg = prisma.addRegistration('user-1', 999);
   });
 

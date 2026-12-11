@@ -13,6 +13,7 @@ import {
   REPORT_EVIDENCE_MESSAGES,
   type ChatActor,
 } from './chat.rules';
+import { publicFileUrl } from '../storage/public-url';
 
 /** The quoted message shown above a reply. */
 export interface ChatReplyView {
@@ -29,7 +30,7 @@ export interface ChatMessageView {
   body: string | null;
   deleted: boolean;
   createdAt: string;
-  sender: { id: string; name: string; staff: boolean } | null;
+  sender: { id: string; name: string; staff: boolean; avatarUrl: string | null } | null;
   replyTo: ChatReplyView | null;
 }
 
@@ -41,7 +42,7 @@ export interface ChatChannelView {
   canPost: boolean;
   unread: number;
   /** DIRECT only: the other person. */
-  peer: { id: string; name: string } | null;
+  peer: { id: string; name: string; avatarUrl: string | null } | null;
   /** DIRECT only: when the other person last read this chat (drives the read ticks). */
   peerReadAt: string | null;
   /** COMMUNITY only: how many people are in the group chat. */
@@ -50,7 +51,7 @@ export interface ChatChannelView {
   lastMessage: { body: string | null; at: string; mine: boolean } | null;
 }
 
-type SenderRow = { id: string; firstName: string; lastName: string; role: Role | null } | null;
+type SenderRow = { id: string; firstName: string; lastName: string; role: Role | null; avatarKey?: string | null } | null;
 type MessageRow = {
   id: string;
   channelId: string;
@@ -62,7 +63,7 @@ type MessageRow = {
 };
 
 const fullName = (u: { firstName: string; lastName: string }) => `${u.firstName} ${u.lastName}`.trim();
-const senderSelect = { select: { id: true, firstName: true, lastName: true, role: true } } as const;
+const senderSelect = { select: { id: true, firstName: true, lastName: true, role: true, avatarKey: true } } as const;
 const messageSelect = {
   id: true,
   channelId: true,
@@ -81,7 +82,7 @@ export function toMessageView(m: MessageRow): ChatMessageView {
     body: deleted ? null : m.body,
     deleted,
     createdAt: m.createdAt.toISOString(),
-    sender: m.sender ? { id: m.sender.id, name: fullName(m.sender), staff: isStaff(m.sender.role) } : null,
+    sender: m.sender ? { id: m.sender.id, name: fullName(m.sender), staff: isStaff(m.sender.role), avatarUrl: publicFileUrl(m.sender.avatarKey) } : null,
     replyTo: m.replyTo
       ? {
         id: m.replyTo.id,
@@ -135,10 +136,10 @@ export class ChatService {
     const peers = directIds.length
       ? await this.prisma.chatMember.findMany({
         where: { channelId: { in: directIds }, userId: { not: userId } },
-        select: { channelId: true, lastReadAt: true, user: { select: { id: true, firstName: true, lastName: true } } },
+        select: { channelId: true, lastReadAt: true, user: { select: { id: true, firstName: true, lastName: true, avatarKey: true } } },
       })
       : [];
-    const peerOf = new Map(peers.map((p) => [p.channelId, { id: p.user.id, name: fullName(p.user), readAt: p.lastReadAt }]));
+    const peerOf = new Map(peers.map((p) => [p.channelId, { id: p.user.id, name: fullName(p.user), avatarUrl: publicFileUrl(p.user.avatarKey), readAt: p.lastReadAt }]));
     const unread = await this.unreadByChannel(userId, ids);
     const communityIds = channels.filter((c) => c.kind === 'COMMUNITY').map((c) => c.id);
     const counts = communityIds.length ? await this.prisma.chatMember.groupBy({ by: ['channelId'], where: { channelId: { in: communityIds } }, _count: { _all: true } }) : [];
@@ -154,7 +155,7 @@ export class ChatService {
         canPost: c.kind === 'DIRECT' || c.kind === 'COMMUNITY' || canPostInGroupChannel(actor, c),
         memberCount: c.kind === 'COMMUNITY' ? (memberCount.get(c.id) ?? 0) : null,
         unread: unread.get(c.id) ?? 0,
-        peer: peerOf.has(c.id) ? { id: peerOf.get(c.id)!.id, name: peerOf.get(c.id)!.name } : null,
+        peer: peerOf.has(c.id) ? { id: peerOf.get(c.id)!.id, name: peerOf.get(c.id)!.name, avatarUrl: peerOf.get(c.id)!.avatarUrl } : null,
         peerReadAt: c.kind === 'DIRECT' ? (peerOf.get(c.id)?.readAt.toISOString() ?? null) : null,
         lastMessage: last.get(c.id) ?? null,
       }),
@@ -424,7 +425,7 @@ export class ChatService {
     return rows.map((r) => r.userId);
   }
 
-  async searchPeople(userId: string, query: string): Promise<{ id: string; name: string; role: Role | null }[]> {
+  async searchPeople(userId: string, query: string): Promise<{ id: string; name: string; role: Role | null; avatarUrl: string | null }[]> {
     await this.actor(userId);
     const q = query.trim().replace(/\s+/g, ' ');
     if (q.length < 2) return [];
@@ -437,11 +438,11 @@ export class ChatService {
         role: { not: null },
         AND: words.map((w) => ({ OR: [{ firstName: { contains: w, mode: 'insensitive' as const } }, { lastName: { contains: w, mode: 'insensitive' as const } }] })),
       },
-      select: { id: true, firstName: true, lastName: true, role: true },
+      select: { id: true, firstName: true, lastName: true, role: true, avatarKey: true },
       orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
       take: 10,
     });
-    return users.map((u) => ({ id: u.id, name: fullName(u), role: u.role }));
+    return users.map((u) => ({ id: u.id, name: fullName(u), role: u.role, avatarUrl: publicFileUrl(u.avatarKey) }));
   }
 
   async block(userId: string, targetId: string): Promise<void> {
@@ -457,14 +458,14 @@ export class ChatService {
   }
 
   /** People I have blocked, newest first (so they can be unblocked). */
-  async blockedPeople(userId: string): Promise<{ id: string; name: string }[]> {
+  async blockedPeople(userId: string): Promise<{ id: string; name: string; avatarUrl: string | null }[]> {
     await this.actor(userId);
     const rows = await this.prisma.chatBlock.findMany({
       where: { blockerId: userId },
       orderBy: { createdAt: 'desc' },
-      select: { blocked: { select: { id: true, firstName: true, lastName: true } } },
+      select: { blocked: { select: { id: true, firstName: true, lastName: true, avatarKey: true } } },
     });
-    return rows.map((r) => ({ id: r.blocked.id, name: fullName(r.blocked) }));
+    return rows.map((r) => ({ id: r.blocked.id, name: fullName(r.blocked), avatarUrl: publicFileUrl(r.blocked.avatarKey) }));
   }
 
   async unblock(userId: string, targetId: string): Promise<void> {
