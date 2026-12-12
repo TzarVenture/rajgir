@@ -228,8 +228,8 @@ function ReviewDialog({ report, onClose }: { report: ApiChatReport; onClose: () 
           </div>
 
           <label className="block text-sm">
-            <span className="mb-1 block font-semibold text-charcoal-700">Moderation note (sent to user)</span>
-            <textarea value={notes} onChange={(e) => setNotes(e.target.value.slice(0, 1000))} rows={2} placeholder="Message included in the user's notification" className="w-full resize-none rounded-lg border border-charcoal-300 px-3 py-2 text-sm" />
+            <span className="mb-1 block font-semibold text-charcoal-700">{effectiveAction === "WARNING" && decision === "RESOLVED" ? "Warning message (sent to the reported user)" : "Moderation note (staff only)"}</span>
+            <textarea value={notes} onChange={(e) => setNotes(e.target.value.slice(0, 1000))} rows={2} placeholder={effectiveAction === "WARNING" && decision === "RESOLVED" ? "What the reported user will read" : "Internal note, never shown to the user"} className="w-full resize-none rounded-lg border border-charcoal-300 px-3 py-2 text-sm" />
           </label>
 
           {suspending ? <Notice tone="warning">Suspending signs {report.reportedUser.name} out of chat straight away and blocks their sign-in until an admin reactivates the account.</Notice> : null}

@@ -1,10 +1,21 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { AccountStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService, supportHrefForRole } from '../notifications/notifications.service';
 import { SupabaseService } from '../supabase/supabase.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { registrationState } from '../runners/registration-window';
+import { BROADCAST_CHANNELS } from './dto/admin.dto';
+
 import { IDENTITY_SELECT, cleanNamePart, displayName, identityOf, normalizeEmail, normalizeMobile } from '../users/users.service';
 import type {
   AppealType,
@@ -38,6 +49,26 @@ async function orNotFound<T>(what: string, op: Promise<T>): Promise<T> {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') throw new NotFoundException(`${what} not found`);
     throw err;
   }
+}
+
+/** Users per database round trip when a broadcast is resolved and delivered. */
+const CAMPAIGN_BATCH = 1000;
+
+/**
+ * Applies an approval decision to the login account. Until approval is split from login status,
+ * a rejection suspends the account, so approving a previously rejected application lifts that
+ * suspension. Any other suspension was an admin decision and an approval never lifts it.
+ */
+async function applyReviewToUser(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  userStatus: AccountStatus,
+  wasRejected: boolean,
+) {
+  await tx.user.updateMany({
+    where: wasRejected ? { id: userId } : { id: userId, status: { not: 'SUSPENDED' } },
+    data: { status: userStatus },
+  });
 }
 
 @Injectable()
@@ -386,7 +417,7 @@ export class AdminService {
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const rec = await tx.influencer.update({ where: { id }, data: { status } });
-      await tx.user.update({ where: { id: existing.userId }, data: { status: userStatus } });
+      await applyReviewToUser(tx, existing.userId, userStatus, existing.status === 'rejected');
       return rec;
     });
     await this.recordAuditLog(actor, decision === 'approve' ? 'APPROVE_INFLUENCER' : 'REJECT_INFLUENCER', 'INFLUENCER', `Influencer ${displayName(existing.user)} ${status}`, id);
@@ -401,6 +432,27 @@ export class AdminService {
       href: '/dashboard/influencer',
     });
     return updated;
+  }
+
+  /**
+   * Open items in every appeal queue, for the admin Appeals section: school and company profiles waiting for
+   * approval, 50+ runner quota requests, requests for more than 5 communities, requests for more than 100
+   * community members, and runner late-entry appeals.
+   */
+  async appealsSummary() {
+    const pendingQuota = { appealStatus: 'PENDING' as const };
+    const [schools, corporates, teams, corporateQuota, schoolQuota, communityLimit, memberLimit, lateEntry] = await Promise.all([
+      this.prisma.schoolProfile.count({ where: { status: 'pending' } }),
+      this.prisma.corporateProfile.count({ where: { status: 'pending' } }),
+      this.prisma.teamProfile.count({ where: pendingQuota }),
+      this.prisma.corporateProfile.count({ where: pendingQuota }),
+      this.prisma.schoolProfile.count({ where: pendingQuota }),
+      this.prisma.communityOwnerQuota.count({ where: pendingQuota }),
+      this.prisma.community.count({ where: { deletedAt: null, limitAppealStatus: 'PENDING' } }),
+      this.prisma.runnerLateAppeal.count({ where: { status: 'PENDING' } }),
+    ]);
+    const counts = { profiles: schools + corporates, runnerLimit: teams + corporateQuota + schoolQuota, communityLimit, memberLimit, lateEntry };
+    return { ...counts, total: Object.values(counts).reduce((a, b) => a + b, 0) };
   }
 
   /** List all quota appeals (50+ runner requests) from Teams, Corporates, and Schools. */
@@ -465,6 +517,15 @@ export class AdminService {
     const result = await this.applyQuotaAppealDecision(type, id, decision, approvedQuota);
     const outcome = decision === 'approve' ? `approved (limit ${'maxRunnerQuota' in result ? result.maxRunnerQuota : '-'})` : 'rejected';
     await this.recordAuditLog(actor, decision === 'approve' ? 'APPROVE_QUOTA_APPEAL' : 'REJECT_QUOTA_APPEAL', type.toUpperCase(), `Quota appeal ${outcome}`, id);
+    await this.notifications?.notifyUser({
+      userId: result.userId,
+      category: 'APPROVAL',
+      title: decision === 'approve' ? 'Runner limit raised' : 'Runner limit request declined',
+      message: decision === 'approve'
+        ? `You can now register up to ${result.maxRunnerQuota} runners.`
+        : `Your request to register more runners was declined. Your limit stays at ${result.maxRunnerQuota}.`,
+      href: `/dashboard/${type}/roster`,
+    });
     return result;
   }
 
@@ -596,26 +657,32 @@ export class AdminService {
 
     const result = await orNotFound('Application', this.prisma.$transaction(async (tx) => {
       let userId: string;
+      let wasRejected = false;
       if (type === 'corporate') {
+        wasRejected = (await tx.corporateProfile.findUnique({ where: { id }, select: { status: true } }))?.status === 'rejected';
         const rec = await tx.corporateProfile.update({ where: { id }, data: { status: profileStatus } });
         userId = rec.userId;
       } else if (type === 'school') {
+        wasRejected = (await tx.schoolProfile.findUnique({ where: { id }, select: { status: true } }))?.status === 'rejected';
         const rec = await tx.schoolProfile.update({ where: { id }, data: { status: profileStatus } });
         userId = rec.userId;
       } else if (type === 'sponsor') {
+        wasRejected = (await tx.sponsorProfile.findUnique({ where: { id }, select: { status: true } }))?.status === 'rejected';
         const rec = await tx.sponsorProfile.update({ where: { id }, data: { status: profileStatus } });
         userId = rec.userId;
       } else if (type === 'vendor') {
+        wasRejected = (await tx.vendorProfile.findUnique({ where: { id }, select: { status: true } }))?.status === 'rejected';
         const rec = await tx.vendorProfile.update({ where: { id }, data: { status: profileStatus } });
         userId = rec.userId;
       } else if (type === 'tourism') {
+        wasRejected = (await tx.tourismProfile.findUnique({ where: { id }, select: { status: true } }))?.status === 'rejected';
         const rec = await tx.tourismProfile.update({ where: { id }, data: { status: profileStatus } });
         userId = rec.userId;
       } else {
         throw new BadRequestException('Unsupported application type');
       }
 
-      await tx.user.update({ where: { id: userId }, data: { status: userStatus } });
+      await applyReviewToUser(tx, userId, userStatus, wasRejected);
       return { success: true, type, id, status: profileStatus };
     }));
     await this.recordAuditLog(actor, decision === 'approve' ? 'APPROVE_APPLICATION' : 'REJECT_APPLICATION', type.toUpperCase(), `${type} application ${profileStatus}`, id);
@@ -883,59 +950,84 @@ export class AdminService {
     return { userIds: users.map((u) => u.id), href: '/dashboard' };
   }
 
-  /** Records a campaign and, for IN_APP/PUSH with sendNow, delivers in-app notifications to all target users. */
-  async createNotificationCampaign(dto: CreateNotificationDto, actor: AdminActor) {
-    const { userIds, href } = await this.resolveCampaignAudience(dto.audience);
-    const recipientCount = userIds.length;
-    const isInAppChannel = dto.channel === 'IN_APP' || dto.channel === 'PUSH';
-    const deliverNow = Boolean(dto.sendNow && isInAppChannel);
-    const status = deliverNow ? 'SENT' : dto.sendNow ? 'QUEUED' : 'DRAFT';
-    const sentAt = deliverNow ? new Date() : null;
+  /** Only accounts that can still sign in get broadcasts (never suspended ones). */
+  private async reachableUserIds(userIds: string[]): Promise<string[]> {
+    const unique = Array.from(new Set(userIds));
+    const reachable: string[] = [];
+    for (let i = 0; i < unique.length; i += CAMPAIGN_BATCH) {
+      const rows = await this.prisma.user.findMany({
+        where: { id: { in: unique.slice(i, i + CAMPAIGN_BATCH) }, status: { not: 'SUSPENDED' } },
+        select: { id: true },
+      });
+      reachable.push(...rows.map((r) => r.id));
+    }
+    return reachable;
+  }
 
+  /** Writes the in-app notifications in batches; returns how many were created. */
+  private async deliverInApp(userIds: string[], title: string, message: string, href: string): Promise<number> {
+    if (!this.notifications) throw new ServiceUnavailableException('Notifications are not available right now. Please try again.');
+    let delivered = 0;
+    for (let i = 0; i < userIds.length; i += CAMPAIGN_BATCH) {
+      const res = await this.notifications.notifyUsers({ userIds: userIds.slice(i, i + CAMPAIGN_BATCH), category: 'SYSTEM', title, message, href });
+      delivered += res.count;
+    }
+    return delivered;
+  }
+
+  /** Saves an in-app broadcast as a draft and, with sendNow, delivers it straight away. */
+  async createNotificationCampaign(dto: CreateNotificationDto, actor: AdminActor) {
+    const { userIds } = await this.resolveCampaignAudience(dto.audience);
     const rec = await this.prisma.notificationCampaign.create({
       data: {
         title: dto.title.trim(),
         channel: dto.channel,
         audience: dto.audience,
         message: dto.message.trim(),
-        recipientCount,
-        status,
+        recipientCount: userIds.length,
+        status: 'DRAFT',
         createdByEmail: actor.email,
-        sentAt,
+        sentAt: null,
       },
     });
-    if (deliverNow && recipientCount > 0) {
-      await this.notifications?.notifyUsers({
-        userIds,
-        category: 'SYSTEM',
-        title: rec.title,
-        message: rec.message,
-        href,
-      });
-    }
-    await this.recordAuditLog(actor, 'CREATE_CAMPAIGN', 'NOTIFICATION', `Created "${rec.title}" (${rec.channel}, ${rec.status}, ${recipientCount} recipients)`, rec.id);
-    return rec;
+    await this.recordAuditLog(actor, 'CREATE_CAMPAIGN', 'NOTIFICATION', `Created "${rec.title}" (${rec.channel}, ${userIds.length} recipients)`, rec.id);
+    return dto.sendNow ? this.sendNotificationCampaign(rec.id, actor) : rec;
   }
 
+  /**
+   * Sends a broadcast exactly once. The campaign is claimed (DRAFT/QUEUED -> SENDING) before any
+   * notification is written, so a double click or two admins can never send it twice. It is marked
+   * SENT only after the notifications exist; if delivery fails it goes back to DRAFT.
+   */
   async sendNotificationCampaign(id: string, actor: AdminActor) {
     const existing = await this.prisma.notificationCampaign.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Notification campaign not found');
-    const { userIds, href } = await this.resolveCampaignAudience(existing.audience);
-    if (existing.channel === 'IN_APP' || existing.channel === 'PUSH') {
-      await this.notifications?.notifyUsers({
-        userIds,
-        category: 'SYSTEM',
-        title: existing.title,
-        message: existing.message,
-        href,
-      });
+    if (!BROADCAST_CHANNELS.includes(existing.channel)) {
+      throw new BadRequestException('Only in-app broadcasts can be sent right now.');
     }
-    const updated = await this.prisma.notificationCampaign.update({
-      where: { id },
-      data: { status: 'SENT', sentAt: new Date(), recipientCount: userIds.length },
+    const claimed = await this.prisma.notificationCampaign.updateMany({
+      where: { id, status: { in: ['DRAFT', 'QUEUED'] } },
+      data: { status: 'SENDING' },
     });
-    await this.recordAuditLog(actor, 'SEND_CAMPAIGN', 'NOTIFICATION', `Sent "${updated.title}" to ${userIds.length} recipients`, id);
-    return updated;
+    if (claimed.count === 0) throw new ConflictException('This broadcast has already been sent.');
+
+    try {
+      const audience = await this.resolveCampaignAudience(existing.audience);
+      const userIds = await this.reachableUserIds(audience.userIds);
+      const delivered = await this.deliverInApp(userIds, existing.title, existing.message, audience.href);
+      if (userIds.length > 0 && delivered === 0) {
+        throw new ServiceUnavailableException('The broadcast could not be delivered. Please try again.');
+      }
+      const updated = await this.prisma.notificationCampaign.update({
+        where: { id },
+        data: { status: 'SENT', sentAt: new Date(), recipientCount: delivered },
+      });
+      await this.recordAuditLog(actor, 'SEND_CAMPAIGN', 'NOTIFICATION', `Sent "${updated.title}" to ${delivered} recipients`, id);
+      return updated;
+    } catch (err) {
+      await this.prisma.notificationCampaign.update({ where: { id }, data: { status: 'DRAFT' } }).catch(() => undefined);
+      throw err;
+    }
   }
 
   // -------------------------------------------------------------------------

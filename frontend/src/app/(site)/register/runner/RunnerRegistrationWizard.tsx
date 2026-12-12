@@ -17,7 +17,7 @@ import {
 } from "react-icons/lu";
 import type { ApiRunnerLateAppeal } from "@/lib/api";
 import type { RaceCategoryView } from "@/lib/raceCategory";
-import { LateAppealModal, appealForCategory, isLateAppealApproved } from "@/components/registration/LateAppealModal";
+import { LateAppealModal, appealForCategory, isLateAppealApproved, appealButtonLabel, previousAppealNote } from "@/components/registration/LateAppealModal";
 import { availableAddons } from "@/lib/schemas/runnerRegistration";
 import { EVENT, ageOnRaceDay, formatCutoff, formatDate } from "@/lib/event";
 import BibPreview from "./BibPreview";
@@ -452,18 +452,21 @@ export default function RunnerRegistrationWizard({
                           <p className="px-1 text-xs font-semibold text-amber-700">Late-entry appeal pending admin review</p>
                         ) : (
                           <div className="flex items-center justify-between gap-2 px-1">
-                            {appeal?.status === "REJECTED" ? (
-                              <span className="text-xs font-medium text-[#DC2626]">Previous appeal declined</span>
-                            ) : (
-                              <span className="text-xs text-charcoal-500">Missed the deadline?</span>
-                            )}
+                            {(() => {
+                                const note = previousAppealNote(appeal);
+                                return note ? (
+                                  <span className={`text-xs font-medium ${note.declined ? "text-[#DC2626]" : "text-charcoal-600"}`}>{note.text}</span>
+                                ) : (
+                                  <span className="text-xs text-charcoal-500">Missed the deadline?</span>
+                                );
+                              })()}
                             <Button
                               type="button"
                               size="sm"
                               variant="secondary"
                               onClick={() => setAppealTarget({ id: cat.id, distance: cat.distance, title: cat.title })}
                             >
-                              {appeal?.status === "REJECTED" ? "Re-appeal" : "Request Late Entry"}
+                              {appealButtonLabel(appeal)}
                             </Button>
                           </div>
                         )

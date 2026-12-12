@@ -10,7 +10,6 @@ import { Prisma, RegistrationSource, Role } from '@prisma/client';
 import { ageOnRaceDay } from '../../common/constants/event';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SupabaseService } from '../supabase/supabase.service';
-import { CommunitiesService } from '../communities/communities.service';
 import { reserveCategoryPlaces } from '../runners/race-capacity';
 import { registrationClosedMessage, registrationState } from '../runners/registration-window';
 import { quoteCategory } from '../runners/pricing';
@@ -45,7 +44,6 @@ export class GroupOpsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly supabase: SupabaseService,
-    private readonly communities: CommunitiesService,
   ) {}
 
   private generateRegNumber(distance: string): string {
@@ -448,8 +446,8 @@ export class GroupOpsService {
       });
 
       this.logger.log(`${ctx.role} (${userId}) registered ${created.length} managed runner(s)`);
-      // New club members join the captain's community and its chat (best effort; never fails this request).
-      if (ctx.role === Role.TEAM_CAPTAIN) await this.communities.addClubMembers(userId, created.map((r) => r.userId));
+      // Organisers own several communities, so new runners are not added to any automatically: the organiser
+      // picks them from the roster picker on the community page.
       return { success: true, count: created.length, runners: created };
     } catch (err) {
       // Roll back any Supabase Auth accounts created before the error
@@ -577,14 +575,22 @@ export class GroupOpsService {
     await this.resolveGroupContext(orgUserId);
     const runnerUser = await this.prisma.user.findUnique({
       where: { id: runnerUserId },
-      include: { runnerRegistrations: true },
+      include: { runnerRegistrations: { include: { _count: { select: { paymentOrders: { where: { status: 'PAID' } } } } } } },
     });
     if (!runnerUser || runnerUser.registeredByUserId !== orgUserId || runnerUser.runnerRegistrations.length === 0) {
       throw new NotFoundException('Runner not found in your organization roster.');
     }
+    // Only an untouched roster entry can be removed: deleting the account would also take any
+    // race entry the runner booked for themselves, and any payment history (orders cascade).
+    if (runnerUser.runnerRegistrations.length > 1) {
+      throw new ForbiddenException('This runner has other race entries on their account, so it cannot be removed from here. Contact the organisers.');
+    }
     const targetReg = runnerUser.runnerRegistrations[0];
     if (targetReg.bibNumber || targetReg.kitCollectedAt) {
       throw new ForbiddenException('Cannot delete a runner after bib allotment or kit collection.');
+    }
+    if (targetReg.paymentStatus === 'CONFIRMED' || targetReg._count.paymentOrders > 0) {
+      throw new ForbiddenException('This runner has a payment on record, so the entry cannot be deleted. Contact the organisers.');
     }
 
     await this.prisma.$transaction(async (tx) => {

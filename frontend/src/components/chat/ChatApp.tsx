@@ -66,6 +66,8 @@ export default function ChatApp({ me }: { me: ChatMe }) {
   const [online, setOnline] = useState<Set<string>>(new Set());
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  // Community chats: the member being reported (a direct chat always reports the other person).
+  const [reportTarget, setReportTarget] = useState<{ id: string; name: string } | null>(null);
   const [blockedOpen, setBlockedOpen] = useState(false);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ title: string; message: string; confirmLabel: string; danger?: boolean; run: () => void } | null>(null);
@@ -469,6 +471,8 @@ export default function ChatApp({ me }: { me: ChatMe }) {
               me={me}
               thread={thread}
               direct={active.kind === "DIRECT"}
+              canModerate={active.kind === "COMMUNITY" && active.canModerate === true}
+              onReport={active.kind === "COMMUNITY" ? (m) => m.sender && setReportTarget({ id: m.sender.id, name: m.sender.name }) : undefined}
               peerReadAt={active.peerReadAt}
               highlightId={highlightId}
               onLoadOlder={() => thread.messages[0] && void loadThread(active.id, thread.messages[0].id)}
@@ -478,7 +482,7 @@ export default function ChatApp({ me }: { me: ChatMe }) {
               onRemove={(id) =>
                 setConfirm({
                   title: "Remove this message?",
-                  message: "It will show as removed for both of you.",
+                  message: active.kind === "DIRECT" ? "It will show as removed for both of you." : "It will show as removed for everyone in this chat.",
                   confirmLabel: "Remove",
                   danger: true,
                   run: async () => {
@@ -506,7 +510,12 @@ export default function ChatApp({ me }: { me: ChatMe }) {
               />
             ) : (
               <p className="flex items-center gap-2 border-t border-[var(--rd-line)] px-4 py-3 text-[13px] text-[var(--rd-mute)]">
-                <LuLock className="h-4 w-4" aria-hidden /> Only the organisers can post here.
+                <LuLock className="h-4 w-4" aria-hidden />{" "}
+                {active.kind === "COMMUNITY" && active.frozen
+                  ? "This community has been frozen by the organisers. The chat is read-only."
+                  : active.kind === "COMMUNITY" && active.adminsOnly
+                    ? "Only admins can send messages in this community."
+                    : "Only the organisers can post here."}
               </p>
             )}
           </>
@@ -519,6 +528,9 @@ export default function ChatApp({ me }: { me: ChatMe }) {
       </div>
 
       {reportOpen && active?.peer ? <ReportDialog channelId={active.id} personName={active.peer.name} onClose={() => setReportOpen(false)} /> : null}
+      {reportTarget && active?.kind === "COMMUNITY" ? (
+        <ReportDialog channelId={active.id} personName={reportTarget.name} reportedUserId={reportTarget.id} onClose={() => setReportTarget(null)} />
+      ) : null}
       {blockedOpen ? <BlockedDialog onClose={() => setBlockedOpen(false)} /> : null}
       {confirm ? (
         <ConfirmDialog
@@ -600,6 +612,10 @@ interface MessageListProps {
   me: ChatMe;
   thread: Thread;
   direct: boolean;
+  /** Community owner: may remove anyone's message. */
+  canModerate?: boolean;
+  /** Community chats: report the sender of a message. */
+  onReport?: (m: ChatMessage) => void;
   peerReadAt: string | null;
   highlightId: string | null;
   onLoadOlder: () => void;
@@ -619,7 +635,7 @@ function dayLabel(iso: string): string {
   return d.toLocaleDateString([], sameYear ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
 }
 
-function MessageList({ me, thread, direct, peerReadAt, highlightId, onLoadOlder, onReply, onJump, onRetry, onRemove }: MessageListProps) {
+function MessageList({ me, thread, direct, canModerate = false, onReport, peerReadAt, highlightId, onLoadOlder, onReply, onJump, onRetry, onRemove }: MessageListProps) {
   const endRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const stick = useRef(true);
@@ -728,7 +744,12 @@ function MessageList({ me, thread, direct, peerReadAt, highlightId, onLoadOlder,
                     <button type="button" onClick={() => onReply(m)} aria-label="Reply" className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-[var(--rd-mute)] hover:bg-white hover:text-[var(--rd-ink)]">
                       <LuReply className="h-4 w-4" aria-hidden />
                     </button>
-                    {mine || me.staff ? (
+                    {!mine && onReport && m.sender ? (
+                      <button type="button" onClick={() => onReport(m)} aria-label={`Report ${name}`} className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-[var(--rd-mute)] hover:bg-white hover:text-[#E31B23]">
+                        <LuFlag className="h-4 w-4" aria-hidden />
+                      </button>
+                    ) : null}
+                    {mine || me.staff || canModerate ? (
                       <button type="button" onClick={() => onRemove(m.id)} aria-label="Remove message" className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-[var(--rd-mute)] hover:bg-white hover:text-[#E31B23]">
                         <LuTrash2 className="h-4 w-4" aria-hidden />
                       </button>

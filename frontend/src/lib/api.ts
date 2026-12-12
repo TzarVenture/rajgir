@@ -435,9 +435,33 @@ export const api = {
 
   /** Club communities (create, browse, join requests). Chat itself goes through app/api/chat. */
   community: {
-    list: (q: string | undefined, ctx: CallContext) => get<ApiCommunity[]>(`communities${q ? `?q=${encodeURIComponent(q)}` : ""}`, ctx),
+    list: (query: { q?: string; page?: number }, ctx: CallContext) => {
+      const params = new URLSearchParams();
+      if (query.q) params.set("q", query.q);
+      if (query.page && query.page > 1) params.set("page", String(query.page));
+      const qs = params.toString();
+      return get<ApiCommunityPage>(`communities${qs ? `?${qs}` : ""}`, ctx);
+    },
     mine: (ctx: CallContext) => get<ApiMyCommunity[]>("communities/mine", ctx),
-    create: (payload: { name: string; description: string; city: string; focus?: string }, ctx: CallContext) => post<ApiCommunity>("communities", payload, ctx),
+    /** The community info page (members, or anyone for a public, active community). */
+    detail: (communityId: string, ctx: CallContext) => get<ApiCommunityDetail>(`communities/${communityId}`, ctx),
+    create: (payload: ApiCommunityInput, ctx: CallContext) =>
+      post<ApiCommunity & { added: number }>("communities", payload, ctx),
+    /** Organiser: their registered runners, for the member picker when creating a community. */
+    roster: (ctx: CallContext) => get<ApiEligibleCommunityRunner[]>("communities/roster", ctx),
+    /** Organiser: how many communities they may own (5 unless raised), how many they have, and their request for more. */
+    quota: (ctx: CallContext) => get<ApiCommunityQuota>("communities/quota", ctx),
+    requestQuota: (payload: { requested: number; reason: string }, ctx: CallContext) => post<ApiCommunityQuota>("communities/quota/appeal", payload, ctx),
+    updateQuotaAppeal: (payload: { requested: number; reason: string }, ctx: CallContext) =>
+      send<ApiCommunityQuota>("PATCH", "communities/quota/appeal", payload, ctx),
+    withdrawQuotaAppeal: (ctx: CallContext) =>
+      request<ApiCommunityQuota>("communities/quota/appeal", { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+    limitAppeal: (communityId: string, payload: { requestedLimit: number; reason: string }, ctx: CallContext) =>
+      post<ApiCommunity>(`communities/${communityId}/limit-appeal`, payload, ctx),
+    updateLimitAppeal: (communityId: string, payload: { requestedLimit: number; reason: string }, ctx: CallContext) =>
+      send<ApiCommunity>("PATCH", `communities/${communityId}/limit-appeal`, payload, ctx),
+    withdrawLimitAppeal: (communityId: string, ctx: CallContext) =>
+      request<ApiCommunity>(`communities/${communityId}/limit-appeal`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
     requestJoin: (communityId: string, note: string | undefined, ctx: CallContext) =>
       post<{ status: "PENDING" }>(`communities/${communityId}/join-requests`, note ? { note } : {}, ctx),
     requests: (communityId: string, ctx: CallContext) => get<ApiJoinRequest[]>(`communities/${communityId}/join-requests`, ctx),
@@ -445,9 +469,15 @@ export const api = {
       post<{ status: "APPROVED" | "REJECTED" }>(`communities/join-requests/${requestId}/${approve ? "approve" : "reject"}`, {}, ctx),
     leave: (communityId: string, ctx: CallContext) => post<{ left: true }>(`communities/${communityId}/leave`, {}, ctx),
     members: (communityId: string, ctx: CallContext) => get<ApiCommunityMember[]>(`communities/${communityId}/members`, ctx),
+    eligibleRunners: (communityId: string, ctx: CallContext) =>
+      get<ApiEligibleCommunityRunner[]>(`communities/${communityId}/eligible-runners`, ctx),
+    addMembers: (communityId: string, userIds: string[], ctx: CallContext) =>
+      post<{ added: number }>(`communities/${communityId}/members`, { userIds }, ctx),
     removeMember: (communityId: string, userId: string, ctx: CallContext) =>
       request<{ removed: true }>(`communities/${communityId}/members/${userId}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
-    update: (communityId: string, payload: { name?: string; description?: string; city?: string; focus?: string }, ctx: CallContext) =>
+    setMemberRole: (communityId: string, userId: string, role: "ADMIN" | "MEMBER", ctx: CallContext) =>
+      send<ApiCommunityMember>("PATCH", `communities/${communityId}/members/${userId}`, { role }, ctx),
+    update: (communityId: string, payload: Partial<ApiCommunityInput>, ctx: CallContext) =>
       send<ApiCommunity>("PATCH", `communities/${communityId}`, payload, ctx),
     remove: (communityId: string, ctx: CallContext) =>
       request<{ deleted: true }>(`communities/${communityId}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
@@ -562,7 +592,8 @@ export const api = {
     appealsByEmail: (email: string) =>
       request<ApiRunnerLateAppeal[]>(`runners/appeals/by-email?email=${encodeURIComponent(email)}`, { cache: "no-store" }),
 
-    revokeRace: (ctx: CallContext) => post<{ success: boolean }>("runners/me/revoke-race", {}, ctx),
+    revokeRace: (ctx: CallContext, registrationNumber: string) =>
+      post<{ success: boolean }>(`runners/me/revoke-race?reg=${encodeURIComponent(registrationNumber)}`, {}, ctx),
   },
 
   volunteers: {
@@ -653,6 +684,25 @@ export const api = {
       payload: { status: "RESOLVED" | "UNDER_REVIEW" | "DISMISSED"; actionTaken: ApiChatReportAction; adminNotes?: string },
       ctx: CallContext,
     ) => send<{ id: string }>("PATCH", `admin/chat-reports/${id}/resolve`, payload, ctx),
+    communities: (query: { filter?: ApiAdminCommunityFilter; q?: string; page?: number }, ctx: CallContext) => {
+      const params = new URLSearchParams();
+      if (query.filter && query.filter !== "all") params.set("filter", query.filter);
+      if (query.q) params.set("q", query.q);
+      if (query.page && query.page > 1) params.set("page", String(query.page));
+      const qs = params.toString();
+      return get<ApiAdminCommunityList>(`admin/communities${qs ? `?${qs}` : ""}`, ctx);
+    },
+    /** Open items in every appeal queue (the admin Appeals section). */
+    appealsSummary: (ctx: CallContext) => get<ApiAppealsSummary>("admin/appeals/summary", ctx),
+    communityQuotaAppeals: (status: "pending" | "all", ctx: CallContext) =>
+      get<ApiAdminQuotaAppealList>(`admin/communities/quota-appeals?status=${status}`, ctx),
+    reviewCommunityQuota: (userId: string, payload: { decision: "approve" | "reject"; approvedLimit?: number; note?: string }, ctx: CallContext) =>
+      post<{ userId: string; status: string; max: number }>(`admin/communities/quota-appeals/${userId}/review`, payload, ctx),
+    reviewCommunityLimit: (id: string, payload: { decision: "approve" | "reject"; approvedLimit?: number; note?: string }, ctx: CallContext) =>
+      post<{ id: string; status: string; maxMembers: number }>(`admin/communities/${id}/limit-appeal/review`, payload, ctx),
+    freezeCommunity: (id: string, reason: string, ctx: CallContext) => post<{ id: string; frozen: boolean }>(`admin/communities/${id}/freeze`, { reason }, ctx),
+    unfreezeCommunity: (id: string, ctx: CallContext) => post<{ id: string; frozen: boolean }>(`admin/communities/${id}/unfreeze`, {}, ctx),
+    deleteCommunity: (id: string, reason: string, ctx: CallContext) => post<{ id: string; deleted: boolean }>(`admin/communities/${id}/delete`, { reason }, ctx),
     createUser: (
       payload: {
         firstName: string;
@@ -995,6 +1045,74 @@ export interface ApiAdminOverview {
 
 export type ApiCommunityStatus = "OWNER" | "MEMBER" | "PENDING" | "REJECTED" | "NONE";
 
+export type ApiCommunityVisibility = "PUBLIC" | "PRIVATE";
+
+/** My role inside a community. */
+export type ApiCommunityRole = "OWNER" | "ADMIN" | "MEMBER";
+
+/** What an owner (or admin, for the info fields) can set. */
+export interface ApiCommunityInput {
+  name: string;
+  description: string;
+  city: string;
+  focus?: string;
+  visibility?: ApiCommunityVisibility;
+  /** "Send messages: only admins". */
+  adminsOnlyPost?: boolean;
+  /** Create only: runners from my own roster to add (at least one for a private community). */
+  memberIds?: string[];
+}
+
+export interface ApiQuotaAppealView {
+  status: "NONE" | "PENDING" | "APPROVED" | "REJECTED";
+  requested: number | null;
+  reason: string | null;
+  submittedAt: string | null;
+  decidedAt: string | null;
+  /** The organisers' note on the last decision. */
+  note: string | null;
+}
+
+/** How many communities an organiser may own (5 unless an admin raised it) and their request for more. */
+export interface ApiCommunityQuota {
+  max: number;
+  used: number;
+  remaining: number;
+  appeal: ApiQuotaAppealView;
+}
+
+export interface ApiAdminQuotaAppeal {
+  userId: string;
+  organisation: string;
+  owner: { id: string; name: string; email: string; role: string | null };
+  max: number;
+  used: number;
+  appeal: ApiQuotaAppealView;
+}
+
+export interface ApiAdminQuotaAppealList {
+  appeals: ApiAdminQuotaAppeal[];
+  pending: number;
+}
+
+/** Open items per appeal queue. */
+export interface ApiAppealsSummary {
+  profiles: number;
+  runnerLimit: number;
+  communityLimit: number;
+  memberLimit: number;
+  lateEntry: number;
+  total: number;
+}
+
+export interface ApiCommunityLimitAppeal {
+  status: "NONE" | "PENDING" | "APPROVED" | "REJECTED";
+  requested: number | null;
+  reason: string | null;
+  submittedAt: string | null;
+  decidedAt: string | null;
+}
+
 export interface ApiCommunity {
   id: string;
   name: string;
@@ -1002,13 +1120,67 @@ export interface ApiCommunity {
   city: string;
   focus: string | null;
   clubName: string;
+  visibility: ApiCommunityVisibility;
   memberCount: number;
+  /** Seats, the owner included (100 unless an admin raised it). */
+  maxMembers: number;
+  isFull: boolean;
+  /** Frozen by the organisers: no joins, read-only chat. */
+  frozen: boolean;
   myStatus: ApiCommunityStatus;
+  /** My role inside it (admins show as MEMBER in myStatus); null when I am not in it. */
+  myRole: ApiCommunityRole | null;
+  /** Only the owner and admins can send messages in the group chat. */
+  adminsOnlyPost: boolean;
+  createdAt: string;
   /** Only for the owner and members. */
   channelId: string | null;
+  /** Owner only. */
+  frozenReason: string | null;
+  /** Owner only. */
+  limitAppeal: ApiCommunityLimitAppeal | null;
+}
+
+export interface ApiCommunityPage {
+  communities: ApiCommunity[];
+  page: number;
+  hasMore: boolean;
+}
+
+export interface ApiAdminCommunity {
+  id: string;
+  name: string;
+  clubName: string;
+  city: string;
+  visibility: ApiCommunityVisibility;
+  memberCount: number;
+  maxMembers: number;
+  owner: { id: string; name: string; email: string; role: string | null };
+  frozenAt: string | null;
+  frozenReason: string | null;
+  deletedAt: string | null;
+  limitAppeal: ApiCommunityLimitAppeal;
+  createdAt: string;
+}
+
+export type ApiAdminCommunityFilter = "all" | "appeals" | "appeal-history" | "frozen" | "deleted";
+
+export interface ApiAdminCommunityList {
+  communities: ApiAdminCommunity[];
+  total: number;
+  page: number;
+  totalPages: number;
+  pendingAppeals: number;
 }
 
 export interface ApiMyCommunity extends ApiCommunity {
+  pendingRequests: number;
+}
+
+export interface ApiCommunityDetail extends ApiCommunity {
+  ownerName: string;
+  adminCount: number;
+  /** Owner and admins only (0 for everyone else). */
   pendingRequests: number;
 }
 
@@ -1023,9 +1195,19 @@ export interface ApiCommunityMember {
   id: string;
   name: string;
   role: string | null;
+  /** Their role in this community. */
+  memberRole: ApiCommunityRole;
   isOwner: boolean;
   joinedAt: string;
   avatarUrl?: string | null;
+}
+
+export interface ApiEligibleCommunityRunner {
+  id: string;
+  name: string;
+  email: string;
+  registrationNumber: string | null;
+  distance: string | null;
 }
 
 export type ApiChatReportStatus = "PENDING" | "UNDER_REVIEW" | "RESOLVED" | "DISMISSED";

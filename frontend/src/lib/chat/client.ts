@@ -26,7 +26,9 @@ export const chatApi = {
   direct: (userId: string) => call<{ channelId: string }>("POST", "direct", { userId }),
   people: (q: string) => call<ChatPerson[]>("GET", `people?q=${encodeURIComponent(q)}`),
   clear: (channelId: string) => call<void>("POST", `channels/${channelId}/clear`, {}),
-  report: (channelId: string, reason: string, description?: string) => call<{ id: string }>("POST", `channels/${channelId}/report`, { reason, description }),
+  /** reportedUserId: community chats only (a direct chat always reports the other person). */
+  report: (channelId: string, reason: string, description?: string, reportedUserId?: string) =>
+    call<{ id: string }>("POST", `channels/${channelId}/report`, { reason, description, ...(reportedUserId ? { reportedUserId } : {}) }),
   unread: () => call<{ unread: number }>("GET", "unread"),
   blocked: () => call<ChatBlocked[]>("GET", "blocks"),
   block: (userId: string) => call<void>("POST", "blocks", { userId }),

@@ -94,6 +94,12 @@ export class AdminController {
     return this.adminService.reviewInfluencer(id, body.decision, actorOf(auth));
   }
 
+  @Get('appeals/summary')
+  @ApiOperation({ summary: 'Open items in every appeal queue (profiles, runner limit, community count, member limit, late entry)' })
+  appealsSummary() {
+    return this.adminService.appealsSummary();
+  }
+
   @Get('quota-appeals')
   @ApiOperation({ summary: 'List all 50+ runner quota appeals from Teams, Corporates, and Schools' })
   listQuotaAppeals() {

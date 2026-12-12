@@ -32,7 +32,7 @@ const NAV = [
   "dashboard", "approvals", "todays-registrations", "revenue", "check-ins", "live-race", "analytics",
   "events", "registrations", "volunteers", "media",
   "payments", "sponsors", "vendors", "hotels", "tourism", "schools", "corporates", "influencers",
-  "cms", "notifications", "support", "reports",
+  "cms", "notifications", "support", "reports", "communities",
   "users", "roles", "permissions", "audit-logs", "settings",
 ];
 
@@ -184,8 +184,8 @@ describe("every navigation entry", () => {
       assert.match(html, /<h1[^>]*>[^<]+<\/h1>/, "has a page heading");
       assert.match(body, /Log out/, "rendered inside the console shell");
       assert.doesNotMatch(body, /could not be loaded/i, "no load failure");
-      // Previously every page fetched all 17 admin endpoints. Approvals combines four review queues.
-      assert.ok(new Set(control.reads).size <= (slug === "approvals" ? 4 : 2), `/admin/${slug} read ${[...new Set(control.reads)].join(", ")}`);
+      // Previously every page fetched all 17 admin endpoints. Approvals combines five review queues.
+      assert.ok(new Set(control.reads).size <= (slug === "approvals" ? 5 : 2), `/admin/${slug} read ${[...new Set(control.reads)].join(", ")}`);
     });
   }
 });
@@ -211,6 +211,37 @@ describe("data loading", () => {
     const { status, html } = await staff.visit("/admin/payments");
     assert.equal(status, 200);
     assert.match(text(html), /Could not load payments/);
+  });
+});
+
+describe("appeals", () => {
+  it("the overview counts every queue and lists every open item across them", async () => {
+    const { status, html } = await staff.visit("/admin/appeals");
+    assert.equal(status, 200);
+    const body = text(html);
+    assert.match(body, /Log out/);
+    for (const label of ["Profile approvals", "Runner limit \\(50\\+\\)", "Community limit \\(5\\+\\)", "Member limit \\(100\\+\\)", "Late entry"]) assert.match(body, new RegExp(label));
+    assert.match(body, /Waiting for a decision \(\s*5\s*\)/);
+    assert.match(body, /Gaya Road Runners/, "community-limit appeal");
+    assert.match(body, /Patna Striders Club/, "runner-limit appeal");
+    assert.match(body, /Bihar Steel Ltd/, "company profile waiting for approval");
+    assert.doesNotMatch(body, /Could not load/);
+  });
+
+  it("each queue has its own page with the numbers asked for", async () => {
+    const body = text((await staff.visit("/admin/appeals/community-limit")).html);
+    assert.match(body, /Community limit \(5\+\)/);
+    assert.match(body, /Gaya Road Runners/);
+    assert.match(body, /One community per training squad/);
+    assert.match(body, /5\s*8\s*communities/);
+    assert.match(body, /Using 5 of 5/);
+    assert.doesNotMatch(body, /Patna Striders Club/, "other queues stay out");
+    assert.equal((await staff.visit("/admin/appeals/not-a-queue")).status, 404);
+  });
+
+  it("the sidebar has an Appeals section", async () => {
+    const body = text((await staff.visit("/admin/appeals/profiles")).html);
+    for (const label of ["All Appeals", "Profile Approvals", "Runner Limit (50+)", "Community Limit (5+)", "Member Limit (100+)"]) assert.ok(body.includes(label), label);
   });
 });
 
@@ -263,8 +294,8 @@ describe("cleaned-up sections", () => {
     assert.doesNotMatch(ownRow[0], />Suspend</);
   });
 
-  it("pages that are records only say so", async () => {
-    assert.match(text((await staff.visit("/admin/notifications")).html), /nothing is delivered/);
+  it("pages that are records only say so; broadcasts are listed for sending", async () => {
+    assert.match(text((await staff.visit("/admin/notifications")).html), /Broadcast Campaigns \( ?1 ?\)/);
     assert.match(text((await staff.visit("/admin/permissions")).html), /not enforced yet/);
   });
 });
@@ -278,7 +309,7 @@ describe("race categories come from the database", () => {
     assert.match(body, /Happy Marathon/);
     assert.match(body, /₹900/, "opens on the first race with places (10 KM), with its database fee");
     assert.match(body, /Run from 5K to 35K/);
-    assert.match(body, /35 km Happy Marathon/, "headline stat is the longest open race");
+    assert.match(body, /Registrations open[\s\S]*?35K 10K 5K/, "the hero lists the configured races, longest first");
     assert.ok(body.includes("Minimum ages on race day are 35K: 18+, 10K: 14+, 5K: 10+"), "age limits from the database");
     for (const stale of ["42.2", "Full Heritage Marathon", "₹1,999", "3K to"]) {
       assert.ok(!body.includes(stale), `no hard-coded race data: found "${stale}"`);

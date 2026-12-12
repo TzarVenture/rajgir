@@ -10,7 +10,7 @@ import { PaymentsService } from '../src/modules/payments/payments.service';
 import { RazorpayGateway } from '../src/modules/payments/razorpay.gateway';
 import { gstShareOfInclusive, isPaid } from '../src/common/constants/payments';
 import { call, startTestApp, type TestApp } from './support/app';
-import { noopNotifications } from './support/notificationsStub';
+import { FakeNotifications } from './support/notificationsFake';
 
 /**
  * Payments, part 1: PaymentsService rules against a tiny in-memory Prisma stand-in and a fake gateway
@@ -97,6 +97,9 @@ class FakePayPrisma {
   }
 
   runnerRegistration = {
+    /** Newest first, like `orderBy: { createdAt: 'desc' }` (rows are added in time order). */
+    findFirst: async ({ where }: { where: Record<string, unknown> }) =>
+      [...this.regs].reverse().find((r) => this.match(where, r as unknown as Record<string, unknown>)) ?? null,
     findUnique: async ({ where }: { where: { userId?: string; id?: string } }) =>
       this.regs.find((r) => (where.userId ? r.userId === where.userId : r.id === where.id)) ?? null,
     update: async ({ where, data }: { where: { id: string }; data: Partial<Reg> }) => {
@@ -187,7 +190,7 @@ describe('PaymentsService', () => {
   beforeEach(() => {
     prisma = new FakePayPrisma();
     gateway = new FakeGateway();
-    service = new PaymentsService(prisma as unknown as PrismaService, gateway, noopNotifications);
+    service = new PaymentsService(prisma as unknown as PrismaService, gateway, new FakeNotifications().asService());
     reg = prisma.addRegistration('user-1', 999);
   });
 

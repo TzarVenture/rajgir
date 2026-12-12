@@ -137,7 +137,7 @@ export const MEGA_MENUS: MegaMenu[] = [
       {
         title: "Community",
         links: [
-          l("Running clubs", "/community/clubs", "users", "Find or manage a club."),
+          l("Running clubs", "/community", "users", "Find or manage a club.", "live"),
           l("Discussion forum", "/community/forum", "chat", "Questions, stories and tips."),
           l("Community events", "/community/events", "calendar", "Group runs and meetups."),
           l("Challenges & leaderboards", "/community/challenges", "target", "Streaks, distance and club rankings."),

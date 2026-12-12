@@ -85,3 +85,20 @@ export function isLateAppealApproved(appeal?: ApiRunnerLateAppeal): boolean {
   if (!appeal || appeal.status !== "APPROVED" || !appeal.expiresAt) return false;
   return new Date(appeal.expiresAt).getTime() > Date.now();
 }
+
+/**
+ * What to say about an earlier appeal for this race (runners may always appeal again once the last
+ * one was declined, has expired, or its pass was used for an entry that was later revoked).
+ */
+export function previousAppealNote(appeal?: ApiRunnerLateAppeal): { text: string; declined: boolean } | null {
+  if (!appeal || appeal.status === "PENDING") return null;
+  if (appeal.status === "REJECTED") return { text: "Previous appeal declined", declined: true };
+  if (appeal.status === "USED") return { text: "Your earlier late-entry pass has been used", declined: false };
+  if (appeal.status === "APPROVED" && !isLateAppealApproved(appeal)) return { text: "Your earlier approval has expired", declined: false };
+  return null;
+}
+
+/** Button label: "Re-appeal" once there is an earlier appeal for this race. */
+export function appealButtonLabel(appeal?: ApiRunnerLateAppeal): string {
+  return previousAppealNote(appeal) ? "Re-appeal" : "Request Late Entry";
+}

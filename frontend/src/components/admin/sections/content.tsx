@@ -248,7 +248,9 @@ export function CmsSection({ cms }: { cms: ApiCmsBlock[] }) {
 // Notifications
 // ------------------------------------------------------------------------------------------------
 
-const CHANNELS = ["IN_APP", "PUSH", "EMAIL", "SMS", "WHATSAPP"];
+/** In-app only for now; email, SMS and WhatsApp will follow once a delivery provider is connected. */
+const CHANNELS = [["IN_APP", "In-app (notification bell)"]] as const;
+const channelLabel = (c: string) => CHANNELS.find(([v]) => v === c)?.[1] ?? c;
 /** Audiences the API can count (anything else is treated as "all users" by the API). */
 const AUDIENCES = [
   ["ALL_RUNNERS", "All runners"],
@@ -335,7 +337,7 @@ export function NotificationsSection({
       ) : (
         <>
           <RecordsOnly>
-            In-App and Push campaigns deliver directly to users&apos; notification bells and /dashboard/notifications when sent. Email, SMS and WhatsApp remain record-only until an external provider is connected.
+            Broadcasts are delivered in-app: they appear in each person&apos;s notification bell and on their notifications page. Each broadcast can be sent once; suspended accounts are skipped. Email, SMS and WhatsApp will be added later.
           </RecordsOnly>
           <Toolbar>
             <Button
@@ -359,7 +361,7 @@ export function NotificationsSection({
                   <p className="line-clamp-2 text-xs text-charcoal-500">{n.message}</p>
                 </td>
                 <td className={td}>
-                  <Badge tone="neutral">{n.channel}</Badge>
+                  <Badge tone="neutral">{channelLabel(n.channel)}</Badge>
                 </td>
                 <td className={`${td} text-xs`}>{audienceLabel(n.audience)}</td>
                 <td className={`${td} font-bold`}>{n.recipientCount}</td>
@@ -372,7 +374,7 @@ export function NotificationsSection({
                   {n.createdByEmail}
                 </td>
                 <td className={td}>
-                  {n.status !== "SENT" ? (
+                  {n.status === "DRAFT" || n.status === "QUEUED" ? (
                     <Button
                       type="button"
                       size="sm"
@@ -388,7 +390,7 @@ export function NotificationsSection({
                       Send now
                     </Button>
                   ) : (
-                    <span className="text-xs font-semibold text-emerald-700">Delivered</span>
+                    <span className="text-xs font-semibold text-emerald-700">{n.status === "SENT" ? "Delivered" : "Sending..."}</span>
                   )}
                 </td>
               </tr>
@@ -403,11 +405,7 @@ export function NotificationsSection({
             e.preventDefault();
             run(
               () => adminCreateNotificationAction({ ...form, title: form.title.trim(), message: form.message.trim() }),
-              form.sendNow && (form.channel === "IN_APP" || form.channel === "PUSH")
-                ? "Campaign sent to users' notification boards."
-                : form.sendNow
-                  ? "Campaign saved as queued."
-                  : "Campaign saved as draft.",
+              form.sendNow ? "Broadcast sent to everyone in the audience." : "Broadcast saved as a draft.",
               () => setOpen(false),
             );
           }}
@@ -419,9 +417,9 @@ export function NotificationsSection({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field htmlFor="nt-channel" label="Channel" required>
               <Select id="nt-channel" value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })}>
-                {CHANNELS.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
+                {CHANNELS.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
                   </option>
                 ))}
               </Select>
@@ -440,9 +438,9 @@ export function NotificationsSection({
             <Textarea id="nt-msg" value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} required rows={5} maxLength={2000} />
           </Field>
           <Checkbox checked={form.sendNow} onChange={(e) => setForm({ ...form, sendNow: e.target.checked })}>
-            Mark as queued (otherwise saved as a draft)
+            Send now (otherwise saved as a draft you can send later)
           </Checkbox>
-          <FormActions onCancel={() => setOpen(false)} submitLabel="Save campaign" pending={pending} />
+          <FormActions onCancel={() => setOpen(false)} submitLabel={form.sendNow ? "Send broadcast" : "Save draft"} pending={pending} />
         </form>
       </Modal>
     </div>

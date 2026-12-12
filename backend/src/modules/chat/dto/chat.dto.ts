@@ -36,4 +36,9 @@ export class ReportChatDto {
   @IsString()
   @MaxLength(1000)
   description?: string;
+
+  /** Community chats only: who is being reported (a direct chat always reports the other person). */
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose the person you are reporting.' })
+  reportedUserId?: string;
 }

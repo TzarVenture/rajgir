@@ -93,6 +93,7 @@ export default async function RunnerProfilePage() {
           gender: r.gender,
         }}
         readOnly={limited}
+        revokeRegistration={raceChosen ? r.registrationNumber : undefined}
       />
     </div>
   );

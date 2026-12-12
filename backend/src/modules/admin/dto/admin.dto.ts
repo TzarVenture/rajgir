@@ -406,6 +406,9 @@ export class UpsertCmsBlockDto {
   isPublished: boolean;
 }
 
+/** Channels an admin broadcast can use today. */
+export const BROADCAST_CHANNELS = ['IN_APP'];
+
 export class CreateNotificationDto {
   @ApiProperty()
   @IsString()
@@ -413,8 +416,9 @@ export class CreateNotificationDto {
   @MaxLength(160)
   title: string;
 
-  @ApiProperty({ enum: ['EMAIL', 'SMS', 'WHATSAPP', 'PUSH'] })
-  @IsIn(['EMAIL', 'SMS', 'WHATSAPP', 'PUSH'])
+  /** In-app only for now: email, SMS and WhatsApp need a delivery provider first. */
+  @ApiProperty({ enum: BROADCAST_CHANNELS })
+  @IsIn(BROADCAST_CHANNELS, { message: 'Only in-app broadcasts are available right now.' })
   channel: string;
 
   @ApiProperty({ enum: ['ALL_RUNNERS', 'RUNNERS_AWAITING_RACE', 'VOLUNTEERS', 'ALL_USERS'] })

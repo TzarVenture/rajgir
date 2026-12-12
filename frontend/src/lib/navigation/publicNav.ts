@@ -131,12 +131,13 @@ export const PUBLIC_NAV: NavNode[] = [
     title: "Community",
     description: "Running clubs, challenges, leaderboards and conversations around the Rajgir Marathon.",
     icon: "community",
-    status: "planned",
+    existing: true,
+    status: "partial",
     phase: "Phase 2",
     features: ["Running Clubs", "Follow Users", "Messaging", "Discussion Forum", "Events", "Challenges", "Leaderboards", "Comments", "Likes", "Achievements", "Badges", "Referral Program"],
     children: [
       ...kids("/community", [
-        ["clubs", "Running Clubs", "Find and join clubs, or manage yours.", "users", "planned", "Phase 2"],
+        ["clubs", "Running Clubs", "Find and join clubs, or manage yours.", "users", "live", "Phase 2", { href: "/community" }],
         ["members", "Runners & Follows", "Discover runners and follow friends.", "heart", "planned", "Phase 2"],
         ["forum", "Discussion Forum", "Topics, questions and race stories.", "chat", "planned", "Phase 2"],
         ["events", "Community Events", "Group runs, meetups and shake-out runs.", "calendar", "planned", "Phase 2"],

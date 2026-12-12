@@ -6,8 +6,8 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { ChatService } from '../src/modules/chat/chat.service';
 import { ChatTicketService } from '../src/modules/chat/chat-ticket.service';
 import { FakeChatPrisma } from './support/chatFake';
+import { FakeNotifications } from './support/notificationsFake';
 import { SendLimiter, canPostInGroupChannel, canSeeGroupChannel, checkBody, dmKeyFor, type ChannelRules } from '../src/modules/chat/chat.rules';
-import { noopNotifications } from './support/notificationsStub';
 
 const group = (over: Partial<ChannelRules> = {}): ChannelRules => ({ kind: 'PUBLIC', allowedRoles: [], staffOnlyPost: false, isArchived: false, ...over });
 const person = (role: any, status: any = 'ACTIVE') => ({ id: randomUUID(), role, status });
@@ -89,7 +89,8 @@ describe('chat tickets', () => {
 
 const setup = () => {
   const db = new FakeChatPrisma();
-  return { db, chat: new ChatService(db as unknown as PrismaService, noopNotifications) };
+  const notifications = new FakeNotifications();
+  return { db, notifications, chat: new ChatService(db as unknown as PrismaService, notifications.asService()) };
 };
 
 describe('ChatService', () => {
@@ -315,5 +316,42 @@ describe('ChatService: replies, clearing, reports, unread, receipts', () => {
     assert.deepEqual((await chat.blockedPeople(a.id)).map((p) => p.id), [c.id]);
     await chat.unblock(a.id, c.id);
     assert.deepEqual(await chat.blockedPeople(a.id), []);
+  });
+});
+
+describe('ChatService: bell notifications for new messages', () => {
+  const join = (db: FakeChatPrisma, channelId: string, ...ids: string[]) =>
+    ids.forEach((userId) => db.members.push({ channelId, userId, lastReadAt: new Date(0), clearedAt: null }));
+
+  it('direct messages notify the other person without the message text', async () => {
+    const { db, chat, notifications } = setup();
+    const a = db.addUser('Asha');
+    const b = db.addUser('Bala');
+    const dm = await chat.openDirect(a.id, b.id);
+    await chat.send(a.id, dm.channelId, 'my private phone number is 98...');
+    assert.equal(notifications.bulk.length, 1);
+    assert.deepEqual(notifications.bulk[0].userIds, [b.id]);
+    assert.doesNotMatch(notifications.bulk[0].message, /phone/);
+    assert.equal(notifications.users.length, 0);
+  });
+
+  it('community messages skip people in a block with the sender and accounts that cannot use chat', async () => {
+    const { db, chat, notifications } = setup();
+    const [sender, friend, blocker, suspended] = [db.addUser('Asha'), db.addUser('Bala'), db.addUser('Chitra'), db.addUser('Dev', 'RUNNER', 'SUSPENDED')];
+    const club = db.addChannel({ name: 'community-club', kind: 'COMMUNITY' });
+    join(db, club.id, sender.id, friend.id, blocker.id, suspended.id);
+    await chat.block(blocker.id, sender.id);
+    await chat.send(sender.id, club.id, 'long run on Sunday');
+    assert.deepEqual(notifications.bulk.map((n) => n.userIds), [[friend.id]]);
+  });
+
+  it('organiser channels never ping the bell', async () => {
+    const { db, chat, notifications } = setup();
+    const a = db.addUser('Asha');
+    const b = db.addUser('Bala');
+    const general = db.addChannel({ name: 'general' });
+    join(db, general.id, a.id, b.id);
+    await chat.send(a.id, general.id, 'hello all');
+    assert.equal(notifications.bulk.length + notifications.users.length, 0);
   });
 });

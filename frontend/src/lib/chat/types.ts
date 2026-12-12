@@ -32,6 +32,12 @@ export interface ChatChannel {
   peerReadAt: string | null;
   /** COMMUNITY only: how many people are in the group chat. */
   memberCount: number | null;
+  /** COMMUNITY only: I own the community, so I may remove anyone's message. */
+  canModerate?: boolean;
+  /** COMMUNITY only: frozen by the organisers (read-only). */
+  frozen?: boolean;
+  /** COMMUNITY only: only the owner and admins can send messages. */
+  adminsOnly?: boolean;
   /** DIRECT only: newest message shown as the list preview (body is null when it was removed). */
   lastMessage: { body: string | null; at: string; mine: boolean } | null;
 }

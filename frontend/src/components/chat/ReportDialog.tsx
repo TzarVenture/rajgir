@@ -6,7 +6,7 @@ import { chatApi } from "@/lib/chat/client";
 import { REPORT_REASONS } from "@/lib/chat/types";
 
 /** Report the person you are chatting with. The latest messages are saved for the moderators automatically. */
-export default function ReportDialog({ channelId, personName, onClose }: { channelId: string; personName: string; onClose: () => void }) {
+export default function ReportDialog({ channelId, personName, reportedUserId, onClose }: { channelId: string; personName: string; reportedUserId?: string; onClose: () => void }) {
   const [reason, setReason] = useState<string>(REPORT_REASONS[0]);
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
@@ -19,7 +19,7 @@ export default function ReportDialog({ channelId, personName, onClose }: { chann
     setBusy(true);
     setError(null);
     try {
-      await chatApi.report(channelId, reason, description.trim() || undefined);
+      await chatApi.report(channelId, reason, description.trim() || undefined, reportedUserId);
       setDone(true);
     } catch (err) {
       setError((err as Error).message);

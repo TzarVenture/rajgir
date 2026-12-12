@@ -7,8 +7,8 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { SupportController } from '../src/modules/support/support.controller';
 import { SupportService } from '../src/modules/support/support.service';
 import { expectedResolution } from '../src/common/constants/support';
+import { FakeNotifications } from './support/notificationsFake';
 import { call, startTestApp, type TestApp } from './support/app';
-import { noopNotifications } from './support/notificationsStub';
 
 /**
  * Support tickets, part 1: SupportService against a small in-memory Prisma stand-in.
@@ -41,6 +41,10 @@ class FakeSupportPrisma {
   clashes = 0;
 
   runnerRegistration = {
+    findFirst: async ({ where }: { where: { userId: string } }) => {
+      const reg = this.runners.get(where.userId);
+      return reg ? { registrationNumber: reg } : null;
+    },
     findUnique: async ({ where }: { where: { userId: string } }) => {
       const reg = this.runners.get(where.userId);
       return reg ? { registrationNumber: reg } : null;
@@ -90,7 +94,7 @@ describe('SupportService', () => {
 
   beforeEach(() => {
     prisma = new FakeSupportPrisma();
-    service = new SupportService(prisma as unknown as PrismaService, noopNotifications);
+    service = new SupportService(prisma as unknown as PrismaService, new FakeNotifications().asService());
   });
 
   it('takes the sender details from the account, not from the request', async () => {
