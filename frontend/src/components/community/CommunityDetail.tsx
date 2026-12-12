@@ -395,7 +395,7 @@ function MembersPanel({ community: c, members }: { community: ApiCommunityDetail
             const actions = actionsFor(m);
             return (
               <li key={m.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
-                <Avatar id={m.id} name={m.name} size="sm" />
+                <Avatar id={m.id} name={m.name} size="sm" src={m.avatarUrl} />
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span className="truncate text-[14px] font-medium text-[var(--rd-ink)]">{m.name}</span>
@@ -596,7 +596,7 @@ function RequestsPanel({ community: c, requests, seatsLeft }: { community: ApiCo
           {requests.map((r) => (
             <li key={r.id} className="flex flex-col rounded-xl border border-[var(--rd-line)] bg-white p-4">
               <div className="flex items-start gap-3">
-                <Avatar id={r.person.id} name={r.person.name} size="sm" />
+                <Avatar id={r.person.id} name={r.person.name} size="sm" src={r.person.avatarUrl} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[14px] font-medium">{r.person.name}</p>
                   <p className="text-[12px] capitalize text-[var(--rd-mute)]">

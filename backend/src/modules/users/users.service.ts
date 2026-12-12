@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SupabaseService } from '../supabase/supabase.service';
 import { ROLE_LABELS, STAFF_ROLES } from '../../common/constants/roles';
+import { publicFileUrl } from '../storage/public-url';
 
 const PROFILE_INCLUDE = {
   runnerRegistrations: {
@@ -58,6 +59,8 @@ export interface PublicUser {
   status: User['status'];
   emailVerified: boolean;
   mustChangePassword?: boolean;
+  /** Profile photo address, or null when the person has none (callers show their initials). */
+  avatarUrl: string | null;
 }
 
 /** Identity fields every role profile is read together with. Name, email and mobile live only on User. */
@@ -120,6 +123,7 @@ export function toPublicUser(user: User, emailVerified: boolean): PublicUser {
     // When verification is not required, nobody is held back by it.
     emailVerified: emailVerified || !requireEmailVerification(),
     mustChangePassword: Boolean(user.initialTempPassword && !user.passwordChangedAt),
+    avatarUrl: publicFileUrl(user.avatarKey),
   };
 }
 

@@ -11,6 +11,8 @@ export interface HeaderUser {
   /** Backend role (e.g. RUNNER) and account status, used to personalise the avatar menu and search. */
   role?: string | null;
   status?: string;
+  /** Profile photo address; absent or null means the initials circle is shown. */
+  avatarUrl?: string | null;
 }
 
 const HeaderAuthContext = createContext<HeaderUser | null>(null);

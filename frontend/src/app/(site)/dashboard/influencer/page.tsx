@@ -19,6 +19,7 @@ import {
 } from "react-icons/lu";
 import { getInfluencerDashboardContext } from "@/lib/influencerDashboard";
 import { ActionItems, RegistrationMissing } from "@/components/dashboard/ActionItems";
+import { Avatar } from "@/components/profile/Avatar";
 import { Badge, Card, Notice } from "@/components/ui";
 import { DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
 import { EVENT, formatDate, formatDateTime } from "@/lib/event";
@@ -59,7 +60,7 @@ function ProfileTile({
 }
 
 export default async function InfluencerDashboard() {
-  const { load, data } = await getInfluencerDashboardContext("/dashboard/influencer");
+  const { user, load, data } = await getInfluencerDashboardContext("/dashboard/influencer");
 
   if (load.kind === "not-registered") {
     return (
@@ -101,12 +102,13 @@ export default async function InfluencerDashboard() {
           <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             {/* Identity & Status */}
             <div className="flex items-start gap-4 sm:gap-5">
-              <div
+              <Avatar
+                name={initials}
+                src={user?.avatarUrl}
+                fallback={initials}
                 className="flex h-16 w-16 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-2xl text-xl sm:text-2xl font-bold text-white shadow-md"
                 style={{ backgroundColor: brand.accent }}
-              >
-                {initials}
-              </div>
+              />
 
               <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">

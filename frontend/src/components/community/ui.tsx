@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import { LuX } from "react-icons/lu";
+import { Avatar as ProfileAvatar } from "@/components/profile/Avatar";
 import type { ApiCommunityRole, ApiCommunityVisibility } from "@/lib/api";
 
 /** Shared look for the community pages: inputs, buttons, chips, dialogs. Mobile-first; widens at sm / md / lg. */
@@ -62,8 +63,11 @@ export function Alert({ tone, children, role }: { tone: "bad" | "warn" | "good" 
 
 const AVATAR_TONES = ["#E8F0FE:#1A56DB", "#ECFDF3:#05603A", "#FFF4E5:#B54708", "#F4EBFF:#6941C6", "#FDECEC:#B4141A", "#E6F7F7:#0E7070"];
 
-/** Initials on a colour picked from the id, so each community or person keeps the same look everywhere. */
-export function Avatar({ id, name, size = "md" }: { id: string; name: string; size?: "sm" | "md" | "lg" }) {
+/**
+ * Initials on a colour picked from the id, so each community or person keeps the same look everywhere.
+ * With `src` (a person's profile photo) the photo is shown instead, falling back to the same initials if it fails.
+ */
+export function Avatar({ id, name, size = "md", src }: { id: string; name: string; size?: "sm" | "md" | "lg"; src?: string | null }) {
   let hash = 0;
   for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
   const [bg, fg] = AVATAR_TONES[hash % AVATAR_TONES.length].split(":");
@@ -75,6 +79,16 @@ export function Avatar({ id, name, size = "md" }: { id: string; name: string; si
       .map((w) => w[0]?.toUpperCase())
       .join("") || "?";
   const dims = { sm: "h-9 w-9 text-[13px]", md: "h-12 w-12 text-[16px]", lg: "h-16 w-16 text-[22px] sm:h-20 sm:w-20 sm:text-[26px]" }[size];
+  if (src)
+    return (
+      <ProfileAvatar
+        name={name}
+        src={src}
+        fallback={initials}
+        className={`inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold ${dims}`}
+        style={{ background: bg, color: fg }}
+      />
+    );
   return (
     <span aria-hidden className={`inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold ${dims}`} style={{ background: bg, color: fg }}>
       {initials}

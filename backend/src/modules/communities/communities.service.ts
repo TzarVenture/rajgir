@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { canUseChat } from '../chat/chat.rules';
 import { NotificationsService } from '../notifications/notifications.service';
+import { publicFileUrl } from '../storage/public-url';
 import {
   DEFAULT_COMMUNITIES_PER_OWNER,
   DEFAULT_COMMUNITY_LIMIT,
@@ -43,6 +44,7 @@ export interface MemberView {
   memberRole: CommunityRoleValue;
   isOwner: boolean;
   joinedAt: string;
+  avatarUrl: string | null;
 }
 
 export type MyStatus = 'OWNER' | 'MEMBER' | 'PENDING' | 'REJECTED' | 'NONE';
@@ -126,7 +128,7 @@ export interface JoinRequestView {
   id: string;
   note: string | null;
   createdAt: string;
-  person: { id: string; name: string; role: Role | null };
+  person: { id: string; name: string; role: Role | null; avatarUrl: string | null };
 }
 
 export interface AdminCommunityView {
@@ -575,12 +577,20 @@ export class CommunitiesService {
       where: { communityId },
       orderBy: { joinedAt: 'asc' },
       take: MAX_COMMUNITY_LIMIT,
-      select: { role: true, joinedAt: true, user: { select: { id: true, firstName: true, lastName: true, role: true } } },
+      select: { role: true, joinedAt: true, user: { select: { id: true, firstName: true, lastName: true, role: true, avatarKey: true } } },
     });
     // Owner first, then admins, then members (each group by join date).
     const rank = { OWNER: 0, ADMIN: 1, MEMBER: 2 } as const;
     return rows
-      .map((m) => ({ id: m.user.id, name: fullName(m.user), role: m.user.role, memberRole: m.role, isOwner: m.role === 'OWNER', joinedAt: m.joinedAt.toISOString() }))
+      .map((m) => ({
+        id: m.user.id,
+        name: fullName(m.user),
+        role: m.user.role,
+        memberRole: m.role,
+        isOwner: m.role === 'OWNER',
+        joinedAt: m.joinedAt.toISOString(),
+        avatarUrl: publicFileUrl(m.user.avatarKey),
+      }))
       .sort((a, b) => rank[a.memberRole] - rank[b.memberRole]);
   }
 
@@ -690,7 +700,7 @@ export class CommunitiesService {
     if (memberId === userId) throw new BadRequestException('You are the owner of this community.');
     const member = await this.prisma.communityMember.findUnique({
       where: { communityId_userId: { communityId, userId: memberId } },
-      select: { role: true, joinedAt: true, user: { select: { id: true, firstName: true, lastName: true, role: true, status: true } } },
+      select: { role: true, joinedAt: true, user: { select: { id: true, firstName: true, lastName: true, role: true, status: true, avatarKey: true } } },
     });
     if (!member) throw new NotFoundException('That person is not in this community.');
     if (member.role === role) throw new ConflictException(role === 'ADMIN' ? 'This person is already an admin.' : 'This person is not an admin.');
@@ -706,7 +716,7 @@ export class CommunitiesService {
         : `You are no longer an admin of ${community.name}.`,
       href: communityHref(communityId),
     });
-    return { id: member.user.id, name: fullName(member.user), role: member.user.role, memberRole: role, isOwner: false, joinedAt: member.joinedAt.toISOString() };
+    return { id: member.user.id, name: fullName(member.user), role: member.user.role, memberRole: role, isOwner: false, joinedAt: member.joinedAt.toISOString(), avatarUrl: publicFileUrl(member.user.avatarKey) };
   }
 
   /**
@@ -804,9 +814,9 @@ export class CommunitiesService {
       where: { communityId, status: 'PENDING' },
       orderBy: { createdAt: 'asc' },
       take: 200,
-      select: { id: true, note: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, role: true } } },
+      select: { id: true, note: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, role: true, avatarKey: true } } },
     });
-    return rows.map((r) => ({ id: r.id, note: r.note, createdAt: r.createdAt.toISOString(), person: { id: r.user.id, name: fullName(r.user), role: r.user.role } }));
+    return rows.map((r) => ({ id: r.id, note: r.note, createdAt: r.createdAt.toISOString(), person: { id: r.user.id, name: fullName(r.user), role: r.user.role, avatarUrl: publicFileUrl(r.user.avatarKey) } }));
   }
 
   /** Approve or reject. Approving takes a seat and adds the person to the community and its group chat. */
