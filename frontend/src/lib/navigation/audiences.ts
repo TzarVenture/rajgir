@@ -90,7 +90,7 @@ export const AUDIENCES: Audience[] = [
     prdRoles: ["Team Captain", "Running Club"],
     group: "Organisations",
     links: [
-      { title: "Community clubs", href: "/community/clubs" },
+      { title: "Community clubs", href: "/community" },
       { title: "Challenges", href: "/community/challenges" },
     ],
   },

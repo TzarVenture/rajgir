@@ -397,6 +397,11 @@ export class RunnersService {
   }
 
   async revokeRace(userId: string, registrationNumber?: string) {
+    // With several race entries, guessing "the newest" could revoke the wrong
+    // (possibly paid) one, so the caller must say which entry it means.
+    if (!registrationNumber && (await this.prisma.runnerRegistration.count({ where: { userId } })) > 1) {
+      throw new BadRequestException('You have more than one race entry. Choose which one to revoke.');
+    }
     const reg = registrationNumber
       ? await this.prisma.runnerRegistration.findFirst({
           where: { userId, registrationNumber },
@@ -661,9 +666,23 @@ export class RunnersService {
       return this.draftView(draft);
     }
 
+    // Address and club describe the person, so every entry gets them. The bib name is printed
+    // once a bib number is allotted, and the T-shirt is handed over with the kit: those entries
+    // keep what they had. Asking to change the printed name of the shown entry is an error,
+    // not a silent no-op.
+    const { bibName, tshirtSize, ...personal } = profile;
+    if (existing.bibNumber && bibName !== existing.bibName) {
+      throw new BadRequestException('Your bib is already printed, so the bib name can no longer change.');
+    }
+    if (existing.kitCollectedAt && tshirtSize !== existing.tshirtSize) {
+      throw new BadRequestException('Your race kit has been collected, so the T-shirt size can no longer change.');
+    }
+
     await this.prisma.$transaction(async (tx) => {
       await this.users.updateIdentity(userId, identity, tx);
-      await tx.runnerRegistration.updateMany({ where: { userId }, data: profile });
+      await tx.runnerRegistration.updateMany({ where: { userId }, data: personal });
+      await tx.runnerRegistration.updateMany({ where: { userId, bibNumber: null, kitCollectedAt: null }, data: { bibName } });
+      await tx.runnerRegistration.updateMany({ where: { userId, kitCollectedAt: null }, data: { tshirtSize } });
     });
 
     this.logger.log(`Runner profile updated for user ${userId}`);

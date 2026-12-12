@@ -10,6 +10,9 @@ const USERS = [
   { id: "u-unverified", email: "unverified@example.com", password: "correct-horse", firstName: "Uma", lastName: "New", phone: "9876543212", role: null, status: "PENDING_ONBOARDING", emailVerified: false },
   // A runner account (used by the "choose my race later" e2e test, which serves its runner endpoints).
   { id: "u-runner", email: "runner@example.com", password: "correct-horse", firstName: "Neha", lastName: "Runner", phone: "9876543213", role: "RUNNER", status: "ACTIVE", emailVerified: true },
+  // A team captain who owns a community, and a signed-in outsider (community e2e test).
+  { id: "u-captain", email: "captain@example.com", password: "correct-horse", firstName: "Kiran", lastName: "Captain", phone: "9876543214", role: "TEAM_CAPTAIN", status: "ACTIVE", emailVerified: true },
+  { id: "u-outsider", email: "outsider@example.com", password: "correct-horse", firstName: "Tara", lastName: "Outsider", phone: "9876543215", role: "RUNNER", status: "ACTIVE", emailVerified: true },
 ];
 
 /**

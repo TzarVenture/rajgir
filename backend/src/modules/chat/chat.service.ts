@@ -33,6 +33,16 @@ export interface ChatMessageView {
   replyTo: ChatReplyView | null;
 }
 
+interface CommunityChatInfo {
+  frozen: boolean;
+  adminsOnlyPost: boolean;
+  /** The person asking is the owner or an admin. */
+  manager: boolean;
+}
+
+/** A member can post in a community chat unless it is frozen, or only admins can send and they are not one. */
+const communityCanPost = (info: CommunityChatInfo | undefined) => !!info && !info.frozen && (!info.adminsOnlyPost || info.manager);
+
 export interface ChatChannelView {
   id: string;
   kind: 'PUBLIC' | 'ROLE' | 'DIRECT' | 'COMMUNITY';
@@ -46,6 +56,12 @@ export interface ChatChannelView {
   peerReadAt: string | null;
   /** COMMUNITY only: how many people are in the group chat. */
   memberCount: number | null;
+  /** COMMUNITY only: I own the community, so I may remove anyone's message. */
+  canModerate: boolean;
+  /** COMMUNITY only: frozen by the organisers (read-only). */
+  frozen: boolean;
+  /** COMMUNITY only: "Send messages: only admins" is on. */
+  adminsOnly: boolean;
   /** DIRECT only: the newest message I can see (for the list preview); null for an empty chat. */
   lastMessage: { body: string | null; at: string; mine: boolean } | null;
 }
@@ -143,6 +159,7 @@ export class ChatService {
     const communityIds = channels.filter((c) => c.kind === 'COMMUNITY').map((c) => c.id);
     const counts = communityIds.length ? await this.prisma.chatMember.groupBy({ by: ['channelId'], where: { channelId: { in: communityIds } }, _count: { _all: true } }) : [];
     const memberCount = new Map(counts.map((c) => [c.channelId, c._count._all]));
+    const communityInfo = await this.communityInfo(channels.filter((c) => c.kind === 'COMMUNITY'), actor.id);
     const last = await this.lastMessages(userId, [...directIds, ...communityIds]);
 
     const views = channels.map(
@@ -151,8 +168,11 @@ export class ChatService {
         kind: c.kind,
         name: c.kind === 'DIRECT' ? (peerOf.get(c.id)?.name ?? 'Direct message') : c.name,
         description: c.description,
-        canPost: c.kind === 'DIRECT' || c.kind === 'COMMUNITY' || canPostInGroupChannel(actor, c),
+        canPost: c.kind === 'DIRECT' || (c.kind === 'COMMUNITY' ? communityCanPost(communityInfo.get(c.id)) : canPostInGroupChannel(actor, c)),
         memberCount: c.kind === 'COMMUNITY' ? (memberCount.get(c.id) ?? 0) : null,
+        canModerate: communityInfo.get(c.id)?.manager ?? false,
+        frozen: communityInfo.get(c.id)?.frozen ?? false,
+        adminsOnly: communityInfo.get(c.id)?.adminsOnlyPost ?? false,
         unread: unread.get(c.id) ?? 0,
         peer: peerOf.has(c.id) ? { id: peerOf.get(c.id)!.id, name: peerOf.get(c.id)!.name } : null,
         peerReadAt: c.kind === 'DIRECT' ? (peerOf.get(c.id)?.readAt.toISOString() ?? null) : null,
@@ -163,6 +183,27 @@ export class ChatService {
     const newestFirst = (a: ChatChannelView, b: ChatChannelView) => (b.lastMessage?.at ?? '').localeCompare(a.lastMessage?.at ?? '');
     const directs = views.filter((v) => v.kind === 'DIRECT').sort(newestFirst);
     return { channels: views.filter((v) => v.kind !== 'DIRECT').sort((a, b) => (a.kind === 'COMMUNITY' ? 0 : 1) - (b.kind === 'COMMUNITY' ? 0 : 1) || newestFirst(a, b)), directs };
+  }
+
+  /**
+   * The communities behind these group chats, keyed by channel id: frozen, "only admins send", and whether this
+   * person runs it (owner or admin), which lets them post when only admins can and remove anyone's message.
+   */
+  private async communityInfo(channels: Array<{ id: string; communityId?: string | null }>, actorId: string): Promise<Map<string, CommunityChatInfo>> {
+    const byCommunity = new Map(channels.filter((c) => c.communityId).map((c) => [c.communityId as string, c.id]));
+    if (byCommunity.size === 0) return new Map();
+    const ids = [...byCommunity.keys()];
+    const [rows, adminOf] = await Promise.all([
+      this.prisma.community.findMany({ where: { id: { in: ids } }, select: { id: true, ownerId: true, frozenAt: true, adminsOnlyPost: true } }),
+      this.prisma.communityMember.findMany({ where: { userId: actorId, role: 'ADMIN', communityId: { in: ids } }, select: { communityId: true } }),
+    ]);
+    const admins = new Set(adminOf.map((a) => a.communityId));
+    return new Map(
+      rows.map((r) => [
+        byCommunity.get(r.id) as string,
+        { frozen: r.frozenAt !== null, adminsOnlyPost: r.adminsOnlyPost, manager: r.ownerId === actorId || admins.has(r.id) },
+      ]),
+    );
   }
 
   /** The newest visible message of each given chat in one query (messages before "Clear chat" are not shown). */
@@ -277,7 +318,10 @@ export class ChatService {
       });
       if (block) throw new ForbiddenException('You cannot message this person.');
     } else if (channel.kind === 'COMMUNITY') {
-      // Members (checked above) may post; nothing else to enforce.
+      // Members (checked above) may post, unless the organisers froze the community or only admins can send.
+      const info = (await this.communityInfo([channel], userId)).get(channel.id);
+      if (info?.frozen) throw new ForbiddenException('This community has been frozen by the organisers. The chat is read-only.');
+      if (info?.adminsOnlyPost && !info.manager) throw new ForbiddenException('Only admins can send messages in this community.');
     } else if (!canPostInGroupChannel(actor, channel)) {
       throw new ForbiddenException('Only the organisers can post in this channel.');
     }
@@ -296,25 +340,39 @@ export class ChatService {
     });
     // Sending counts as having read everything up to now.
     await this.markRead(userId, channelId).catch(() => undefined);
-    const recipients = await this.prisma.chatMember.findMany({
-      where: { channelId, userId: { not: userId } },
-      select: { userId: true },
-      take: 25,
-    });
     const view = toMessageView(row);
-    const senderLabel = view.sender?.name || 'Someone';
-    await Promise.all(
-      recipients.map((m) =>
-        this.notifications.notifyUser({
-          userId: m.userId,
-          category: 'CHAT',
-          title: `New message from ${senderLabel}`,
-          message: checked.body.slice(0, 140),
-          href: '/chat',
-        }),
-      ),
-    );
+    await this.notifyNewMessage(userId, channelId, channel.kind, view.sender?.name || 'Someone');
     return view;
+  }
+
+  /**
+   * Bell notifications for a new chat message: only for direct and community chats (organiser
+   * channels would ping everyone), never to someone in a block with the sender or who cannot use
+   * chat, and without the message text (the bell list is not the place for private content).
+   */
+  private async notifyNewMessage(senderId: string, channelId: string, kind: string, senderLabel: string) {
+    if (kind !== 'DIRECT' && kind !== 'COMMUNITY') return;
+    const [members, blocks] = await Promise.all([
+      this.prisma.chatMember.findMany({
+        where: { channelId, userId: { not: senderId } },
+        select: { userId: true, user: { select: { id: true, role: true, status: true } } },
+        take: 25,
+      }),
+      this.prisma.chatBlock.findMany({
+        where: { OR: [{ blockerId: senderId }, { blockedId: senderId }] },
+        select: { blockerId: true, blockedId: true },
+      }),
+    ]);
+    const blocked = new Set(blocks.flatMap((b) => [b.blockerId, b.blockedId]));
+    const userIds = members.filter((m) => m.user && canUseChat(m.user) && !blocked.has(m.userId)).map((m) => m.userId);
+    if (!userIds.length) return;
+    await this.notifications.notifyUsers({
+      userIds,
+      category: 'CHAT',
+      title: `New message from ${senderLabel}`,
+      message: kind === 'DIRECT' ? 'You have a new direct message.' : 'There is a new message in your community chat.',
+      href: '/chat',
+    });
   }
 
   /** Returns when it was read and whether the chat is a direct one (only direct chats show read receipts). */
@@ -339,13 +397,29 @@ export class ChatService {
     await this.prisma.chatMember.update({ where: { channelId_userId: { channelId, userId } }, data: { clearedAt: now, lastReadAt: now } });
   }
 
-  /** Reports the other person in a direct chat. Saves the latest messages as evidence for the moderators. */
-  async report(userId: string, channelId: string, reason: string, description?: string): Promise<{ id: string }> {
+  /**
+   * Reports someone: the other person in a direct chat, or a named member of a community group chat (someone
+   * who is in it or has posted in it). Saves the latest messages as evidence for the moderators.
+   */
+  async report(userId: string, channelId: string, reason: string, description?: string, reportedUserId?: string): Promise<{ id: string }> {
     const actor = await this.actor(userId);
     const channel = await this.readableChannel(actor, channelId);
-    if (channel.kind !== 'DIRECT') throw new BadRequestException('Only direct chats can be reported.');
-    const other = await this.prisma.chatMember.findFirst({ where: { channelId, userId: { not: userId } }, select: { userId: true } });
-    if (!other) throw new NotFoundException('Conversation not found.');
+    let other: { userId: string } | null;
+    if (channel.kind === 'DIRECT') {
+      other = await this.prisma.chatMember.findFirst({ where: { channelId, userId: { not: userId } }, select: { userId: true } });
+      if (!other) throw new NotFoundException('Conversation not found.');
+    } else if (channel.kind === 'COMMUNITY') {
+      if (!reportedUserId || !isUuid(reportedUserId)) throw new BadRequestException('Choose the person you are reporting.');
+      if (reportedUserId === userId) throw new BadRequestException('You cannot report yourself.');
+      const [inChat, posted] = await Promise.all([
+        this.prisma.chatMember.findUnique({ where: { channelId_userId: { channelId, userId: reportedUserId } }, select: { userId: true } }),
+        this.prisma.chatMessage.findFirst({ where: { channelId, senderId: reportedUserId }, select: { id: true } }),
+      ]);
+      if (!inChat && !posted) throw new NotFoundException('That person is not in this chat.');
+      other = { userId: reportedUserId };
+    } else {
+      throw new BadRequestException('Only direct and community chats can be reported.');
+    }
 
     const open = await this.prisma.chatReport.findFirst({
       where: { reporterId: userId, reportedUserId: other.userId, status: { in: ['PENDING', 'UNDER_REVIEW'] } },
@@ -472,13 +546,15 @@ export class ChatService {
     await this.prisma.chatBlock.deleteMany({ where: { blockerId: userId, blockedId: targetId } });
   }
 
-  /** The author or a staff member removes a message (kept in the database, hidden from readers). */
+  /** The author, a staff member or the community owner or an admin removes a message (kept in the database, hidden from readers). */
   async remove(userId: string, messageId: string): Promise<{ channelId: string; messageId: string }> {
     const actor = await this.actor(userId);
     const message = await this.prisma.chatMessage.findUnique({ where: { id: messageId }, select: { id: true, channelId: true, senderId: true, deletedAt: true } });
     if (!message) throw new NotFoundException('Message not found.');
-    await this.readableChannel(actor, message.channelId);
-    if (message.senderId !== userId && !isStaff(actor.role)) throw new ForbiddenException('You can only remove your own messages.');
+    const channel = await this.readableChannel(actor, message.channelId);
+    // Authors, staff, and the owner or an admin of a community (moderating their own group chat).
+    const ownsCommunity = channel.kind === 'COMMUNITY' && ((await this.communityInfo([channel], userId)).get(channel.id)?.manager ?? false);
+    if (message.senderId !== userId && !isStaff(actor.role) && !ownsCommunity) throw new ForbiddenException('You can only remove your own messages.');
     if (!message.deletedAt) {
       await this.prisma.chatMessage.update({ where: { id: messageId }, data: { deletedAt: new Date(), deletedById: userId } });
     }

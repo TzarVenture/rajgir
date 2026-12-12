@@ -45,7 +45,7 @@ export async function findApprovedLateAppeal(
  * category queue behind each other and cannot both take the last place. Every registration counts
  * towards capacity, paid or not (an unpaid entry still holds its place). A category takes entries
  * only while it is active and inside its registration window (unless the runner holds an approved,
- * unexpired late-entry appeal, which is consumed atomically here).
+ * unexpired late-entry appeal, which is used up here, in the same transaction).
  *
  * `adding` is how many registrations the caller is about to add to this category.
  */
@@ -77,8 +77,10 @@ export async function reserveCategoryPlaces(
     if (!appealId) {
       throw new BadRequestException({ code: 'REGISTRATION_CLOSED', message: closedMsg });
     }
-    // Note: The approved late-entry pass stays APPROVED while payment is PENDING and is
-    // marked USED only once payment is confirmed in PaymentsService.markOrderPaid.
+    // The pass is used up the moment it reserves the place (same transaction), so one approval
+    // gives exactly one entry: revoking and registering again needs a new appeal (re-appeals are
+    // allowed). If capacity below refuses the entry, the transaction rolls this back too.
+    await tx.runnerLateAppeal.update({ where: { id: appealId }, data: { status: 'USED', usedAt: now } });
   }
 
   const used = await tx.runnerRegistration.count({ where: { raceCategoryId: categoryId } });

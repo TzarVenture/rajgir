@@ -48,9 +48,12 @@ export interface RunnerProfileData {
 export function RunnerProfileHub({
   initial,
   readOnly = false,
+  revokeRegistration,
 }: {
   initial: RunnerProfileData;
   readOnly?: boolean;
+  /** Registration number the Revoke button acts on; omit when no race is chosen yet. */
+  revokeRegistration?: string;
 }) {
   const router = useRouter();
 
@@ -99,7 +102,8 @@ export function RunnerProfileHub({
   function handleRevokeRace() {
     setRevokeError("");
     startRevokeTransition(async () => {
-      const res = await revokeRunnerRace();
+      if (!revokeRegistration) return;
+      const res = await revokeRunnerRace(revokeRegistration);
       if (!res.success) {
         setRevokeError(res.error ?? "Could not revoke your race category.");
         return;
@@ -264,7 +268,7 @@ export function RunnerProfileHub({
             <span className="font-semibold text-charcoal-800">Race Category ({profile.distance}):</span>{" "}
             Want to switch to another distance or appeal a closed category? You can revoke your current race entry before kit collection; your personal and medical details stay saved, and your new category locks in once payment is completed.
           </p>
-          {!readOnly && (
+          {!readOnly && revokeRegistration && (
             <Button
               type="button"
               variant="secondary"

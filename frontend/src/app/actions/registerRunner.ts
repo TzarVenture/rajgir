@@ -237,11 +237,13 @@ export async function getMyRunnerLateAppeals(): Promise<ApiRunnerLateAppeal[]> {
  * Revokes the runner's chosen race category (even after payment, before kit collection)
  * and moves their saved profile details back to a draft so they can pick or appeal another race.
  */
-export async function revokeRunnerRace(): Promise<{ success: boolean; error?: string }> {
+export async function revokeRunnerRace(registrationNumber: string): Promise<{ success: boolean; error?: string }> {
   const ctx = await authContext();
   if (!ctx) return { success: false, error: "Please sign in again." };
+  const reg = typeof registrationNumber === "string" ? registrationNumber.trim() : "";
+  if (!reg || reg.length > 40) return { success: false, error: "Choose which race entry to revoke." };
 
-  const res = await api.runners.revokeRace(ctx);
+  const res = await api.runners.revokeRace(ctx, reg);
   if (!res.success) {
     return { success: false, error: res.error ?? "Could not revoke your race category. Please try again." };
   }

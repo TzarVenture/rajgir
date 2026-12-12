@@ -63,9 +63,21 @@ export function NotificationBell({
     setUnreadCount(feed.unreadCount);
   }, [role]);
 
+  // Refresh every minute while the tab is visible, and as soon as the person comes back to it,
+  // so broadcasts and replies show up without a page reload.
   useEffect(() => {
     void loadNotifications();
-  }, [loadNotifications]);
+    if (!role) return;
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "visible") void loadNotifications();
+    };
+    const timer = window.setInterval(refreshIfVisible, 60_000);
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+    };
+  }, [loadNotifications, role]);
 
   useEffect(() => {
     if (open) void loadNotifications();

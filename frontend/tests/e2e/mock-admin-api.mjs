@@ -60,10 +60,17 @@ export function adminFixtures() {
     payments: [{ id: "p1", registrationNumber: "RJG-2027-10K-1002", payerName: "Arjun Runner", payerEmail: "arjun@example.com", distance: "10 KM", amount: 1400, gstAmount: 0, method: "UPI", referenceCode: "UTR123", status: "CAPTURED", notes: null, createdAt: lastWeek }],
     media: [{ id: "m1", title: "Course map", category: "PHOTO", url: "https://example.com/map.jpg", caption: null, isPublished: true, createdAt: lastWeek }],
     cms: [{ id: "cb1", slug: "hero-announcement", title: "Homepage hero", section: "HOMEPAGE", content: "Registrations open", isPublished: true, updatedByEmail: "staff@example.com", updatedAt: lastWeek }],
-    notifications: [{ id: "n1", title: "Kit pickup reminder", channel: "EMAIL", audience: "ALL_RUNNERS", message: "Collect your kit", recipientCount: 2, status: "DRAFT", createdByEmail: "staff@example.com", sentAt: null, createdAt: lastWeek }],
+    notifications: [{ id: "n1", title: "Kit pickup reminder", channel: "IN_APP", audience: "ALL_RUNNERS", message: "Collect your kit", recipientCount: 2, status: "DRAFT", createdByEmail: "staff@example.com", sentAt: null, createdAt: lastWeek }],
     support: [{ id: "tk1", ticketNumber: "TKT-000001", requesterName: "Meera Runner", requesterEmail: "meera@example.com", category: "PAYMENT", subject: "Receipt missing", message: "Please resend", priority: "NORMAL", status: "OPEN", assignedTo: null, resolutionNote: null, createdAt: today }],
     permissions: [{ id: "ap1", userId: "u-staff", designation: "Race Director", department: null, isActive: true, canManageRunners: true, canAllotBibs: true, canManageVolunteers: false, canManageInfluencers: false, canManageGroups: false, canManagePartners: true, canManageIncidents: true, user: { id: "u-staff", firstName: "Ravi", lastName: "Staff", email: "staff@example.com", phone: "9876543211", role: "ORGANIZER", status: "ACTIVE" } }],
     auditLogs: [{ id: "al1", actorEmail: "staff@example.com", actorRole: "ORGANIZER", action: "UPDATE_SETTING", targetType: "SETTING", targetId: "race_date", summary: "Set race_date = 2027-11-21", createdAt: lastWeek }],
+    runnerAppeals: [],
+    communityQuotaAppeals: [
+      {
+        userId: "u-cap", organisation: "Gaya Road Runners", owner: { id: "u-cap", name: "Gopal Captain", email: "gopal@example.com", role: "TEAM_CAPTAIN" }, max: 5, used: 5,
+        appeal: { status: "PENDING", requested: 8, reason: "One community per training squad.", submittedAt: lastWeek, decidedAt: null, note: null },
+      },
+    ],
     settings: [{ key: "race_date", value: "2027-11-21", category: "EVENT", description: "Race day", updatedAt: lastWeek }],
   };
 }
@@ -76,6 +83,7 @@ const READS = {
   "/influencers": (f) => ({ total: f.influencers.length, count: f.influencers.length, influencers: f.influencers }),
   "/incidents": "incidents",
   "/admin/quota-appeals": "appeals",
+  "/admin/runner-appeals": "runnerAppeals",
   "/admin/applications": "applications",
   "/admin/users": "users",
   "/admin/events": "events",
@@ -83,10 +91,14 @@ const READS = {
   "/admin/media": "media",
   "/admin/cms": "cms",
   "/admin/notifications": "notifications",
+  "/notifications/admin-feed": () => ({ items: [], unreadCount: 0 }),
   "/admin/support": "support",
   "/admin/permissions": "permissions",
   "/admin/audit-logs": "auditLogs",
   "/admin/settings": "settings",
+  "/admin/communities": () => ({ communities: [], total: 0, page: 1, totalPages: 1, pendingAppeals: 0 }),
+  "/admin/communities/quota-appeals": (f) => ({ appeals: f.communityQuotaAppeals, pending: f.communityQuotaAppeals.filter((a) => a.appeal.status === "PENDING").length }),
+  "/admin/appeals/summary": () => ({ profiles: 2, runnerLimit: 2, communityLimit: 1, memberLimit: 0, lateEntry: 0, total: 5 }),
 };
 
 export const ADMIN_READ_PATHS = Object.keys(READS);

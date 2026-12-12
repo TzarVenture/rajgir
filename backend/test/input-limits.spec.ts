@@ -7,6 +7,8 @@ import { getMetadataStorage } from 'class-validator';
 import * as adminDto from '../src/modules/admin/dto/admin.dto';
 import * as authDto from '../src/modules/auth/dto/auth.dto';
 import * as chatDto from '../src/modules/chat/dto/chat.dto';
+import { ResolveChatReportDto } from '../src/modules/chat/dto/chat-report.dto';
+import * as communityDto from '../src/modules/communities/dto/community.dto';
 import * as influencerDto from '../src/modules/influencers/dto/create-influencer.dto';
 import * as groupOpsDto from '../src/modules/registrations/dto/group-ops.dto';
 import { RegisterCorporateDto } from '../src/modules/registrations/dto/register-corporate.dto';
@@ -55,6 +57,12 @@ const TARGETS: Target[] = [
   { dto: adminDto.DecisionDto, models: ['RunnerLateAppeal'] },
   { dto: CreateMyTicketDto, models: ['SupportTicket'] },
   { dto: chatDto.ReportChatDto, models: ['ChatReport'] },
+  { dto: ResolveChatReportDto, models: ['ChatReport'] },
+  { dto: communityDto.CreateCommunityDto, models: ['Community'] },
+  { dto: communityDto.UpdateCommunityDto, models: ['Community'] },
+  { dto: communityDto.JoinRequestDto, models: ['CommunityJoinRequest'] },
+  { dto: communityDto.LimitAppealDto, models: ['Community'], alias: { reason: 'limitAppealReason' } },
+  { dto: communityDto.ModerateCommunityDto, models: ['Community'], alias: { reason: 'frozenReason' } },
   { dto: runnerDto.CreateRunnerDto, models: ['RunnerRegistration', 'RunnerDraft'] },
   { dto: runnerDto.ChooseRaceDto, models: ['RunnerRegistration'] },
   { dto: runnerDto.CreateRunnerAppealDto, models: ['RunnerLateAppeal'] },
@@ -108,6 +116,8 @@ function stringRules(dto: Ctor): Map<string, { isString: boolean; max: number | 
     const name = (meta as { name?: string }).name;
     if (name === 'isString' || name === 'isEmail' || name === 'isUrl') rule.isString = true;
     if (name === 'maxLength') rule.max = Number(meta.constraints?.[0]);
+    // @Length(min, max) bounds the value too.
+    if (name === 'isLength' && meta.constraints?.[1] !== undefined) rule.max = Number(meta.constraints[1]);
     rules.set(meta.propertyName, rule);
   }
   return rules;

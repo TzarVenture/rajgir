@@ -103,32 +103,29 @@ export class ChatReportsService {
     // A suspended person is cut off from chat straight away (their next request is refused too).
     if (action === ChatReportAction.USER_SUSPENDED) this.gateway.kick(report.reportedUserId);
 
-    const statusLabel =
-      dto.status === ChatReportStatus.RESOLVED
-        ? action === ChatReportAction.USER_SUSPENDED
-          ? 'Your account was suspended following a chat moderation review.'
-          : 'Moderation action was taken on a chat report involving your account.'
-        : dto.status === ChatReportStatus.UNDER_REVIEW
-          ? 'A chat report involving your account is currently under review.'
-          : 'A chat report involving your account was reviewed and dismissed.';
+    // The reported person only hears about an outcome that affects them, in fixed wording.
+    // Moderator notes are internal; the one exception is a WARNING, whose note is the warning
+    // itself. "Under review" and "dismissed" stay silent so the reported person is not tipped
+    // off about, or able to retaliate against, the reporter.
+    const toReported =
+      action === ChatReportAction.USER_SUSPENDED
+        ? {
+            title: 'Account suspended by moderation',
+            message: 'Your account was suspended following a chat moderation review. Contact support if you think this is a mistake.',
+          }
+        : action === ChatReportAction.WARNING
+          ? {
+              title: 'Moderation warning from Rajgir Marathon',
+              message:
+                dto.adminNotes?.trim() ||
+                'A moderator reviewed your chat messages and issued a warning. Please follow the community guidelines.',
+            }
+          : null;
 
     await Promise.all([
-      this.notifications.notifyUser({
-        userId: report.reportedUserId,
-        category: 'SYSTEM',
-        title:
-          action === ChatReportAction.USER_SUSPENDED
-            ? 'Account suspended by moderation'
-            : action === ChatReportAction.WARNING
-              ? 'Moderation warning from Rajgir Marathon'
-              : `Chat moderation update (${dto.status.replace(/_/g, ' ').toLowerCase()})`,
-        message: dto.adminNotes?.trim()
-          ? action === ChatReportAction.WARNING
-            ? dto.adminNotes.trim()
-            : `${statusLabel} Note: ${dto.adminNotes.trim()}`
-          : statusLabel,
-        href: null,
-      }),
+      toReported
+        ? this.notifications.notifyUser({ userId: report.reportedUserId, category: 'SYSTEM', ...toReported, href: null })
+        : null,
       this.notifications.notifyUser({
         userId: report.reporterId,
         category: 'SYSTEM',

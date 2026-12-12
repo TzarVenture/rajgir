@@ -89,7 +89,9 @@ model User {
   chatReportsAgainst  ChatReport[]       @relation("ChatReported")
   chatReportsResolved ChatReport[]       @relation("ChatReportResolver")
   notifications       Notification[]
-  communityOwned      Community?
+  /// Communities this person created; at most CommunityOwnerQuota.maxCommunities (5 by default) live at a time.
+  communitiesOwned    Community[]
+  communityQuota      CommunityOwnerQuota?
   communityMemberships CommunityMember[]
   communityJoinRequests CommunityJoinRequest[]
 
@@ -860,6 +862,8 @@ model ChatReport {
 
 enum CommunityMemberRole {
   OWNER
+  /// Appointed by the owner: answers join requests, removes members, edits the group info, moderates the chat.
+  ADMIN
   MEMBER
 }
 
@@ -869,10 +873,17 @@ enum CommunityRequestStatus {
   REJECTED
 }
 
-/// A club's community, created by its Team Captain (one each). Its group chat is a ChatChannel of kind COMMUNITY.
+/// A club, school or company community, created by its organiser (up to 5 live each; more by appeal). Its group chat is a ChatChannel of kind COMMUNITY.
+/// PUBLIC: listed in Discover, anyone signed in may ask to join. PRIVATE: members only see it; only the owner adds their own runners.
+enum CommunityVisibility {
+  PUBLIC
+  PRIVATE
+}
+
 model Community {
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  ownerId     String   @unique @map("owner_id") @db.Uuid
+  /// An organiser owns up to CommunityOwnerQuota.maxCommunities live communities (5 unless an admin raised it).
+  ownerId     String   @map("owner_id") @db.Uuid
   owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   name        String   @db.VarChar(80)
   description String   @db.VarChar(500)
@@ -880,13 +891,50 @@ model Community {
   focus       String?  @db.VarChar(64)
   /// The club's name when the community was created (from the captain's team profile).
   clubName    String   @map("club_name") @db.VarChar(128)
+  visibility  CommunityVisibility @default(PUBLIC)
+  /// Seats, the owner included. 100 by default; an admin raises it by approving a limit appeal (CHECK 2..1000).
+  maxMembers  Int      @default(100) @map("max_members")
+  /// "Send messages: only admins": members can read the group chat but only the owner and admins post.
+  adminsOnlyPost Boolean @default(false) @map("admins_only_post")
+  limitAppealRequested   Int?              @map("limit_appeal_requested")
+  limitAppealReason      String?           @map("limit_appeal_reason") @db.VarChar(500)
+  limitAppealStatus      QuotaAppealStatus @default(NONE) @map("limit_appeal_status")
+  limitAppealSubmittedAt DateTime?         @map("limit_appeal_submitted_at") @db.Timestamptz(6)
+  limitAppealDecidedAt   DateTime?         @map("limit_appeal_decided_at") @db.Timestamptz(6)
+  /// Frozen by an admin: hidden from Discover, no joins, the group chat is read-only.
+  frozenAt     DateTime? @map("frozen_at") @db.Timestamptz(6)
+  frozenReason String?   @map("frozen_reason") @db.VarChar(300)
+  /// Deleted by its owner or an admin. Messages are kept for moderation; nobody can open the chat.
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   members      CommunityMember[]
   joinRequests CommunityJoinRequest[]
   channel      ChatChannel?
 
+  @@index([ownerId])
+  @@index([limitAppealStatus])
   @@map("communities")
+}
+
+/// How many live communities an organiser (team, school, company) may own, and their appeal for more.
+/// No row = the default of 5 and no appeal. One open appeal at a time; the last decision stays visible.
+model CommunityOwnerQuota {
+  userId             String            @id @map("user_id") @db.Uuid
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// CHECK 1..50 in the migration.
+  maxCommunities     Int               @default(5) @map("max_communities")
+  appealRequested    Int?              @map("appeal_requested")
+  appealReason       String?           @map("appeal_reason") @db.VarChar(500)
+  appealStatus       QuotaAppealStatus @default(NONE) @map("appeal_status")
+  appealSubmittedAt  DateTime?         @map("appeal_submitted_at") @db.Timestamptz(6)
+  appealDecidedAt    DateTime?         @map("appeal_decided_at") @db.Timestamptz(6)
+  /// The organisers' note on the last decision (shown to the organiser).
+  appealDecisionNote String?           @map("appeal_decision_note") @db.VarChar(300)
+  updatedAt          DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([appealStatus])
+  @@map("community_owner_quotas")
 }
 
 model CommunityMember {

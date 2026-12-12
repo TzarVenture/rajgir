@@ -330,8 +330,9 @@ describe("a runner chooses their race later, from the portal", () => {
     assert.deepEqual(runner.calls.at(-1).body, { categoryDistance: "21.1 KM", selectedAddons: [] });
 
     const picker = await browser.visit("/dashboard/runner/race");
-    assert.equal(picker.chain.at(-1), "/register/runner/pay", "the picker is done once a race is chosen");
-    assert.match(text(picker.html), /RJG-2027-21K-0001/);
+    // Multi-race: with one race chosen, the picker stays open for an additional race.
+    assert.equal(picker.chain.at(-1), "/dashboard/runner/race");
+    assert.match(text(picker.html), /Register for another race/);
     assert.equal((await browser.visit("/register/runner")).chain.at(-1), "/register/runner/pay", "unpaid entry: registration form leads to payment");
   });
 });

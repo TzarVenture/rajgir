@@ -51,6 +51,34 @@ describe('category capacity', () => {
   });
 });
 
+describe('late-entry pass', () => {
+  /** A closed category plus late-entry appeals the transaction can read and update. */
+  function closedTx(appeals: Array<{ id: string; userId: string; categoryId: string; status: string; expiresAt: Date }>) {
+    const { tx } = fakeTx({ distance: '10 KM', capacity: 100, is_active: false }, 10);
+    tx.runnerLateAppeal = {
+      findFirst: async ({ where }: any) =>
+        appeals.find((a) => a.categoryId === where.categoryId && a.status === where.status && a.expiresAt > where.expiresAt.gt && where.OR.some((o: any) => o.userId === a.userId)) ?? null,
+      update: async ({ where, data }: any) => Object.assign(appeals.find((a) => a.id === where.id)!, data),
+    };
+    return tx;
+  }
+
+  it('gives exactly one entry: it is used up when the place is reserved', async () => {
+    const appeals = [{ id: 'ap-1', userId: 'u1', categoryId: 'cat-1', status: 'APPROVED', expiresAt: new Date(Date.now() + 86_400_000) }];
+    await reserveCategoryPlaces(closedTx(appeals), 'cat-1', 1, new Date(), { userId: 'u1' });
+    assert.equal(appeals[0].status, 'USED');
+    // Registering again (e.g. after a revoke) needs a new appeal.
+    await assert.rejects(reserveCategoryPlaces(closedTx(appeals), 'cat-1', 1, new Date(), { userId: 'u1' }), BadRequestException);
+  });
+
+  it('is not used when the race is open (no pass needed)', async () => {
+    const appeals = [{ id: 'ap-2', userId: 'u2', categoryId: 'cat-1', status: 'APPROVED', expiresAt: new Date(Date.now() + 86_400_000) }];
+    const { tx } = fakeTx({ distance: '10 KM', capacity: 100, is_active: true }, 10);
+    await reserveCategoryPlaces(tx, 'cat-1', 1, new Date(), { userId: 'u2' });
+    assert.equal(appeals[0].status, 'APPROVED');
+  });
+});
+
 function fakePrisma(categories: any[], registrationsByCategory: Record<string, number>) {
   const deleted: string[] = [];
   const prisma: any = {

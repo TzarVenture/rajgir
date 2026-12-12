@@ -68,9 +68,9 @@ export class ChatController {
   @Post('channels/:id/report')
   @HttpCode(HttpStatus.CREATED)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Report the other person in a direct chat (the latest messages are saved as evidence)' })
+  @ApiOperation({ summary: 'Report the other person in a direct chat, or a member of a community chat (the latest messages are saved as evidence)' })
   report(@CurrentUser() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ReportChatDto) {
-    return this.chat.report(auth.dbUser.id, id, dto.reason, dto.description);
+    return this.chat.report(auth.dbUser.id, id, dto.reason, dto.description, dto.reportedUserId);
   }
 
   @Post('direct')

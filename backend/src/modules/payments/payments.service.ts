@@ -134,14 +134,7 @@ export class PaymentsService {
       const reg = order.registration;
       const confirmedAt = new Date();
       await tx.runnerRegistration.update({ where: { id: reg.id }, data: { paymentStatus: PAYMENT_CONFIRMED, paidAt: confirmedAt } });
-      await tx.runnerLateAppeal.updateMany({
-        where: {
-          categoryId: reg.raceCategoryId,
-          status: 'APPROVED',
-          OR: [{ userId: reg.userId }, { email: reg.user.email.toLowerCase() }],
-        },
-        data: { status: 'USED', usedAt: confirmedAt },
-      });
+      // (A late-entry pass is used up when it reserves the place, in reserveCategoryPlaces.)
       await tx.paymentTransaction.create({
         data: {
           registrationNumber: reg.registrationNumber,

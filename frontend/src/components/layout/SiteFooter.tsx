@@ -31,7 +31,7 @@ export default function SiteFooter() {
   const user = useHeaderUser();
   const [open, setOpen] = useState<string | null>(null);
   const year = new Date().getFullYear();
-  const showCta = pathname !== "/";
+  const showCta = pathname !== "/" && !user;
   const logoHref = user ? MEMBER_HOME : "/";
 
   return (

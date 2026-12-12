@@ -89,6 +89,10 @@ function isActive(pathname: string, href: string) {
 }
 
 function NavList({ items, pathname, onNavigate }: { items: DashboardNavItem[]; pathname: string; onNavigate?: () => void }) {
+  // When nested entries both match (e.g. /admin/appeals and /admin/appeals/profiles), only the most specific is active.
+  const activeHref = items
+    .filter((i) => isActive(pathname, i.href))
+    .reduce<string | null>((best, i) => (best === null || i.href.length > best.length ? i.href : best), null);
   const groups: { group: string; items: DashboardNavItem[] }[] = [];
   for (const item of items) {
     const name = item.group ?? "";
@@ -110,7 +114,7 @@ function NavList({ items, pathname, onNavigate }: { items: DashboardNavItem[]; p
           <ul className="space-y-1">
             {g.items.map((item) => {
               const Icon = item.icon in ICONS ? ICONS[item.icon as keyof typeof ICONS] : NAV_ICONS[item.icon as NavIconKey];
-              const active = isActive(pathname, item.href);
+              const active = item.href === activeHref;
               return (
                 <li key={item.href}>
                   <Link

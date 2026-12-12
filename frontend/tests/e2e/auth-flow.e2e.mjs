@@ -189,7 +189,7 @@ describe("login", () => {
 
     const unsafe = new Browser();
     const r2 = await unsafe.login("staff@example.com", "correct-horse", "/login?redirect=https%3A%2F%2Fevil.com");
-    assert.equal(r2.headers.get("location"), "/dashboard");
+    assert.equal(r2.headers.get("location"), "/admin/dashboard", "an unsafe redirect falls back to the staff home");
   });
 
   it("unverified email is sent to /verify-email without a session", async () => {

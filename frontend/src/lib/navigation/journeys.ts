@@ -93,7 +93,7 @@ export const JOURNEYS: Record<AudienceId, Journey> = {
     headline: "From team sign-up to team leaderboard",
     summary: "Captains register the club, add members, pay once and follow the team on race day.",
     steps: [
-      s("Explore clubs & challenges", "See what other clubs are doing.", "community", "/community/clubs", "planned", "account", "Phase 2"),
+      s("Explore clubs & challenges", "See what other clubs are doing.", "community", "/community", "live", "account", "Phase 2"),
       s("Create the captain account", "Sign up with email and verify it.", "key", "/signup", "live", "account"),
       s("Register your team", "Team name, size and captain details.", "registration", "/register/team", "live", "registered"),
       s("Add members to the squad roster", "Add runners one by one or upload the whole squad.", "users", "/dashboard/team/roster", "live", "registered"),

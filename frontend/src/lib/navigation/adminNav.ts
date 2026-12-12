@@ -27,6 +27,14 @@ export const ADMIN_NAV: DashNavItem[] = [
     ["live-race", "Live Race", "radio", "Live race control: timing, incidents and alerts."],
     ["analytics", "Analytics", "chart", "Registration breakdown, sizing and conversion summary."],
   ]),
+  ...group("Appeals")([
+    ["appeals", "All Appeals", "checklist", "Every appeal waiting for a decision, by type, with counts."],
+    ["appeals/profiles", "Profile Approvals", "check", "School and company profiles waiting for approval."],
+    ["appeals/runner-limit", "Runner Limit (50+)", "users", "Teams, schools and companies asking to register more than 50 runners."],
+    ["appeals/community-limit", "Community Limit (5+)", "community", "Teams, schools and companies asking to run more than 5 communities."],
+    ["appeals/member-limit", "Member Limit (100+)", "userplus", "Communities asking for more than 100 members."],
+    ["appeals/late-entry", "Late Entry", "flag", "Runners asking to register after a race closed."],
+  ]),
   ...group("Event Operations")([
     ["events", "Events", "flag", "Edit races, categories, fees, capacity and dates."],
     ["registrations", "Registrations", "registration", "Search, verify, edit and export registrations; filter today's sign-ups, allot bibs and track kit check-ins."],
@@ -46,9 +54,10 @@ export const ADMIN_NAV: DashNavItem[] = [
   ]),
   ...group("Content & Communication")([
     ["cms", "CMS", "document", "Pages, blocks, banners, blog, news and media library."],
-    ["notifications", "Notifications", "bell", "Email, SMS, WhatsApp and push templates and campaigns."],
+    ["notifications", "Notifications", "bell", "In-app broadcasts and platform activity."],
     ["support", "Support Tickets", "help", "Support inbox and ticket assignment."],
     ["chat-reports", "Chat Reports", "chat", "Reported chats with the saved messages; warn or suspend the account."],
+    ["communities", "Communities", "community", "All communities, member-limit appeals, freeze and delete."],
     ["reports", "Reports", "spreadsheet", "On-demand Excel reports and exports."],
   ]),
   ...group("Platform")([

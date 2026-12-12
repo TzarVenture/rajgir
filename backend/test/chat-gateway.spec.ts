@@ -9,6 +9,8 @@ import { io as connect, type Socket } from 'socket.io-client';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ChatGateway } from '../src/modules/chat/chat.gateway';
 import { ChatService } from '../src/modules/chat/chat.service';
+import { NotificationsService } from '../src/modules/notifications/notifications.service';
+import { FakeNotifications } from './support/notificationsFake';
 import { ChatTicketService } from '../src/modules/chat/chat-ticket.service';
 import { dmKeyFor } from '../src/modules/chat/chat.rules';
 import { FakeChatPrisma } from './support/chatFake';
@@ -37,7 +39,13 @@ describe('chat WebSocket gateway', () => {
   before(async () => {
     process.env.CHAT_TICKET_SECRET = 'gateway-test-secret-long-enough';
     @Module({
-      providers: [{ provide: PrismaService, useValue: db }, ChatService, ChatTicketService, ChatGateway],
+      providers: [
+        { provide: PrismaService, useValue: db },
+        { provide: NotificationsService, useValue: new FakeNotifications() },
+        ChatService,
+        ChatTicketService,
+        ChatGateway,
+      ],
     })
     class TestModule {}
     app = await NestFactory.create(TestModule, { logger: false });

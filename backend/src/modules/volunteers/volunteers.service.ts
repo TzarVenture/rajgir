@@ -296,7 +296,8 @@ export class VolunteersService {
         where: { id: volunteer.id },
         data: { status: 'pending', submittedAt: new Date() },
       });
-      await tx.user.update({ where: { id: userId }, data: { status: 'PENDING_APPROVAL' } });
+      // Never lifts an admin suspension: a suspended account stays suspended.
+      await tx.user.updateMany({ where: { id: userId, status: { not: 'SUSPENDED' } }, data: { status: 'PENDING_APPROVAL' } });
       return rec;
     });
     await Promise.all([
@@ -324,7 +325,8 @@ export class VolunteersService {
     if (!volunteer) throw new NotFoundException('Volunteer not found');
     const updated = await this.prisma.$transaction(async (tx) => {
       const rec = await tx.volunteer.update({ where: { id: volunteerId }, data: { status: 'approved' } });
-      if (volunteer.userId) await tx.user.update({ where: { id: volunteer.userId }, data: { status: 'ACTIVE' } });
+      // Approval never lifts an admin suspension.
+      if (volunteer.userId) await tx.user.updateMany({ where: { id: volunteer.userId, status: { not: 'SUSPENDED' } }, data: { status: 'ACTIVE' } });
       return rec;
     });
     if (volunteer.userId) {
@@ -357,7 +359,7 @@ export class VolunteersService {
           dutyStatus: 'OFF_DUTY',
         },
       });
-      if (volunteer.userId) await tx.user.update({ where: { id: volunteer.userId }, data: { status: 'PENDING_APPROVAL' } });
+      if (volunteer.userId) await tx.user.updateMany({ where: { id: volunteer.userId, status: { not: 'SUSPENDED' } }, data: { status: 'PENDING_APPROVAL' } });
       return rec;
     });
     if (volunteer.userId) {
