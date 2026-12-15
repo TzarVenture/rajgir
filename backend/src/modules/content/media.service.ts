@@ -12,6 +12,7 @@ import {
   maxBytesFor,
   normalizeBibs,
   objectKey,
+  parseInstagramUrl,
   parseVideoUrl,
   slugify,
   stripJpegLocation,
@@ -21,6 +22,7 @@ import type {
   BibTagsDto,
   ContentStatusDto,
   CreateAlbumDto,
+  CreateCommunityPostDto,
   CreateVideoLinkDto,
   UpdateAlbumDto,
   UpdateItemDto,
@@ -274,6 +276,7 @@ export class MediaService {
       data: {
         ...(dto.title !== undefined ? { title: dto.title } : {}),
         ...(dto.caption !== undefined ? { caption: dto.caption } : {}),
+        ...(dto.creatorHandle !== undefined ? { creatorHandle: dto.creatorHandle } : {}),
         ...(dto.bibNumbers !== undefined ? { bibNumbers: normalizeBibs(dto.bibNumbers) } : {}),
         ...(dto.section !== undefined ? { section: dto.section } : {}),
         ...(dto.status !== undefined ? { status: dto.status, publishedAt: dto.status === 'PUBLISHED' ? (item.publishedAt ?? new Date()) : item.publishedAt } : {}),
@@ -324,6 +327,71 @@ export class MediaService {
       },
     });
     await auditContent(this.prisma, actor, 'ADD_VIDEO', 'MEDIA_ITEM', `Added video "${item.title}"`, item.id);
+    return itemView(item);
+  }
+
+  async listCommunity() {
+    const rows = await this.prisma.mediaItem.findMany({
+      where: { albumId: null, section: MediaSection.COMMUNITY },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      take: 500,
+    });
+    return rows.map(itemView);
+  }
+
+  async addCommunityLink(dto: CreateCommunityPostDto, actor: ContentActor) {
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(dto.url.trim());
+    } catch {
+      throw new BadRequestException('Enter a valid https:// link.');
+    }
+    if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
+      throw new BadRequestException('Only http(s) links are allowed.');
+    }
+
+    const embed = dto.kind === 'VIDEO' ? (parseVideoUrl(dto.url) ?? parseInstagramUrl(dto.url)) : parseInstagramUrl(dto.url);
+    const item = await this.prisma.mediaItem.create({
+      data: {
+        section: MediaSection.COMMUNITY,
+        kind: dto.kind === 'VIDEO' ? MediaKind.VIDEO : MediaKind.IMAGE,
+        source: embed ? 'EMBED' : 'LINK',
+        url: embed ? embed.url : parsedUrl.toString(),
+        embedProvider: embed?.provider ?? null,
+        embedId: embed?.id ?? null,
+        title: dto.title,
+        caption: dto.caption ?? null,
+        creatorHandle: dto.creatorHandle ?? null,
+        status: dto.status ?? 'PUBLISHED',
+        publishedAt: new Date(),
+        createdByEmail: actor.email,
+      },
+    });
+    await auditContent(this.prisma, actor, 'ADD_COMMUNITY_MEDIA', 'MEDIA_ITEM', `Added community ${dto.kind.toLowerCase()} "${item.title}"`, item.id);
+    return itemView(item);
+  }
+
+  async uploadCommunityPhoto(file: UploadedFileLike | undefined, meta: UploadMetaDto & { creatorHandle?: string | null }, actor: ContentActor) {
+    const stored = await this.store(file, ['IMAGE'], 'community');
+    const item = await this.prisma.mediaItem.create({
+      data: {
+        section: MediaSection.COMMUNITY,
+        kind: MediaKind.IMAGE,
+        source: 'UPLOAD',
+        storageKey: stored.key,
+        url: stored.url,
+        originalName: stored.originalName,
+        mime: stored.mime,
+        bytes: stored.bytes,
+        title: meta.title ?? stored.originalName ?? 'Community photo',
+        caption: meta.caption ?? null,
+        creatorHandle: meta.creatorHandle ?? null,
+        status: meta.status ?? 'PUBLISHED',
+        publishedAt: new Date(),
+        createdByEmail: actor.email,
+      },
+    });
+    await auditContent(this.prisma, actor, 'UPLOAD_COMMUNITY_PHOTO', 'MEDIA_ITEM', `Uploaded community photo "${item.title}"`, item.id);
     return itemView(item);
   }
 

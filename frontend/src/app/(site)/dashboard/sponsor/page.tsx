@@ -1,6 +1,8 @@
 import Link from "next/link";
-import { LuAward, LuBriefcase, LuGlobe, LuTicket } from "react-icons/lu";
+import { LuAward, LuBriefcase, LuGift, LuGlobe, LuMegaphone, LuTicket } from "react-icons/lu";
 import { requirePartnerDashboard } from "@/lib/groupPartnerData";
+import { authContext } from "@/lib/auth/session";
+import { api } from "@/lib/api";
 import { DashboardHeading, DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
 import { Badge, StatCard, buttonClasses } from "@/components/ui";
 
@@ -9,8 +11,11 @@ export const metadata = {
 };
 
 export default async function SponsorOverviewPage() {
-  const data = await requirePartnerDashboard("SPONSOR");
+  const [data, ctx] = await Promise.all([requirePartnerDashboard("SPONSOR"), authContext()]);
   const p = data.profile;
+  const subRes = ctx ? await api.partners.sponsorSubmissions(ctx) : null;
+  const offersCount = subRes?.success && subRes.data ? subRes.data.offers.length : 0;
+  const giveawaysCount = subRes?.success && subRes.data ? subRes.data.giveaways.length : 0;
 
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -26,7 +31,7 @@ export default async function SponsorOverviewPage() {
         actions={
           <Link href="/dashboard/sponsor/deliverables" className={buttonClasses({ variant: "primary", size: "md" })}>
             <LuAward className="h-4 w-4" aria-hidden />
-            View Deliverables &amp; VIP Passes
+            Offers, Giveaways &amp; Deliverables
           </Link>
         }
       />
@@ -35,6 +40,8 @@ export default async function SponsorOverviewPage() {
         <StatCard label="Sponsorship Tier" value={String(p.tierInterest ?? "—")} hint="Partnership level" icon={LuAward} />
         <StatCard label="Budget Band" value={String(p.budgetBand ?? "—")} hint="Committed package" icon={LuTicket} />
         <StatCard label="Industry" value={String(p.industry ?? "—")} hint="Brand category" icon={LuBriefcase} />
+        <StatCard label="Offers Submitted" value={String(offersCount)} hint="Sent to Admin" icon={LuMegaphone} />
+        <StatCard label="Giveaways" value={String(giveawaysCount)} hint="Pending / approved perks" icon={LuGift} />
         <StatCard label="Website" value={String(p.brandWebsite || "Not set")} hint="Public sponsor link" icon={LuGlobe} />
       </div>
 

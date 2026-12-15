@@ -101,7 +101,7 @@ export async function tagBibsAction(id: string, rows: Array<{ file: string; bibs
 
 export async function updateItemAction(
   id: string,
-  payload: { title?: string | null; caption?: string | null; bibNumbers?: string; status?: "PUBLISHED" | "HIDDEN"; section?: ApiGallerySection },
+  payload: { title?: string | null; caption?: string | null; creatorHandle?: string | null; bibNumbers?: string; status?: "PUBLISHED" | "HIDDEN"; section?: ApiGallerySection },
   adminPath = "/admin/media",
 ) {
   return call((ctx) => api.adminContent.updateItem(id, payload, ctx), "Could not save the change.", adminPath);
@@ -113,6 +113,16 @@ export async function deleteItemAction(id: string, adminPath = "/admin/media") {
 
 export async function addVideoLinkAction(payload: { url: string; title: string; caption?: string | null; section: ApiGallerySection }) {
   return call((ctx) => api.adminContent.addVideoLink(payload, ctx), "Could not add the video.", "/admin/media");
+}
+
+export async function addCommunityLinkAction(payload: {
+  url: string;
+  kind: "IMAGE" | "VIDEO";
+  title: string;
+  caption?: string | null;
+  creatorHandle?: string | null;
+}) {
+  return call((ctx) => api.adminContent.addCommunityLink(payload, ctx), "Could not add community highlight.", "/admin/media");
 }
 
 // ------------------------------------------------------------------ press releases

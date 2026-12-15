@@ -121,3 +121,85 @@ export async function updatePartnerProfileAction(payload: Record<string, unknown
   revalidatePartnerPaths();
   return { success: true };
 }
+
+// ---------- Sponsor Offers & Giveaways CRUD ----------
+
+export async function createSponsorOfferAction(payload: {
+  title: string;
+  offerCategory: string;
+  description: string;
+  estimatedValue?: string;
+}): Promise<ActionResult> {
+  const ctx = await authContext();
+  if (!ctx) return { success: false, error: SIGNED_OUT };
+  const res = await api.partners.createSponsorOffer(payload, ctx);
+  if (!res.success) return { success: false, error: res.error ?? "Could not create offer." };
+  revalidatePartnerPaths();
+  return { success: true };
+}
+
+export async function updateSponsorOfferAction(
+  id: string,
+  payload: { title?: string; offerCategory?: string; description?: string; estimatedValue?: string }
+): Promise<ActionResult> {
+  const ctx = await authContext();
+  if (!ctx) return { success: false, error: SIGNED_OUT };
+  const res = await api.partners.updateSponsorOffer(id, payload, ctx);
+  if (!res.success) return { success: false, error: res.error ?? "Could not update offer." };
+  revalidatePartnerPaths();
+  return { success: true };
+}
+
+export async function deleteSponsorOfferAction(id: string): Promise<ActionResult> {
+  const ctx = await authContext();
+  if (!ctx) return { success: false, error: SIGNED_OUT };
+  const res = await api.partners.deleteSponsorOffer(id, ctx);
+  if (!res.success) return { success: false, error: res.error ?? "Could not delete offer." };
+  revalidatePartnerPaths();
+  return { success: true };
+}
+
+export async function createSponsorGiveawayAction(payload: {
+  title: string;
+  distributionChannel: string;
+  quantity: string;
+  targetAudience?: string;
+  description: string;
+  couponCode?: string;
+}): Promise<ActionResult> {
+  const ctx = await authContext();
+  if (!ctx) return { success: false, error: SIGNED_OUT };
+  const res = await api.partners.createSponsorGiveaway(payload, ctx);
+  if (!res.success) return { success: false, error: res.error ?? "Could not create giveaway." };
+  revalidatePartnerPaths();
+  return { success: true };
+}
+
+export async function updateSponsorGiveawayAction(
+  id: string,
+  payload: {
+    title?: string;
+    distributionChannel?: string;
+    quantity?: string;
+    targetAudience?: string;
+    description?: string;
+    couponCode?: string;
+    isActive?: boolean;
+  }
+): Promise<ActionResult> {
+  const ctx = await authContext();
+  if (!ctx) return { success: false, error: SIGNED_OUT };
+  const res = await api.partners.updateSponsorGiveaway(id, payload, ctx);
+  if (!res.success) return { success: false, error: res.error ?? "Could not update giveaway." };
+  revalidatePartnerPaths();
+  return { success: true };
+}
+
+export async function deleteSponsorGiveawayAction(id: string): Promise<ActionResult> {
+  const ctx = await authContext();
+  if (!ctx) return { success: false, error: SIGNED_OUT };
+  const res = await api.partners.deleteSponsorGiveaway(id, ctx);
+  if (!res.success) return { success: false, error: res.error ?? "Could not delete giveaway." };
+  revalidatePartnerPaths();
+  return { success: true };
+}

@@ -84,9 +84,47 @@ export class AlbumListQueryDto {
 export class UpdateItemDto {
   @ApiPropertyOptional({ maxLength: 160 }) @IsOptional() @Transform(trimOrNull) @IsString() @MaxLength(160) title?: string | null;
   @ApiPropertyOptional({ maxLength: 500 }) @IsOptional() @Transform(trimOrNull) @IsString() @MaxLength(500) caption?: string | null;
+  @ApiPropertyOptional({ maxLength: 80 }) @IsOptional() @Transform(trimOrNull) @IsString() @MaxLength(80) creatorHandle?: string | null;
   @ApiPropertyOptional({ example: '101, 2045' }) @IsOptional() @IsString() @MaxLength(600) bibNumbers?: string;
   @ApiPropertyOptional({ enum: ['PUBLISHED', 'HIDDEN'] }) @IsOptional() @IsIn(['PUBLISHED', 'HIDDEN']) status?: 'PUBLISHED' | 'HIDDEN';
   @ApiPropertyOptional({ enum: GALLERY_SECTIONS }) @IsOptional() @IsIn(GALLERY_SECTIONS) section?: 'EVENT' | 'RACE_DAY';
+}
+
+export class CreateCommunityPostDto {
+  @ApiProperty({ example: 'https://www.instagram.com/reel/ABC123/', maxLength: 1000 })
+  @Transform(trim)
+  @IsString()
+  @Length(8, 1000)
+  url: string;
+
+  @ApiProperty({ enum: ['IMAGE', 'VIDEO'] })
+  @IsIn(['IMAGE', 'VIDEO'])
+  kind: 'IMAGE' | 'VIDEO';
+
+  @ApiProperty({ maxLength: 160 })
+  @Transform(trim)
+  @IsString()
+  @Length(2, 160)
+  title: string;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @Transform(trimOrNull)
+  @IsString()
+  @MaxLength(500)
+  caption?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 80, example: '@rajgir_runners' })
+  @IsOptional()
+  @Transform(trimOrNull)
+  @IsString()
+  @MaxLength(80)
+  creatorHandle?: string | null;
+
+  @ApiPropertyOptional({ enum: ['PUBLISHED', 'HIDDEN'] })
+  @IsOptional()
+  @IsIn(['PUBLISHED', 'HIDDEN'])
+  status?: 'PUBLISHED' | 'HIDDEN';
 }
 
 export class CreateVideoLinkDto {

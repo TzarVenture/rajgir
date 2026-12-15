@@ -1,32 +1,45 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LuArrowRight, LuCamera, LuDownload, LuNewspaper, LuVideo } from "react-icons/lu";
-import { AlbumGrid, PressList } from "@/components/content/MediaCards";
+import { LuArrowRight, LuCamera, LuDownload, LuNewspaper, LuSparkles, LuVideo } from "react-icons/lu";
+import { CommunityGrid } from "@/components/content/CommunityGrid";
+import { AlbumGrid, DownloadList, PressList } from "@/components/content/MediaCards";
+import { PhotoGallery } from "@/components/content/PhotoGallery";
 import { EmptyNote, PublicPage, SectionHeading } from "@/components/content/PublicPage";
 import { VideoGrid } from "@/components/content/VideoGrid";
 import { api } from "@/lib/api";
 
 export const metadata: Metadata = {
   title: "Media | Rajgir Marathon 2027",
-  description: "Press releases, official event photography, highlight videos and the press kit.",
+  description: "Press releases, community highlights, official event photography, highlight videos and the press kit.",
 };
 
 const SECTIONS = [
-  { href: "/media/press-releases", title: "Press Releases", description: "Official announcements and organiser statements.", Icon: LuNewspaper },
-  { href: "/media/photos", title: "Photos", description: "Official event photography.", Icon: LuCamera },
-  { href: "/media/videos", title: "Videos", description: "Highlights and race-day films.", Icon: LuVideo },
-  { href: "/media/downloads", title: "Press Kit", description: "Logos, fact sheets and photos for the press.", Icon: LuDownload },
+  { href: "#press", title: "Press Releases", description: "Official announcements and statements.", Icon: LuNewspaper },
+  { href: "#community", title: "Community (YT & IG)", description: "Creator reels, videos and runner photos.", Icon: LuSparkles },
+  { href: "#photos", title: "Photos", description: "Official event photography.", Icon: LuCamera },
+  { href: "#videos", title: "Videos", description: "Highlights and race-day films.", Icon: LuVideo },
+  { href: "#press-kit", title: "Press Kit", description: "Logos, fact sheets and downloads.", Icon: LuDownload },
 ] as const;
 
-/** Media hub: the latest press releases, albums and videos, all published from the admin console. */
+/** Media hub: press releases, community highlights, photos, videos and press kit stacked on one page. */
 export default async function MediaPage() {
   const res = await api.content.media();
   const data = res.success ? res.data : null;
-  const nothing = !data || (data.press.length === 0 && data.albums.length === 0 && data.videos.length === 0);
+  const photos = data?.photos ?? [];
+  const community = data?.community ?? [];
+  const pressKit = data?.pressKit ?? [];
+  const nothing =
+    !data ||
+    (data.press.length === 0 &&
+      community.length === 0 &&
+      data.albums.length === 0 &&
+      photos.length === 0 &&
+      data.videos.length === 0 &&
+      pressKit.length === 0);
 
   return (
-    <PublicPage crumbs={[{ label: "Home", href: "/" }, { label: "Media" }]} title="Media" description="Official photography, highlight videos and press announcements from the Rajgir Marathon." wide>
-      <nav aria-label="Media sections" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <PublicPage crumbs={[{ label: "Home", href: "/" }, { label: "Media" }]} title="Media" description="Press announcements, community YouTube & Instagram spotlights, official photography, videos and press kit." wide>
+      <nav aria-label="Media sections" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {SECTIONS.map(({ href, title, description, Icon }) => (
           <Link key={href} href={href} className="group flex items-start gap-3 rounded-card border border-charcoal-200 bg-white p-4 shadow-2xs transition hover:border-brand-red/40">
             <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-red/10 text-brand-red">
@@ -43,26 +56,41 @@ export default async function MediaPage() {
         ))}
       </nav>
 
-      {!res.success ? <EmptyNote>Media could not be loaded right now. Please try again in a moment.</EmptyNote> : nothing ? <EmptyNote>Photos, videos and press releases will appear here soon.</EmptyNote> : null}
+      {!res.success ? <EmptyNote>Media could not be loaded right now. Please try again in a moment.</EmptyNote> : nothing ? <EmptyNote>Photos, videos, community highlights and press releases will appear here soon.</EmptyNote> : null}
 
       {data && data.press.length > 0 ? (
-        <section className="space-y-4">
-          <SectionHeading title="Latest news" href="/media/press-releases" />
+        <section id="press" className="space-y-4 scroll-mt-24">
+          <SectionHeading title="Press Releases" href="/media/press-releases" />
           <PressList items={data.press} />
         </section>
       ) : null}
 
-      {data && data.albums.length > 0 ? (
-        <section className="space-y-4">
-          <SectionHeading title="Photo albums" href="/media/photos" />
-          <AlbumGrid albums={data.albums} basePath="/media/photos" />
+      {community.length > 0 ? (
+        <section id="community" className="space-y-4 scroll-mt-24">
+          <SectionHeading title="Community Spotlights (YouTube & Instagram)" />
+          <CommunityGrid items={community} />
+        </section>
+      ) : null}
+
+      {photos.length > 0 || (data && data.albums.length > 0) ? (
+        <section id="photos" className="space-y-4 scroll-mt-24">
+          <SectionHeading title="Official Photos" href="/media/photos" />
+          {photos.length > 0 ? <PhotoGallery photos={photos} label="Official event photos" /> : null}
+          {data && data.albums.length > 0 ? <AlbumGrid albums={data.albums} basePath="/media/photos" /> : null}
         </section>
       ) : null}
 
       {data && data.videos.length > 0 ? (
-        <section className="space-y-4">
+        <section id="videos" className="space-y-4 scroll-mt-24">
           <SectionHeading title="Videos" href="/media/videos" />
           <VideoGrid videos={data.videos} />
+        </section>
+      ) : null}
+
+      {pressKit.length > 0 ? (
+        <section id="press-kit" className="space-y-4 scroll-mt-24">
+          <SectionHeading title="Press Kit Downloads" href="/media/downloads" />
+          <DownloadList items={pressKit} />
         </section>
       ) : null}
     </PublicPage>

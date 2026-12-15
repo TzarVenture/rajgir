@@ -1,9 +1,20 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { LuCheck, LuX } from "react-icons/lu";
-import { adminApproveVolunteerAction, adminRejectVolunteerAction, adminReviewApplicationAction, adminReviewInfluencerAction, adminReviewQuotaAppealAction, adminReviewRunnerAppealAction } from "@/app/actions/adminOps";
-import type { ApiAdminApplications, ApiAdminRunnerAppeal, ApiQuotaAppeal, ApiVolunteer } from "@/lib/api";
+import { LuCheck, LuMessageSquare, LuTrash2, LuX } from "react-icons/lu";
+import {
+  adminApproveVolunteerAction,
+  adminDeleteSponsorGiveawayAction,
+  adminDeleteSponsorOfferAction,
+  adminRejectVolunteerAction,
+  adminReviewApplicationAction,
+  adminReviewInfluencerAction,
+  adminReviewQuotaAppealAction,
+  adminReviewRunnerAppealAction,
+  adminReviewSponsorGiveawayAction,
+  adminReviewSponsorOfferAction,
+} from "@/app/actions/adminOps";
+import type { ApiAdminApplications, ApiAdminRunnerAppeal, ApiAdminSponsorSubmissions, ApiQuotaAppeal, ApiVolunteer } from "@/lib/api";
 import type { AdminInfluencer } from "@/lib/admin/sectionData";
 import { Badge, Button, ChoiceChip } from "@/components/ui";
 import { AdminTable, EmptyRow, Panel, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
@@ -198,7 +209,7 @@ export function QuotaAppealsPanel({ appeals, types }: { appeals: ApiQuotaAppeal[
   );
 }
 
-type ApprovalTab = "all" | "partners" | "appeals" | "volunteers" | "influencers";
+type ApprovalTab = "all" | "partners" | "appeals" | "sponsor-items" | "volunteers" | "influencers";
 type ApprovalStatusFilter = "waiting" | "all";
 
 interface UnifiedApprovalItem {
@@ -214,6 +225,7 @@ interface UnifiedApprovalItem {
   isWaiting: boolean;
   onApprove: () => void;
   onReject: () => void;
+  onDelete?: () => void;
   approveDisabled?: boolean;
 }
 
@@ -221,12 +233,14 @@ interface UnifiedApprovalItem {
 export function ApprovalsSection({
   appeals,
   runnerAppeals = [],
+  sponsorSubmissions = { offers: [], giveaways: [] },
   applications,
   volunteers = [],
   influencers = [],
 }: {
   appeals: ApiQuotaAppeal[];
   runnerAppeals?: ApiAdminRunnerAppeal[];
+  sponsorSubmissions?: ApiAdminSponsorSubmissions;
   applications: ApiAdminApplications;
   volunteers?: ApiVolunteer[];
   influencers?: AdminInfluencer[];
@@ -358,18 +372,71 @@ export function ApprovalsSection({
         ),
     }));
 
-    return [...partnerItems, ...appealItems, ...runnerAppealItems, ...volunteerItems, ...influencerItems].sort((a, b) => {
+    const sponsorOfferItems: UnifiedApprovalItem[] = (sponsorSubmissions.offers ?? []).map((o) => ({
+      key: `sponsor-offer-${o.id}`,
+      category: "sponsor-items",
+      typeLabel: "Sponsor Offer",
+      title: `${o.brandName} — ${o.title}`,
+      subtitle: `[${o.offerCategory}] ${o.description}${o.estimatedValue ? ` • Value: ${o.estimatedValue}` : ""}`,
+      contactName: o.contact.fullName,
+      contactMeta: [o.contact.email, o.contact.phone].filter(Boolean).join(" | "),
+      submittedAt: o.createdAt,
+      status: o.status,
+      isWaiting: o.status === "PENDING" || o.status === "IN_DISCUSSION",
+      onApprove: () => run(() => adminReviewSponsorOfferAction(o.id, "approve"), `Approved offer "${o.title}".`),
+      onReject: () =>
+        confirmRun(
+          `Reject sponsor offer "${o.title}" from ${o.brandName}?`,
+          () => adminReviewSponsorOfferAction(o.id, "reject"),
+          `Rejected offer "${o.title}".`,
+        ),
+      onDelete: () =>
+        confirmRun(
+          `Delete sponsor offer "${o.title}" permanently?`,
+          () => adminDeleteSponsorOfferAction(o.id),
+          `Deleted offer "${o.title}".`,
+        ),
+    }));
+
+    const sponsorGiveawayItems: UnifiedApprovalItem[] = (sponsorSubmissions.giveaways ?? []).map((g) => ({
+      key: `sponsor-giveaway-${g.id}`,
+      category: "sponsor-items",
+      typeLabel: "Sponsor Giveaway",
+      title: `${g.brandName} — ${g.title}`,
+      subtitle: `[${g.distributionChannel}] Qty: ${g.quantity}${g.couponCode ? ` • Code: ${g.couponCode}` : ""} — ${g.description}`,
+      contactName: g.contact.fullName,
+      contactMeta: [g.contact.email, g.contact.phone].filter(Boolean).join(" | "),
+      submittedAt: g.createdAt,
+      status: g.status,
+      isWaiting: g.status === "PENDING" || g.status === "IN_DISCUSSION",
+      onApprove: () => run(() => adminReviewSponsorGiveawayAction(g.id, "approve", undefined, true), `Approved giveaway "${g.title}".`),
+      onReject: () =>
+        confirmRun(
+          `Reject giveaway "${g.title}" from ${g.brandName}?`,
+          () => adminReviewSponsorGiveawayAction(g.id, "reject"),
+          `Rejected giveaway "${g.title}".`,
+        ),
+      onDelete: () =>
+        confirmRun(
+          `Delete sponsor giveaway "${g.title}" permanently?`,
+          () => adminDeleteSponsorGiveawayAction(g.id),
+          `Deleted giveaway "${g.title}".`,
+        ),
+    }));
+
+    return [...partnerItems, ...appealItems, ...runnerAppealItems, ...sponsorOfferItems, ...sponsorGiveawayItems, ...volunteerItems, ...influencerItems].sort((a, b) => {
       const ta = a.submittedAt ? new Date(a.submittedAt).getTime() : 0;
       const tb = b.submittedAt ? new Date(b.submittedAt).getTime() : 0;
       return tb - ta;
     });
-  }, [applications, appeals, runnerAppeals, volunteers, influencers, run, confirmRun]);
+  }, [applications, appeals, runnerAppeals, sponsorSubmissions, volunteers, influencers, run, confirmRun]);
 
   const waitingByCategory = useMemo(
     () => ({
       all: items.filter((i) => i.isWaiting).length,
       partners: items.filter((i) => i.category === "partners" && i.isWaiting).length,
       appeals: items.filter((i) => i.category === "appeals" && i.isWaiting).length,
+      "sponsor-items": items.filter((i) => i.category === "sponsor-items" && i.isWaiting).length,
       volunteers: items.filter((i) => i.category === "volunteers" && i.isWaiting).length,
       influencers: items.filter((i) => i.category === "influencers" && i.isWaiting).length,
     }),
@@ -396,7 +463,8 @@ export function ApprovalsSection({
           [
             ["all", `All (${waitingByCategory.all})`],
             ["partners", `Partners & Groups (${waitingByCategory.partners})`],
-            ["appeals", `Quota Appeals (${waitingByCategory.appeals})`],
+            ["appeals", `Appeals (${waitingByCategory.appeals})`],
+            ["sponsor-items", `Sponsor Offers & Giveaways (${waitingByCategory["sponsor-items"]})`],
             ["volunteers", `Volunteers (${waitingByCategory.volunteers})`],
             ["influencers", `Influencers (${waitingByCategory.influencers})`],
           ] as const
@@ -440,16 +508,23 @@ export function ApprovalsSection({
               <StatusBadge status={item.status} />
             </td>
             <td className={td}>
-              {item.isWaiting ? (
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" variant="primary" icon={LuCheck} disabled={pending || item.approveDisabled} onClick={item.onApprove}>
-                    Approve
+              <div className="flex flex-wrap gap-2">
+                {item.isWaiting ? (
+                  <>
+                    <Button type="button" size="sm" variant="primary" icon={LuCheck} disabled={pending || item.approveDisabled} onClick={item.onApprove}>
+                      Approve
+                    </Button>
+                    <Button type="button" size="sm" variant="secondary" icon={LuX} disabled={pending} onClick={item.onReject}>
+                      Reject
+                    </Button>
+                  </>
+                ) : null}
+                {item.onDelete ? (
+                  <Button type="button" size="sm" variant="secondary" icon={LuTrash2} disabled={pending} onClick={item.onDelete}>
+                    Delete
                   </Button>
-                  <Button type="button" size="sm" variant="secondary" icon={LuX} disabled={pending} onClick={item.onReject}>
-                    Reject
-                  </Button>
-                </div>
-              ) : null}
+                ) : null}
+              </div>
             </td>
           </tr>
         ))}
@@ -470,17 +545,139 @@ const PARTNER_TABS = [
 
 type PartnerTab = (typeof PARTNER_TABS)[number][0];
 
-function renderPartnerView(tab: PartnerTab | "sponsors" | "vendors" | "hotels" | "tourism" | "schools" | "corporates", applications: ApiAdminApplications, appeals: ApiQuotaAppeal[]) {
+function SponsorSubmissionsAdminPanel({ sponsorSubmissions }: { sponsorSubmissions: ApiAdminSponsorSubmissions }) {
+  const { run, confirmRun, pending } = useAdminAction();
+  const [notes, setNotes] = useState<Record<string, string>>({});
+
+  return (
+    <div className="space-y-6">
+      <Panel title={`Sponsor Offers & Appeals (${sponsorSubmissions.offers.length})`}>
+        <AdminTable
+          columns={["Sponsor", "Offer Details", "Status & Note", "Actions"]}
+          isEmpty={sponsorSubmissions.offers.length === 0}
+          empty="No sponsor offers submitted yet."
+          caption="Sponsor offers"
+        >
+          {sponsorSubmissions.offers.map((o) => (
+            <tr key={o.id}>
+              <td className={td}>
+                <p className="font-semibold text-charcoal-900">{o.brandName}</p>
+                <p className="text-xs text-charcoal-500">{o.tierInterest} • {o.contact.email}</p>
+              </td>
+              <td className={td}>
+                <p className="font-semibold text-charcoal-900">{o.title}</p>
+                <p className="text-xs text-charcoal-600">[{o.offerCategory}]{o.estimatedValue ? ` • Est: ${o.estimatedValue}` : ""}</p>
+                <p className="mt-1 text-xs text-charcoal-700">{o.description}</p>
+              </td>
+              <td className={td}>
+                <StatusBadge status={o.status} />
+                <input
+                  type="text"
+                  value={notes[o.id] ?? o.adminNote ?? ""}
+                  onChange={(e) => setNotes((prev) => ({ ...prev, [o.id]: e.target.value }))}
+                  placeholder="Optional note to sponsor..."
+                  className="mt-2 w-full rounded-input border border-charcoal-200 px-2.5 py-1.5 text-xs"
+                />
+              </td>
+              <td className={td}>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button type="button" size="sm" variant="primary" icon={LuCheck} disabled={pending} onClick={() => run(() => adminReviewSponsorOfferAction(o.id, "approve", notes[o.id]), "Offer approved.")}>
+                    Approve
+                  </Button>
+                  <Button type="button" size="sm" variant="secondary" icon={LuMessageSquare} disabled={pending} onClick={() => run(() => adminReviewSponsorOfferAction(o.id, "discuss", notes[o.id]), "Marked for discussion.")}>
+                    Discuss
+                  </Button>
+                  <Button type="button" size="sm" variant="secondary" icon={LuX} disabled={pending} onClick={() => confirmRun(`Reject offer "${o.title}"?`, () => adminReviewSponsorOfferAction(o.id, "reject", notes[o.id]), "Offer rejected.")}>
+                    Reject
+                  </Button>
+                  <Button type="button" size="sm" variant="secondary" icon={LuTrash2} disabled={pending} onClick={() => confirmRun(`Delete offer "${o.title}" permanently?`, () => adminDeleteSponsorOfferAction(o.id), "Offer deleted.")}>
+                    Delete
+                  </Button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </AdminTable>
+      </Panel>
+
+      <Panel title={`Sponsor Giveaways & Runner Perks (${sponsorSubmissions.giveaways.length})`}>
+        <AdminTable
+          columns={["Sponsor", "Giveaway Details", "Status & Note", "Actions"]}
+          isEmpty={sponsorSubmissions.giveaways.length === 0}
+          empty="No sponsor giveaways submitted yet."
+          caption="Sponsor giveaways"
+        >
+          {sponsorSubmissions.giveaways.map((g) => (
+            <tr key={g.id}>
+              <td className={td}>
+                <p className="font-semibold text-charcoal-900">{g.brandName}</p>
+                <p className="text-xs text-charcoal-500">{g.tierInterest} • {g.contact.email}</p>
+              </td>
+              <td className={td}>
+                <p className="font-semibold text-charcoal-900">{g.title}</p>
+                <p className="text-xs text-charcoal-600">
+                  [{g.distributionChannel}] Qty: {g.quantity}
+                  {g.targetAudience ? ` • For: ${g.targetAudience}` : ""}
+                  {g.couponCode ? ` • Code: ${g.couponCode}` : ""}
+                </p>
+                <p className="mt-1 text-xs text-charcoal-700">{g.description}</p>
+              </td>
+              <td className={td}>
+                <StatusBadge status={g.status} />
+                <input
+                  type="text"
+                  value={notes[g.id] ?? g.adminNote ?? ""}
+                  onChange={(e) => setNotes((prev) => ({ ...prev, [g.id]: e.target.value }))}
+                  placeholder="Optional note to sponsor..."
+                  className="mt-2 w-full rounded-input border border-charcoal-200 px-2.5 py-1.5 text-xs"
+                />
+              </td>
+              <td className={td}>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button type="button" size="sm" variant="primary" icon={LuCheck} disabled={pending} onClick={() => run(() => adminReviewSponsorGiveawayAction(g.id, "approve", notes[g.id], true), "Giveaway approved.")}>
+                    Approve
+                  </Button>
+                  <Button type="button" size="sm" variant="secondary" icon={LuMessageSquare} disabled={pending} onClick={() => run(() => adminReviewSponsorGiveawayAction(g.id, "discuss", notes[g.id]), "Marked for discussion.")}>
+                    Discuss
+                  </Button>
+                  <Button type="button" size="sm" variant="secondary" icon={LuX} disabled={pending} onClick={() => confirmRun(`Reject giveaway "${g.title}"?`, () => adminReviewSponsorGiveawayAction(g.id, "reject", notes[g.id]), "Giveaway rejected.")}>
+                    Reject
+                  </Button>
+                  <Button type="button" size="sm" variant="secondary" icon={LuTrash2} disabled={pending} onClick={() => confirmRun(`Delete giveaway "${g.title}" permanently?`, () => adminDeleteSponsorGiveawayAction(g.id), "Giveaway deleted.")}>
+                    Delete
+                  </Button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </AdminTable>
+      </Panel>
+    </div>
+  );
+}
+
+function renderPartnerView(
+  tab: PartnerTab | "sponsors" | "vendors" | "hotels" | "tourism" | "schools" | "corporates",
+  applications: ApiAdminApplications,
+  appeals: ApiQuotaAppeal[],
+  sponsorSubmissions: ApiAdminSponsorSubmissions,
+) {
   switch (tab) {
     case "all":
       return (
         <div className="space-y-6">
           <ApplicationsPanel applications={applications} types={["corporate", "school", "sponsor", "vendor", "tourism"]} title="All partner & group accounts" defaultStatus="all" />
           <QuotaAppealsPanel appeals={appeals} types={["corporate", "school"]} />
+          <SponsorSubmissionsAdminPanel sponsorSubmissions={sponsorSubmissions} />
         </div>
       );
     case "sponsors":
-      return <ApplicationsPanel applications={applications} types={["sponsor"]} title="Sponsor directory" defaultStatus="all" />;
+      return (
+        <div className="space-y-6">
+          <ApplicationsPanel applications={applications} types={["sponsor"]} title="Sponsor directory" defaultStatus="all" />
+          <SponsorSubmissionsAdminPanel sponsorSubmissions={sponsorSubmissions} />
+        </div>
+      );
     case "vendors":
       return <ApplicationsPanel applications={applications} types={["vendor"]} title="Vendor directory" defaultStatus="all" />;
     case "hotels":
@@ -509,13 +706,15 @@ export function PartnerSection({
   slug,
   applications,
   appeals,
+  sponsorSubmissions = { offers: [], giveaways: [] },
 }: {
   slug: "partners" | "sponsors" | "vendors" | "hotels" | "tourism" | "schools" | "corporates";
   applications: ApiAdminApplications;
   appeals: ApiQuotaAppeal[];
+  sponsorSubmissions?: ApiAdminSponsorSubmissions;
 }) {
   const [tab, setTab] = useState<PartnerTab>("all");
-  if (slug !== "partners") return renderPartnerView(slug, applications, appeals);
+  if (slug !== "partners") return renderPartnerView(slug, applications, appeals, sponsorSubmissions);
 
   return (
     <div className="space-y-4">
@@ -526,7 +725,7 @@ export function PartnerSection({
           </ChoiceChip>
         ))}
       </div>
-      {renderPartnerView(tab, applications, appeals)}
+      {renderPartnerView(tab, applications, appeals, sponsorSubmissions)}
     </div>
   );
 }

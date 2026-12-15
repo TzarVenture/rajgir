@@ -123,7 +123,7 @@ function blankGps(tiff: Buffer): void {
 // Video links
 // ------------------------------------------------------------------------------------------------
 
-export type EmbedProvider = 'YOUTUBE' | 'VIMEO' | 'CLOUDFLARE';
+export type EmbedProvider = 'YOUTUBE' | 'VIMEO' | 'CLOUDFLARE' | 'INSTAGRAM';
 
 export interface ParsedEmbed {
   provider: EmbedProvider;
@@ -181,10 +181,34 @@ function youtube(id: string): ParsedEmbed {
   return { provider: 'YOUTUBE', id, url: `https://www.youtube.com/watch?v=${id}` };
 }
 
+/** Recognises Instagram post, reel and TV URLs (`instagram.com/p/...`, `/reel/...`, `/tv/...`). */
+export function parseInstagramUrl(raw: string): ParsedEmbed | null {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  const host = u.hostname.toLowerCase().replace(/^www\.|^m\./, '');
+  if (host !== 'instagram.com' && host !== 'instagr.am') return null;
+  const parts = u.pathname.split('/').filter(Boolean);
+  const kind = parts[0]?.toLowerCase();
+  const code = parts[1];
+  if (!kind || !code || !['p', 'reel', 'reels', 'tv'].includes(kind) || !/^[A-Za-z0-9_-]{4,64}$/.test(code)) return null;
+  const normalizedKind = kind === 'reels' ? 'reel' : kind;
+  return {
+    provider: 'INSTAGRAM',
+    id: `${normalizedKind}/${code}`,
+    url: `https://www.instagram.com/${normalizedKind}/${code}/`,
+  };
+}
+
 /** The address to put in an <iframe> (privacy-friendly YouTube domain). */
 export function embedUrl(provider: string | null, id: string | null): string | null {
   if (!provider || !id) return null;
   if (provider === 'YOUTUBE') return `https://www.youtube-nocookie.com/embed/${id}?rel=0`;
+  if (provider === 'INSTAGRAM') return `https://www.instagram.com/${id}/embed/`;
   if (provider === 'VIMEO') {
     const [vid, hash] = id.split(':');
     return `https://player.vimeo.com/video/${vid}${hash ? `?h=${hash}` : ''}`;

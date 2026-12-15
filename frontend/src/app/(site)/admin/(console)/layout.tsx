@@ -19,7 +19,7 @@ export default async function AdminConsoleLayout({ children }: Readonly<{ childr
       items={ADMIN_NAV.filter((item) => !item.hidden)}
       userName={user.name}
       roleLabel={roleLabel(user.role)}
-      headerTitle="Admin Console"
+      headerTitle=""
       footerText="Rajgir Marathon 2027 | Admin & Race Operations Console"
       logoHref="/admin/dashboard"
       publicSiteHref="/"

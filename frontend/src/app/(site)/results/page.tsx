@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LuArrowRight, LuAward, LuCamera, LuTrophy, LuVideo } from "react-icons/lu";
 import { AlbumGrid } from "@/components/content/MediaCards";
+import { PhotoGallery } from "@/components/content/PhotoGallery";
 import { EmptyNote, PublicPage, SectionHeading } from "@/components/content/PublicPage";
 import { RaceCards, ResultSearchForm } from "@/components/content/ResultsTable";
+import { StackedLeaderboard } from "@/components/content/StackedLeaderboard";
 import { VideoGrid } from "@/components/content/VideoGrid";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/content/format";
@@ -15,16 +17,17 @@ export const metadata: Metadata = {
 };
 
 const SECTIONS = [
-  { href: "/results/leaderboards", title: "Leaderboards", description: "Overall, gender and age-group rankings.", Icon: LuTrophy },
+  { href: "#leaderboards", title: "Leaderboards", description: "Overall, gender and age-group rankings.", Icon: LuTrophy },
   { href: "/results/certificates", title: "Certificates", description: "Find your result and print your certificate.", Icon: LuAward },
-  { href: "/results/photos", title: "Race Photos", description: "Find your race-day photos by bib number.", Icon: LuCamera },
-  { href: "/results/videos", title: "Race Videos", description: "Finish-line and highlight videos.", Icon: LuVideo },
+  { href: "#photos", title: "Race Photos", description: "Race-day photos and bib search.", Icon: LuCamera },
+  { href: "#videos", title: "Race Videos", description: "Finish-line and highlight videos.", Icon: LuVideo },
 ] as const;
 
-/** Results hub: published races, runner search, and race-day photos and videos. All published from the admin console. */
+/** Results hub: leaderboards, race-day photos and videos stacked one under another on one page. */
 export default async function ResultsPage() {
   const res = await api.content.results();
   const data = res.success ? res.data : null;
+  const photos = data?.photos ?? [];
 
   return (
     <PublicPage
@@ -51,30 +54,38 @@ export default async function ResultsPage() {
         ))}
       </nav>
 
-      <section className="space-y-4">
-        <SectionHeading title="Race results" href="/results/leaderboards" linkLabel="All leaderboards" />
+      <section id="leaderboards" className="space-y-4 scroll-mt-24">
+        <SectionHeading title="Official Leaderboards" href="/results/leaderboards" linkLabel="Full leaderboards" />
         {!data ? (
           <EmptyNote>Results could not be loaded right now. Please try again in a moment.</EmptyNote>
         ) : data.races.length === 0 ? (
           <EmptyNote>Official results are published here after race day ({formatDate(EVENT.raceDate)}).</EmptyNote>
         ) : (
-          <RaceCards races={data.races} />
+          <div className="space-y-6">
+            {data.leaderboards && data.leaderboards.length > 0 ? <StackedLeaderboard boards={data.leaderboards} /> : null}
+            <RaceCards races={data.races} />
+          </div>
         )}
       </section>
 
-      {data && data.albums.length > 0 ? (
-        <section className="space-y-4">
-          <SectionHeading title="Race-day photos" href="/results/photos" />
-          <AlbumGrid albums={data.albums} basePath="/results/photos" />
-        </section>
-      ) : null}
+      <section id="photos" className="space-y-4 scroll-mt-24">
+        <SectionHeading title="Race-Day Photos" href="/results/photos" linkLabel="Search by bib" />
+        {photos.length > 0 ? (
+          <PhotoGallery photos={photos} label="Race-day photos" />
+        ) : data && data.albums.length > 0 ? null : (
+          <EmptyNote>Race-day photos will be published here after the event.</EmptyNote>
+        )}
+        {data && data.albums.length > 0 ? <AlbumGrid albums={data.albums} basePath="/results/photos" /> : null}
+      </section>
 
-      {data && data.videos.length > 0 ? (
-        <section className="space-y-4">
-          <SectionHeading title="Race videos" href="/results/videos" />
+      <section id="videos" className="space-y-4 scroll-mt-24">
+        <SectionHeading title="Race Videos" href="/results/videos" linkLabel="All videos" />
+        {data && data.videos.length > 0 ? (
           <VideoGrid videos={data.videos} />
-        </section>
-      ) : null}
+        ) : (
+          <EmptyNote>Finish-line and highlight videos will appear here soon.</EmptyNote>
+        )}
+      </section>
     </PublicPage>
   );
 }

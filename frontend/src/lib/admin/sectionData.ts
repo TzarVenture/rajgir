@@ -3,6 +3,7 @@ import {
   type ApiAdminApplications,
   type ApiAdminOverview,
   type ApiAdminPermissionProfile,
+  type ApiAdminSponsorSubmissions,
   type ApiAdminUser,
   type ApiAuditLog,
   type ApiCmsBlock,
@@ -44,6 +45,7 @@ export interface AdminSectionData {
   incidents: ApiIncident[];
   appeals: ApiQuotaAppeal[];
   runnerAppeals: ApiAdminRunnerAppeal[];
+  sponsorSubmissions: ApiAdminSponsorSubmissions;
   applications: ApiAdminApplications;
   users: ApiAdminUser[];
   events: ApiEventCategoryConfig[];
@@ -75,6 +77,7 @@ export const EMPTY_OVERVIEW: ApiAdminOverview = {
 };
 
 export const EMPTY_APPLICATIONS: ApiAdminApplications = { corporates: [], schools: [], sponsors: [], vendors: [], tourism: [] };
+export const EMPTY_SPONSOR_SUBMISSIONS: ApiAdminSponsorSubmissions = { offers: [], giveaways: [] };
 
 const EMPTY: AdminSectionData = {
   overview: EMPTY_OVERVIEW,
@@ -85,6 +88,7 @@ const EMPTY: AdminSectionData = {
   incidents: [],
   appeals: [],
   runnerAppeals: [],
+  sponsorSubmissions: EMPTY_SPONSOR_SUBMISSIONS,
   applications: EMPTY_APPLICATIONS,
   users: [],
   events: [],
@@ -111,6 +115,7 @@ const LABELS: Record<AdminDataKey, string> = {
   incidents: "incidents",
   appeals: "quota appeals",
   runnerAppeals: "runner late-entry appeals",
+  sponsorSubmissions: "sponsor offers & giveaways",
   applications: "partner applications",
   users: "users",
   events: "race categories",
@@ -132,13 +137,13 @@ export const SECTION_DATA: Record<string, AdminDataKey[]> = {
   "check-ins": ["runners"],
   "live-race": ["incidents"],
   analytics: ["overview"],
-  approvals: ["appeals", "runnerAppeals", "applications", "volunteers", "influencers"],
+  approvals: ["appeals", "runnerAppeals", "sponsorSubmissions", "applications", "volunteers", "influencers"],
   events: ["events"],
   registrations: ["runners"],
   volunteers: ["volunteers"],
   payments: ["payments"],
-  partners: ["applications", "appeals"],
-  sponsors: ["applications"],
+  partners: ["applications", "appeals", "sponsorSubmissions"],
+  sponsors: ["applications", "sponsorSubmissions"],
   vendors: ["applications"],
   hotels: ["applications"],
   tourism: ["applications"],
@@ -176,6 +181,7 @@ const LOADERS: Record<Exclude<AdminDataKey, "runnersTotal">, Loader> = {
   incidents: (ctx) => wrap("incidents", api.admin.incidents(ctx)),
   appeals: (ctx) => wrap("appeals", api.admin.quotaAppeals(ctx)),
   runnerAppeals: (ctx) => wrap("runnerAppeals", api.admin.runnerAppeals(ctx)),
+  sponsorSubmissions: (ctx) => wrap("sponsorSubmissions", api.admin.sponsorSubmissions(ctx)),
   applications: (ctx) => wrap("applications", api.admin.applications(ctx)),
   users: (ctx) => wrap("users", api.admin.users(ctx, ADMIN_LIST_LIMIT)),
   events: (ctx) => wrap("events", api.admin.events(ctx)),
