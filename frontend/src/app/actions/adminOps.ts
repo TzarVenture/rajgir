@@ -212,14 +212,6 @@ export async function adminUpdatePaymentStatusAction(id: string, status: "CAPTUR
   return adminAction((ctx) => api.admin.updatePaymentStatus(id, status, ctx), "Could not update payment status.");
 }
 
-export async function adminCreateMediaAction(payload: { title: string; category: string; url: string; caption?: string }): Promise<ActionResult> {
-  return adminAction((ctx) => api.admin.createMedia(payload, ctx), "Could not add media asset.");
-}
-
-export async function adminToggleMediaAction(id: string, isPublished: boolean): Promise<ActionResult> {
-  return adminAction((ctx) => api.admin.toggleMedia(id, isPublished, ctx), "Could not change media visibility.");
-}
-
 export async function adminUpsertCmsAction(payload: { slug: string; title: string; section: string; content: string; isPublished: boolean }): Promise<ActionResult> {
   return adminAction((ctx) => api.admin.upsertCms(payload, ctx), "Could not save CMS block.");
 }

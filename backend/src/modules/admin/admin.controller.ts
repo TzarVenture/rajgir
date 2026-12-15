@@ -37,7 +37,7 @@ const typeOf = <T extends readonly string[]>(values: T) =>
 const uuid = new ParseUUIDPipe();
 
 function actorOf(auth: AuthContext): AdminActor {
-  return { id: auth.dbUser.id, email: auth.dbUser.email, role: auth.dbUser.role ?? Role.ORGANIZER };
+  return { id: auth.dbUser.id, email: auth.dbUser.email, role: auth.dbUser.role ?? Role.SUPER_ADMIN };
 }
 
 /**
@@ -46,7 +46,7 @@ function actorOf(auth: AuthContext): AdminActor {
  */
 @ApiTags('Admin')
 @ApiBearerAuth()
-@Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+@Roles(Role.SUPER_ADMIN)
 @Controller('admin')
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}

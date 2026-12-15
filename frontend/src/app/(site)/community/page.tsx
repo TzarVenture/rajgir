@@ -25,7 +25,6 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
 
   const canCreate =
     user.role === "TEAM_CAPTAIN" || user.role === "SCHOOL_COORDINATOR" || user.role === "CORPORATE_MANAGER";
-  const quota = canCreate && ctx ? await api.community.quota(ctx) : null;
 
   return (
     <div className="rd flex min-h-screen w-full flex-col bg-white text-[var(--rd-ink)]">
@@ -33,12 +32,11 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
       <main className="flex-1 bg-[var(--rd-soft)]">
         <div className="mx-auto w-full max-w-[1280px] px-4 pb-16 pt-5 sm:px-6 sm:pt-8 lg:px-8">
           <h1 className="text-[22px] font-semibold leading-8 tracking-[-0.02em] sm:text-[26px]">Community</h1>
-          <p className="mb-6 mt-1 max-w-2xl text-[14px] text-[var(--rd-text)]">Join a running club, school, or corporate community and chat with its members, or start one for your organization.</p>
+          <p className="mb-6 mt-1 max-w-2xl text-[14px] text-[var(--rd-text)]">Join a running club, school, or corporate community and chat with its members.</p>
           <CommunityHub
             communities={all?.data?.communities ?? []}
             mine={mine?.data ?? []}
             canCreate={canCreate}
-            quota={quota?.success ? (quota.data ?? null) : null}
             error={error}
             query={query}
             page={all?.data?.page ?? page}

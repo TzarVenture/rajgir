@@ -428,13 +428,11 @@ const ROLE_LABEL: Record<string, string> = {
   SPONSOR: "Sponsor",
   VENDOR: "Vendor",
   TOURISM_PARTNER: "Tourism partner",
-  ORGANIZER: "Organizer",
   SUPER_ADMIN: "Super admin",
 };
 const roleName = (r: string | null) => (r ? (ROLE_LABEL[r] ?? r) : "No role yet");
 
 const CREATABLE_ROLES = [
-  "ORGANIZER",
   "RUNNER",
   "VOLUNTEER",
   "INFLUENCER",
@@ -462,7 +460,7 @@ const EMPTY_CREATE_USER: CreateUserForm = {
   email: "",
   phone: "",
   password: "",
-  role: "ORGANIZER",
+  role: "RUNNER",
   designation: "Operations Admin",
 };
 
@@ -548,7 +546,7 @@ export function UsersSection({ users, currentUserId }: { users: ApiAdminUser[]; 
                 </p>
               </td>
               <td className={td}>
-                <Badge tone={u.role === "SUPER_ADMIN" || u.role === "ORGANIZER" ? "brand" : "neutral"}>{roleName(u.role)}</Badge>
+                <Badge tone={u.role === "SUPER_ADMIN" ? "brand" : "neutral"}>{roleName(u.role)}</Badge>
               </td>
               <td className={td}>
                 <StatusBadge status={u.status} />
@@ -613,7 +611,7 @@ export function UsersSection({ users, currentUserId }: { users: ApiAdminUser[]; 
                   phone: createForm.phone.trim() || undefined,
                   password: createForm.password,
                   role: createForm.role || undefined,
-                  designation: createForm.role === "ORGANIZER" ? createForm.designation.trim() || undefined : undefined,
+                  designation: createForm.role === "SUPER_ADMIN" ? createForm.designation.trim() || undefined : undefined,
                 }),
               "User created.",
               () => setCreateOpen(false),
@@ -649,7 +647,7 @@ export function UsersSection({ users, currentUserId }: { users: ApiAdminUser[]; 
               ))}
             </Select>
           </Field>
-          {createForm.role === "ORGANIZER" ? (
+          {createForm.role === "SUPER_ADMIN" ? (
             <Field htmlFor="usr-c-desig" label="Admin designation">
               <TextInput id="usr-c-desig" value={createForm.designation} onChange={(e) => setCreateForm((f) => ({ ...f, designation: e.target.value }))} />
             </Field>

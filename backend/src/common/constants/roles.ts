@@ -1,6 +1,6 @@
 import { Role } from '@prisma/client';
 
-export const STAFF_ROLES: Role[] = [Role.ORGANIZER, Role.SUPER_ADMIN];
+export const STAFF_ROLES: Role[] = [Role.SUPER_ADMIN];
 
 /** Plain-language names used in messages. */
 export const ROLE_LABELS: Record<Role, string> = {

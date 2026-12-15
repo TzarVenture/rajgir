@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LuArrowLeft, LuBan, LuCheck, LuCheckCheck, LuCircleAlert, LuClock, LuEraser, LuEllipsisVertical, LuFlag, LuHash, LuLock, LuReply, LuSearch, LuTrash2, LuUsers, LuVolume2, LuVolumeX, LuX } from "react-icons/lu";
+import { LuArrowLeft, LuBan, LuInfo, LuCheck, LuCheckCheck, LuCircleAlert, LuClock, LuEraser, LuEllipsisVertical, LuFlag, LuHash, LuLock, LuReply, LuSearch, LuTrash2, LuUsers, LuVolume2, LuVolumeX, LuX } from "react-icons/lu";
 import { chatApi } from "@/lib/chat/client";
 import type { ChatChannel, ChatMe, ChatMessage, ChatPerson } from "@/lib/chat/types";
 import Composer from "./Composer";
@@ -367,7 +368,15 @@ export default function ChatApp({ me }: { me: ChatMe }) {
                   ) : null
                 ) : active.kind === "COMMUNITY" ? (
                   <p className="truncate text-[13px] text-[var(--rd-mute)]">
-                    {active.memberCount ?? 0} {active.memberCount === 1 ? "member" : "members"} · Group chat
+                    {active.memberCount ?? 0} {active.memberCount === 1 ? "member" : "members"} ·{" "}
+                    {active.communityId ? (
+                      // Like tapping a group header: the community info lives on its own page, not in the chat.
+                      <Link href={`/community/${active.communityId}`} className="font-medium text-[var(--rd-accent)] hover:underline">
+                        Community info
+                      </Link>
+                    ) : (
+                      "Group chat"
+                    )}
                   </p>
                 ) : active.description ? (
                   <p className="truncate text-[13px] text-[var(--rd-mute)]">{active.description}</p>
@@ -395,6 +404,14 @@ export default function ChatApp({ me }: { me: ChatMe }) {
                         setMenuOpen(false);
                       }}
                     />
+                    {active.kind === "COMMUNITY" && active.communityId ? (
+                      <li role="none">
+                        <Link href={`/community/${active.communityId}`} role="menuitem" onClick={() => setMenuOpen(false)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-[14px] text-[var(--rd-ink)] hover:bg-[var(--rd-soft)]">
+                          <LuInfo className="h-4 w-4" aria-hidden />
+                          Community info
+                        </Link>
+                      </li>
+                    ) : null}
                     {active.kind === "DIRECT" && active.peer ? (
                       <>
                         <MenuItem

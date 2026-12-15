@@ -3,27 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import {
-  LuCalendar,
-  LuCheck,
-  LuCrown,
-  LuEllipsisVertical,
-  LuLink,
-  LuLock,
-  LuMapPin,
-  LuMegaphone,
-  LuMessageCircle,
-  LuSearch,
-  LuShieldCheck,
-  LuTarget,
-  LuUserPlus,
-  LuUsers,
-} from "react-icons/lu";
+import { LuCrown, LuEllipsisVertical, LuExternalLink, LuMessageCircle, LuSearch, LuShieldCheck, LuUserPlus } from "react-icons/lu";
 import {
   addCommunityMembersAction,
   decideJoinRequestAction,
   deleteCommunityAction,
-  leaveCommunityAction,
   loadEligibleCommunityRunnersAction,
   removeMemberAction,
   requestLimitIncreaseAction,
@@ -32,7 +16,7 @@ import {
 } from "@/app/actions/community";
 import ConfirmDialog from "@/components/chat/ConfirmDialog";
 import { InfoFields, infoError, type InfoValues } from "@/components/community/CommunityForm";
-import JoinDialog from "@/components/community/JoinDialog";
+import { CommunityHeader, CommunityTabs, MAX_LIMIT, accountRole, manageHref, plural, profileHref } from "@/components/community/CommunityParts";
 import RunnerPicker from "@/components/community/RunnerPicker";
 import { useCommunityLive } from "@/components/community/useCommunityLive";
 import {
@@ -55,270 +39,65 @@ import {
 } from "@/components/community/ui";
 import type { ApiCommunityDetail, ApiCommunityMember, ApiCommunityVisibility, ApiEligibleCommunityRunner, ApiJoinRequest } from "@/lib/api";
 
-export type CommunityTab = "about" | "members" | "requests" | "settings";
-
-/** Highest member limit an owner can ask for (the server enforces the same). */
-const MAX_LIMIT = 1000;
+export type ManageTab = "members" | "requests" | "settings";
 
 interface Props {
   community: ApiCommunityDetail;
-  /** Null when I am not a member. */
-  members: ApiCommunityMember[] | null;
-  /** Null unless I am the owner or an admin. */
-  requests: ApiJoinRequest[] | null;
+  members: ApiCommunityMember[];
+  requests: ApiJoinRequest[];
   loadError: string | null;
-  tab: CommunityTab;
+  tab: ManageTab;
   justCreated: boolean;
   /** Runners added when it was created (from ?added=). */
   added: number;
 }
 
-const accountRole = (role: string | null) => (role ? role.replace(/_/g, " ").toLowerCase() : "member");
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-export default function CommunityDetail({ community: c, members, requests, loadError, tab, justCreated, added }: Props) {
+/**
+ * Running one community, in the user panel: members, join requests and settings. Owners and admins only.
+ * Taking part (the chat, the member-facing profile) stays on /community and /chat.
+ */
+export default function CommunityManage({ community: c, members, requests, loadError, tab, justCreated, added }: Props) {
   const router = useRouter();
-  const [joining, setJoining] = useState(false);
-  const [leaving, setLeaving] = useState(false);
-  const [leaveError, setLeaveError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [busy, startTransition] = useTransition();
-
   // Requests, answers, removals, role changes and edits arrive live: re-read the page when one does.
   useCommunityLive(() => router.refresh());
 
-  const isOwner = c.myRole === "OWNER";
-  const isManager = isOwner || c.myRole === "ADMIN";
-  const isMember = c.myRole !== null;
   const seatsLeft = Math.max(c.maxMembers - c.memberCount, 0);
-
-  const tabs: Array<{ id: CommunityTab; label: string; badge?: number }> = [
-    { id: "about", label: "About" },
-    ...(isMember ? [{ id: "members" as const, label: "Members", badge: c.memberCount }] : []),
-    ...(isManager ? [{ id: "requests" as const, label: "Requests", badge: c.pendingRequests }] : []),
-    ...(isManager ? [{ id: "settings" as const, label: "Settings" }] : []),
+  const tabs: Array<{ id: ManageTab; label: string; badge?: number; urgent?: boolean }> = [
+    { id: "members", label: "Members", badge: c.memberCount },
+    { id: "requests", label: "Join requests", badge: c.pendingRequests, urgent: true },
+    { id: "settings", label: "Settings" },
   ];
-
-  async function share() {
-    const url = `${window.location.origin}/community/${c.id}`;
-    try {
-      if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
-        await navigator.share({ title: c.name, text: `Join ${c.name} on Rajgir Marathon`, url });
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // The person closed the share sheet, or the clipboard is blocked: nothing to do.
-    }
-  }
-
-  function leave() {
-    setLeaveError(null);
-    startTransition(async () => {
-      const res = await leaveCommunityAction(c.id);
-      if (!res.success) return setLeaveError(res.error ?? "Could not leave the community.");
-      router.push("/community");
-    });
-  }
 
   return (
     <div className="space-y-4 sm:space-y-6">
       {justCreated ? (
         <Alert tone="good">
-          Your community is ready and the group chat is open.{added > 0 ? ` ${plural(added, "runner")} from your roster joined.` : " Add runners from your roster in Members, or share the link if it is public."}
-        </Alert>
-      ) : null}
-      {c.frozen ? (
-        <Alert tone="bad">
-          Frozen by the organisers{c.frozenReason ? `: ${c.frozenReason}` : ""}. The group chat is read-only and no one new can join.
+          Your community is ready and the group chat is open.{added > 0 ? ` ${plural(added, "runner")} from your roster joined.` : " Add runners from your roster below, or share the link if it is public."}
         </Alert>
       ) : null}
       {loadError ? <Alert tone="bad">{loadError}</Alert> : null}
 
-      {/* Header: who the community is and what I can do here. */}
-      <header className="rounded-xl border border-[var(--rd-line)] bg-white p-4 sm:p-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex min-w-0 items-start gap-4">
-            <Avatar id={c.id} name={c.name} size="lg" />
-            <div className="min-w-0">
-              <h1 className="break-words text-[20px] font-semibold leading-7 tracking-[-0.01em] sm:text-[24px] sm:leading-8">{c.name}</h1>
-              <p className="mt-0.5 break-words text-[14px] text-[var(--rd-text)]">{c.clubName}</p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {c.visibility === "PRIVATE" ? (
-                  <Chip tone="ink">
-                    <LuLock className="h-3 w-3" aria-hidden /> Private
-                  </Chip>
-                ) : (
-                  <Chip tone="ink">Public</Chip>
-                )}
-                {c.adminsOnlyPost ? (
-                  <Chip tone="ink">
-                    <LuMegaphone className="h-3 w-3" aria-hidden /> Only admins send
-                  </Chip>
-                ) : null}
-                {c.frozen ? <Chip tone="bad">Frozen</Chip> : c.isFull ? <Chip tone="warn">Full</Chip> : null}
-                {isMember ? (
-                  <Chip tone="accent">
-                    {c.myRole === "OWNER" ? <LuCrown className="h-3 w-3" aria-hidden /> : c.myRole === "ADMIN" ? <LuShieldCheck className="h-3 w-3" aria-hidden /> : null}
-                    You: {roleLabel(c.myRole)}
-                  </Chip>
-                ) : null}
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 lg:flex lg:shrink-0 lg:flex-wrap lg:justify-end">
+      <CommunityHeader
+        community={c}
+        actions={
+          <>
             {c.channelId ? (
               <Link href={`/chat?c=${c.channelId}`} className={primary}>
                 <LuMessageCircle className="h-4 w-4" aria-hidden /> Open group chat
               </Link>
             ) : null}
-            {!isMember ? <JoinAction community={c} onRequest={() => setJoining(true)} /> : null}
-            {c.visibility === "PUBLIC" && !c.frozen ? (
-              <button type="button" onClick={() => void share()} className={secondary}>
-                {copied ? <LuCheck className="h-4 w-4" aria-hidden /> : <LuLink className="h-4 w-4" aria-hidden />}
-                {copied ? "Link copied" : "Share link"}
-              </button>
-            ) : null}
-            {isMember && !isOwner ? (
-              <button type="button" onClick={() => setLeaving(true)} className={dangerOutline}>
-                Leave community
-              </button>
-            ) : null}
-          </div>
-        </div>
+            <Link href={profileHref(c.id)} className={secondary}>
+              <LuExternalLink className="h-4 w-4" aria-hidden /> View community page
+            </Link>
+          </>
+        }
+      />
 
-        <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[var(--rd-line)] pt-4 text-[13px] sm:grid-cols-4">
-          <Stat icon={<LuUsers className="h-4 w-4" aria-hidden />} label="Members" value={`${c.memberCount} / ${c.maxMembers}`} />
-          <Stat icon={<LuMapPin className="h-4 w-4" aria-hidden />} label="City" value={c.city} />
-          <Stat icon={<LuShieldCheck className="h-4 w-4" aria-hidden />} label="Admins" value={c.adminCount === 0 ? "Owner only" : plural(c.adminCount, "admin")} />
-          <Stat icon={<LuCalendar className="h-4 w-4" aria-hidden />} label="Created" value={formatDate(c.createdAt)} />
-        </dl>
-      </header>
+      <CommunityTabs label="Manage community" tabs={tabs} active={tab} href={(id) => manageHref(c.id, id === "members" ? undefined : id)} />
 
-      {/* Tabs: links, so each one has its own URL (shareable, back button works). Scrolls sideways on narrow phones. */}
-      {tabs.length > 1 ? (
-        <nav aria-label="Community sections" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-          <ul className="flex min-w-max gap-1 border-b border-[var(--rd-line)]">
-            {tabs.map((t) => {
-              const active = t.id === tab;
-              return (
-                <li key={t.id}>
-                  <Link
-                    href={t.id === "about" ? `/community/${c.id}` : `/community/${c.id}?tab=${t.id}`}
-                    scroll={false}
-                    aria-current={active ? "page" : undefined}
-                    className={`-mb-px inline-flex h-11 items-center gap-2 border-b-2 px-2.5 text-[14px] font-medium transition sm:px-4 ${active ? "border-[var(--rd-accent)] text-[var(--rd-ink)]" : "border-transparent text-[var(--rd-mute)] hover:text-[var(--rd-ink)]"}`}
-                  >
-                    {t.label}
-                    {t.badge ? (
-                      <span className={`rounded-full px-1.5 text-[12px] leading-5 ${t.id === "requests" ? "bg-[var(--rd-accent)] text-white" : "hidden bg-[var(--rd-soft)] text-[var(--rd-text)] sm:inline"}`}>{t.badge}</span>
-                    ) : null}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-      ) : null}
-
-      {tab === "about" ? <AboutPanel community={c} /> : null}
-      {tab === "members" && members ? <MembersPanel community={c} members={members} /> : null}
-      {tab === "requests" && requests ? <RequestsPanel community={c} requests={requests} seatsLeft={seatsLeft} /> : null}
-      {tab === "settings" && isManager ? <SettingsPanel community={c} /> : null}
-
-      {joining ? <JoinDialog community={c} onClose={() => setJoining(false)} /> : null}
-      {leaving ? (
-        <ConfirmDialog
-          danger
-          title="Leave this community?"
-          message={leaveError ?? `You will lose access to the group chat for "${c.name}". ${c.visibility === "PUBLIC" ? "You can ask to join again later." : "Only the owner can add you back."}`}
-          confirmLabel={busy ? "Please wait..." : "Leave"}
-          onCancel={() => {
-            setLeaving(false);
-            setLeaveError(null);
-          }}
-          onConfirm={leave}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="flex items-center gap-1.5 text-[12px] text-[var(--rd-mute)]">
-        {icon}
-        {label}
-      </dt>
-      <dd className="mt-0.5 truncate font-medium text-[var(--rd-ink)]">{value}</dd>
-    </div>
-  );
-}
-
-function JoinAction({ community: c, onRequest }: { community: ApiCommunityDetail; onRequest: () => void }) {
-  if (c.myStatus === "PENDING")
-    return (
-      <span className={`${secondary} pointer-events-none`} aria-live="polite">
-        Request sent
-      </span>
-    );
-  if (c.frozen || c.isFull)
-    return (
-      <span className={`${secondary} pointer-events-none opacity-60`}>
-        {c.frozen ? "Not taking members" : "Community full"}
-      </span>
-    );
-  return (
-    <button type="button" onClick={onRequest} className={primary}>
-      <LuUserPlus className="h-4 w-4" aria-hidden /> {c.myStatus === "REJECTED" ? "Ask again" : "Request to join"}
-    </button>
-  );
-}
-
-// ---------- About ----------
-
-function AboutPanel({ community: c }: { community: ApiCommunityDetail }) {
-  const rows: Array<{ icon: React.ReactNode; label: string; value: string }> = [
-    { icon: <LuCrown className="h-4 w-4" aria-hidden />, label: "Owner", value: c.ownerName || c.clubName },
-    { icon: <LuMapPin className="h-4 w-4" aria-hidden />, label: "City", value: c.city },
-    ...(c.focus ? [{ icon: <LuTarget className="h-4 w-4" aria-hidden />, label: "Focus", value: c.focus }] : []),
-    {
-      icon: <LuLock className="h-4 w-4" aria-hidden />,
-      label: "Who can join",
-      value: c.visibility === "PUBLIC" ? "Anyone signed in can ask; requests are approved" : "Private: the organization adds its own runners",
-    },
-    { icon: <LuMegaphone className="h-4 w-4" aria-hidden />, label: "Who can send messages", value: c.adminsOnlyPost ? "Only the owner and admins" : "All members" },
-    { icon: <LuUsers className="h-4 w-4" aria-hidden />, label: "Member limit", value: `${c.maxMembers} (${c.memberCount} in)` },
-  ];
-  return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6">
-      <section className="rounded-xl border border-[var(--rd-line)] bg-white p-4 sm:p-6">
-        <h2 className="text-[15px] font-semibold">Description</h2>
-        <p className="mt-2 whitespace-pre-wrap break-words text-[14px] leading-6 text-[var(--rd-text)]">{c.description}</p>
-      </section>
-      <section className="rounded-xl border border-[var(--rd-line)] bg-white p-4 sm:p-6">
-        <h2 className="text-[15px] font-semibold">Details</h2>
-        <dl className="mt-3 space-y-3">
-          {rows.map((r) => (
-            <div key={r.label} className="flex gap-3 text-[13px]">
-              <dt className="mt-0.5 shrink-0 text-[var(--rd-mute)]" aria-label={r.label}>
-                {r.icon}
-              </dt>
-              <dd className="min-w-0">
-                <span className="block text-[12px] text-[var(--rd-mute)]">{r.label}</span>
-                <span className="block break-words text-[var(--rd-ink)]">{r.value}</span>
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <div className="mt-4">
-          <SeatBar used={c.memberCount} max={c.maxMembers} />
-        </div>
-      </section>
+      {tab === "members" ? <MembersPanel community={c} members={members} /> : null}
+      {tab === "requests" ? <RequestsPanel community={c} requests={requests} seatsLeft={seatsLeft} /> : null}
+      {tab === "settings" ? <SettingsPanel community={c} /> : null}
     </div>
   );
 }
@@ -917,7 +696,7 @@ function DangerZone({ community: c }: { community: ApiCommunityDetail }) {
     startTransition(async () => {
       const res = await deleteCommunityAction(c.id);
       if (!res.success) return setError(res.error ?? "Could not delete the community.");
-      router.push("/community");
+      router.push("/dashboard/communities");
     });
   }
 

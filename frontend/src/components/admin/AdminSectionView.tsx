@@ -7,7 +7,7 @@ import { AnalyticsSection, DashboardSection, ReportsSection, RevenueSection } fr
 import { RegistrationsSection } from "@/components/admin/sections/registrations";
 import { LiveRaceSection, VolunteersSection } from "@/components/admin/sections/operations";
 import { ApprovalsSection, InfluencersSection, PartnerSection } from "@/components/admin/sections/partners";
-import { CmsSection, MediaSection, NotificationsSection, SupportSection } from "@/components/admin/sections/content";
+import { CmsSection, NotificationsSection, SupportSection } from "@/components/admin/sections/content";
 import {
   AuditLogSection,
   EventsSection,
@@ -96,8 +96,6 @@ function Section({ slug, data, currentUserId }: { slug: string; data: AdminSecti
       return <EventsSection events={data.events} />;
     case "payments":
       return <PaymentsSection payments={data.payments} />;
-    case "media":
-      return <MediaSection media={data.media} />;
     case "cms":
       return <CmsSection cms={data.cms} />;
     case "notifications":

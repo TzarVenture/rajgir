@@ -46,12 +46,21 @@ type RunnerDetails = Pick<
 const RACE_CATEGORY_SELECT = { id: true, distance: true, title: true, isTimed: true, startTime: true, cutoffMinutes: true, minAge: true } satisfies Prisma.EventCategoryConfigSelect;
 type RaceCategorySummary = Prisma.EventCategoryConfigGetPayload<{ select: typeof RACE_CATEGORY_SELECT }>;
 
-/** What runner self-service reads return: the published result, race category, and the identity from users. */
+/** What runner self-service reads return: the result, race category, and the identity from users. */
 const RUNNER_READ_INCLUDE = {
   result: true,
   user: { select: IDENTITY_SELECT },
-  raceCategory: { select: RACE_CATEGORY_SELECT },
+  raceCategory: { select: { ...RACE_CATEGORY_SELECT, resultRelease: { select: { status: true } } } },
 } satisfies Prisma.RunnerRegistrationInclude;
+
+/**
+ * Results are entered and imported as a draft; a runner sees theirs (and their certificate unlocks) only once
+ * staff publish that race's results. The release flag itself is not part of the response.
+ */
+function withReleasedResult<T extends { result: unknown; raceCategory: RaceCategorySummary & { resultRelease: { status: string } | null } }>(row: T) {
+  const { resultRelease, ...raceCategory } = row.raceCategory;
+  return { ...row, raceCategory, result: resultRelease?.status === 'PUBLISHED' ? row.result : null };
+}
 
 function withRaceCategory<T extends { raceCategory: RaceCategorySummary }>(row: T): T & { distance: string; raceTitle: string } {
   return { ...row, distance: row.raceCategory.distance, raceTitle: row.raceCategory.title };
@@ -598,8 +607,8 @@ export class RunnersService {
       throw new NotFoundException('You do not have a runner registration.');
     }
     const active = (registrationNumber ? rows.find((r) => r.registrationNumber === registrationNumber) : undefined) ?? rows[0];
-    const mapped = rows.map((r) => withIdentity(withRaceCategory(hideQrUntilPaid(r))));
-    const primary = withIdentity(withRaceCategory(hideQrUntilPaid(active)));
+    const mapped = rows.map((r) => withIdentity(withRaceCategory(hideQrUntilPaid(withReleasedResult(r)))));
+    const primary = withIdentity(withRaceCategory(hideQrUntilPaid(withReleasedResult(active))));
     return { ...primary, registrations: mapped };
   }
 

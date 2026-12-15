@@ -13,7 +13,6 @@ export type RoleValue =
   | "SPONSOR"
   | "VENDOR"
   | "TOURISM_PARTNER"
-  | "ORGANIZER"
   | "SUPER_ADMIN";
 
 export type AccountTypeId = "individual" | "group" | "partner";
@@ -137,7 +136,6 @@ export const ACCOUNT_TYPES: AccountType[] = [
 const ALL_OPTIONS: RoleOption[] = ACCOUNT_TYPES.flatMap((type) => type.roles);
 
 const STAFF_LABELS: Record<string, string> = {
-  ORGANIZER: "Race Organizer",
   SUPER_ADMIN: "Super Administrator",
 };
 
@@ -185,7 +183,7 @@ export function dashboardPathForRole(value: string | null | undefined): string {
     case "partner":
       return "/dashboard/partner";
     default:
-      return value === "ORGANIZER" || value === "SUPER_ADMIN" ? "/admin/dashboard" : "/dashboard/individual";
+      return value === "SUPER_ADMIN" ? "/admin/dashboard" : "/dashboard/individual";
   }
 }
 

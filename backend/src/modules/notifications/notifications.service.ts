@@ -92,7 +92,7 @@ export class NotificationsService {
   async notifyAdmins(input: NotifyAdminsInput) {
     try {
       const admins = await this.prisma.user.findMany({
-        where: { role: { in: [Role.SUPER_ADMIN, Role.ORGANIZER] } },
+        where: { role: Role.SUPER_ADMIN },
         select: { id: true },
       });
       if (admins.length === 0) return { count: 0 };

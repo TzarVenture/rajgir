@@ -523,6 +523,8 @@ model EventCategoryConfig {
   updatedAt     DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
   registrations RunnerRegistration[]
   lateAppeals   RunnerLateAppeal[]
+  resultRelease ResultRelease?
+  mediaAlbums   MediaAlbum[]
 
   @@map("race_categories")
 }
@@ -966,4 +968,134 @@ model CommunityJoinRequest {
   @@unique([communityId, userId])
   @@index([communityId, status])
   @@map("community_join_requests")
+}
+
+// ---------------------------------------------------------------------------
+// RESULTS & MEDIA PUBLISHING (admin-controlled public content)
+// ---------------------------------------------------------------------------
+
+/// Draft until a staff member publishes; HIDDEN takes published content off the website without deleting it.
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  HIDDEN
+}
+
+/// Where a media item or album appears: EVENT = /media, RACE_DAY = /results (race photos/videos), PRESS_KIT = /media/downloads.
+enum MediaSection {
+  EVENT
+  RACE_DAY
+  PRESS_KIT
+}
+
+enum MediaKind {
+  IMAGE
+  VIDEO
+  DOCUMENT
+}
+
+/// UPLOAD = file in the public R2 bucket; EMBED = YouTube / Vimeo / Cloudflare Stream video; LINK = external URL (older assets).
+enum MediaSource {
+  UPLOAD
+  EMBED
+  LINK
+}
+
+/// A photo album (official event photography or race-day photos), published as a whole.
+model MediaAlbum {
+  id             String               @id @default(uuid()) @db.Uuid
+  slug           String               @unique @db.VarChar(100)
+  title          String               @db.VarChar(160)
+  description    String?              @db.VarChar(1000)
+  section        MediaSection         @default(EVENT)
+  raceCategoryId String?              @map("race_category_id") @db.Uuid
+  raceCategory   EventCategoryConfig? @relation(fields: [raceCategoryId], references: [id], onDelete: SetNull)
+  eventDate      DateTime?            @map("event_date") @db.Date
+  /// One of this album's items (no FK, to avoid a cycle); falls back to the first photo.
+  coverItemId    String?              @map("cover_item_id") @db.Uuid
+  status         ContentStatus        @default(DRAFT)
+  publishedAt    DateTime?            @map("published_at") @db.Timestamptz(6)
+  sortOrder      Int                  @default(0) @map("sort_order")
+  createdByEmail String?              @map("created_by_email") @db.VarChar(160)
+  updatedByEmail String?              @map("updated_by_email") @db.VarChar(160)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  items          MediaItem[]
+
+  @@index([section, status, publishedAt])
+  @@index([raceCategoryId])
+  @@map("media_albums")
+}
+
+/// One photo, video or document. Photos usually belong to an album; videos and press-kit files stand alone.
+model MediaItem {
+  id             String        @id @default(uuid()) @db.Uuid
+  albumId        String?       @map("album_id") @db.Uuid
+  album          MediaAlbum?   @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  section        MediaSection
+  kind           MediaKind
+  source         MediaSource
+  /// Key in the public R2 bucket (UPLOAD only); deleted from R2 when the item is deleted.
+  storageKey     String?       @unique @map("storage_key") @db.VarChar(300)
+  url            String        @db.VarChar(1000)
+  originalName   String?       @map("original_name") @db.VarChar(200)
+  mime           String?       @db.VarChar(100)
+  bytes          Int?
+  title          String?       @db.VarChar(160)
+  caption        String?       @db.VarChar(500)
+  /// EMBED only: YOUTUBE | VIMEO | CLOUDFLARE and the provider's video id.
+  embedProvider  String?       @map("embed_provider") @db.VarChar(16)
+  embedId        String?       @map("embed_id") @db.VarChar(160)
+  /// Race photos: the bib numbers seen in the photo, for "find my photos".
+  bibNumbers     String[]      @default([]) @map("bib_numbers")
+  sortOrder      Int           @default(0) @map("sort_order")
+  status         ContentStatus @default(PUBLISHED)
+  publishedAt    DateTime?     @map("published_at") @db.Timestamptz(6)
+  createdByEmail String?       @map("created_by_email") @db.VarChar(160)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([albumId, sortOrder])
+  @@index([section, kind, status])
+  @@index([bibNumbers], type: Gin)
+  @@map("media_items")
+}
+
+/// An official announcement. Public once PUBLISHED and publishedAt has passed (a future date schedules it).
+model PressRelease {
+  id             String        @id @default(uuid()) @db.Uuid
+  slug           String        @unique @db.VarChar(140)
+  title          String        @db.VarChar(200)
+  summary        String        @db.VarChar(500)
+  body           String
+  coverKey       String?       @map("cover_key") @db.VarChar(300)
+  coverUrl       String?       @map("cover_url") @db.VarChar(1000)
+  attachmentKey  String?       @map("attachment_key") @db.VarChar(300)
+  attachmentUrl  String?       @map("attachment_url") @db.VarChar(1000)
+  attachmentName String?       @map("attachment_name") @db.VarChar(200)
+  status         ContentStatus @default(DRAFT)
+  publishedAt    DateTime?     @map("published_at") @db.Timestamptz(6)
+  createdByEmail String?       @map("created_by_email") @db.VarChar(160)
+  updatedByEmail String?       @map("updated_by_email") @db.VarChar(160)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, publishedAt])
+  @@map("press_releases")
+}
+
+/// Whether a race's results are on the website. Results are entered or imported as a draft; runners and the
+/// public see them (leaderboards, result pages, certificates) only once staff publish the race.
+model ResultRelease {
+  id               String              @id @default(uuid()) @db.Uuid
+  raceCategoryId   String              @unique @map("race_category_id") @db.Uuid
+  raceCategory     EventCategoryConfig @relation(fields: [raceCategoryId], references: [id], onDelete: Restrict)
+  status           ContentStatus       @default(DRAFT)
+  publishedAt      DateTime?           @map("published_at") @db.Timestamptz(6)
+  publishedByEmail String?             @map("published_by_email") @db.VarChar(160)
+  note             String?             @db.VarChar(300)
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("result_releases")
 }

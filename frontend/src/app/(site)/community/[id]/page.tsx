@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { LuArrowLeft } from "react-icons/lu";
 import SiteHeader from "@/components/layout/SiteHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
-import CommunityDetail, { type CommunityTab } from "@/components/community/CommunityDetail";
+import CommunityProfile, { type ProfileTab } from "@/components/community/CommunityProfile";
 import { api } from "@/lib/api";
 import { authContext, requireUser } from "@/lib/auth/session";
 
@@ -13,11 +13,11 @@ export const metadata: Metadata = {
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TABS: CommunityTab[] = ["about", "members", "requests", "settings"];
 
 /**
- * One community's info page, like a group chat's "Group info": about, members, join requests and settings.
- * Members and managers get their data loaded here, so a live refresh re-reads everything in one go.
+ * One community as members and visitors see it: about, members, join, leave, and the way into the chat.
+ * Managing it (members, requests, settings) lives in the user panel at /dashboard/communities/[id];
+ * old links to the manager tabs here are sent there.
  */
 export default async function CommunityPage({
   params,
@@ -30,6 +30,16 @@ export default async function CommunityPage({
   const query = await searchParams;
   await requireUser(`/community/${id}`);
   if (!UUID.test(id)) notFound();
+
+  // Links from before the split (notifications, bookmarks): the manager tabs moved to the panel.
+  if (query.tab === "requests" || query.tab === "settings" || query.created === "1") {
+    const qs = new URLSearchParams();
+    if (query.tab === "requests" || query.tab === "settings") qs.set("tab", query.tab);
+    if (query.created === "1") qs.set("created", "1");
+    if (query.added) qs.set("added", query.added);
+    redirect(`/dashboard/communities/${id}${qs.size ? `?${qs}` : ""}`);
+  }
+
   const ctx = await authContext();
   if (!ctx) notFound();
 
@@ -46,28 +56,16 @@ export default async function CommunityPage({
   }
   const community = detail.data;
   const isMember = community.myRole !== null;
-  const isManager = community.myRole === "OWNER" || community.myRole === "ADMIN";
-
-  const [members, requests] = await Promise.all([
-    isMember ? api.community.members(id, ctx) : Promise.resolve(null),
-    isManager ? api.community.requests(id, ctx) : Promise.resolve(null),
-  ]);
-
-  const wanted = TABS.includes(query.tab as CommunityTab) ? (query.tab as CommunityTab) : "about";
-  // Tabs someone cannot use fall back to About.
-  const tab: CommunityTab = (wanted === "members" && !isMember) || ((wanted === "requests" || wanted === "settings") && !isManager) ? "about" : wanted;
-  const added = Math.max(Number.parseInt(query.added ?? "0", 10) || 0, 0);
+  const members = isMember ? await api.community.members(id, ctx) : null;
+  const tab: ProfileTab = query.tab === "members" && isMember ? "members" : "about";
 
   return (
     <Shell>
-      <CommunityDetail
+      <CommunityProfile
         community={community}
         members={members?.data ?? null}
-        requests={requests?.data ?? null}
-        loadError={members && !members.success ? (members.error ?? "Members could not be loaded.") : requests && !requests.success ? (requests.error ?? "Requests could not be loaded.") : null}
+        loadError={members && !members.success ? (members.error ?? "Members could not be loaded.") : null}
         tab={tab}
-        justCreated={query.created === "1"}
-        added={added}
       />
     </Shell>
   );

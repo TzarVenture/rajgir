@@ -38,7 +38,7 @@ export class NotificationsController {
   }
 
   @Get('admin-feed')
-  @Roles(Role.SUPER_ADMIN, Role.ORGANIZER)
+  @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'List platform-wide notifications for Super Admin / Organizer' })
   listAdminFeed(@CurrentUser() auth: AuthContext, @Query('limit') limit?: string) {
     const parsedLimit = limit ? Number.parseInt(limit, 10) : undefined;
@@ -48,7 +48,7 @@ export class NotificationsController {
   }
 
   @Patch('admin-feed/read-all')
-  @Roles(Role.SUPER_ADMIN, Role.ORGANIZER)
+  @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'Mark all platform admin feed notifications as read' })
   markAdminFeedReadAll(@CurrentUser() auth: AuthContext) {
     return this.notifications.markAdminFeedReadAll(auth.dbUser.id);

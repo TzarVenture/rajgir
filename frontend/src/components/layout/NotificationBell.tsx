@@ -83,7 +83,7 @@ export function NotificationBell({
     if (open) void loadNotifications();
   }, [open, loadNotifications]);
 
-  const all = role === "ORGANIZER" || role === "SUPER_ADMIN" ? "/admin/notifications" : "/dashboard/notifications";
+  const all = role === "SUPER_ADMIN" ? "/admin/notifications" : "/dashboard/notifications";
   const visible = items.filter((i) => matchesTab(i.category, tab));
 
   const handleMarkAllRead = async () => {

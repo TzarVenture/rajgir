@@ -39,7 +39,6 @@ export const ADMIN_NAV: DashNavItem[] = [
     ["events", "Events", "flag", "Edit races, categories, fees, capacity and dates."],
     ["registrations", "Registrations", "registration", "Search, verify, edit and export registrations; filter today's sign-ups, allot bibs and track kit check-ins."],
     ["volunteers", "Volunteers", "heart", "Approve volunteers, assign stations and track attendance."],
-    ["media", "Media", "camera", "Media accreditation, press releases and assets."],
   ]),
   ...group("Partners & Commerce")([
     ["payments", "Payments", "payment", "Transactions, refunds, reconciliation and GST invoices."],
@@ -54,6 +53,10 @@ export const ADMIN_NAV: DashNavItem[] = [
   ]),
   ...group("Content & Communication")([
     ["cms", "CMS", "document", "Pages, blocks, banners, blog, news and media library."],
+    ["results", "Results", "trophy", "Import timing sheets, correct results and publish each race to the Results page."],
+    ["media", "Media Gallery", "camera", "Photo albums (event and race day, bib tagging) and videos for the Media and Results pages."],
+    ["press-releases", "Press Releases", "news", "Write, schedule and publish press releases."],
+    ["press-kit", "Press Kit", "download", "Logos, fact sheets and photos for journalists to download."],
     ["notifications", "Notifications", "bell", "In-app broadcasts and platform activity."],
     ["support", "Support Tickets", "help", "Support inbox and ticket assignment."],
     ["chat-reports", "Chat Reports", "chat", "Reported chats with the saved messages; warn or suspend the account."],

@@ -20,7 +20,7 @@ const STATUS: Record<string, { label: string; tone: BadgeTone }> = {
   SUSPENDED: { label: "Suspended", tone: "error" },
 };
 
-const STAFF = new Set(["ORGANIZER", "SUPER_ADMIN"]);
+const STAFF = new Set(["SUPER_ADMIN"]);
 
 function Ico({ name, className = "h-5 w-5 text-charcoal-500" }: { name: keyof typeof NAV_ICONS; className?: string }) {
   const Icon = NAV_ICONS[name];

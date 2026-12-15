@@ -13,6 +13,8 @@ const USERS = [
   // A team captain who owns a community, and a signed-in outsider (community e2e test).
   { id: "u-captain", email: "captain@example.com", password: "correct-horse", firstName: "Kiran", lastName: "Captain", phone: "9876543214", role: "TEAM_CAPTAIN", status: "ACTIVE", emailVerified: true },
   { id: "u-outsider", email: "outsider@example.com", password: "correct-horse", firstName: "Tara", lastName: "Outsider", phone: "9876543215", role: "RUNNER", status: "ACTIVE", emailVerified: true },
+  // A Super Admin (results & media publishing e2e test).
+  { id: "u-admin", email: "admin@example.com", password: "correct-horse", firstName: "Meera", lastName: "Admin", phone: "9876543216", role: "SUPER_ADMIN", status: "ACTIVE", emailVerified: true },
 ];
 
 /**
@@ -45,7 +47,11 @@ export function startMockApi(options = {}) {
     const path = url.pathname.replace(/^\/api\/v1/, "");
     let raw = "";
     for await (const chunk of req) raw += chunk;
-    const body = raw ? JSON.parse(raw) : {};
+    // JSON bodies are parsed; anything else (a multipart upload) is left as an empty object.
+    let body = {};
+    try {
+      body = raw ? JSON.parse(raw) : {};
+    } catch {}
     const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
     const send = (status, payload) => {
       res.writeHead(status, { "content-type": "application/json" });
@@ -65,6 +71,8 @@ export function startMockApi(options = {}) {
     if (path === "/auth/config") return send(200, { requireEmailVerification: true });
     // Public race categories (GET /events), as the API serves them from the race_categories table.
     if (path === "/events" && req.method === "GET") return send(200, options.events ?? []);
+    // Extra public routes (no sign-in), e.g. the published results and media.
+    if (options.publicRoutes && (await options.publicRoutes({ req, path, url, body, send }))) return;
 
     if (path === "/auth/login" && req.method === "POST") {
       const user = USERS.find((u) => u.email === String(body.identifier).toLowerCase() || u.phone === body.identifier);

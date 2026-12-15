@@ -5,125 +5,19 @@ import Link from "next/link";
 import { LuCheckCheck, LuPlus } from "react-icons/lu";
 import { markAdminFeedReadAllAction } from "@/app/actions/notifications";
 import {
-  adminCreateMediaAction,
   adminCreateNotificationAction,
   adminSendNotificationAction,
   adminCreateSupportAction,
-  adminToggleMediaAction,
   adminUpdateSupportAction,
   adminUpsertCmsAction,
 } from "@/app/actions/adminOps";
-import type { ApiCmsBlock, ApiMediaAsset, ApiNotificationCampaign, ApiNotificationFeed, ApiSupportTicket } from "@/lib/api";
+import type { ApiCmsBlock, ApiNotificationCampaign, ApiNotificationFeed, ApiSupportTicket } from "@/lib/api";
 import { Badge, Button, Checkbox, ChoiceChip, Field, Modal, Notice, Select, TextInput, Textarea } from "@/components/ui";
 import { AdminTable, EmptyRow, FormActions, Panel, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
 
 /** Said plainly on pages whose records are not yet wired to the public site or a delivery service. */
 function RecordsOnly({ children }: { children: React.ReactNode }) {
   return <Notice tone="info">{children}</Notice>;
-}
-
-// ------------------------------------------------------------------------------------------------
-// Media
-// ------------------------------------------------------------------------------------------------
-
-const MEDIA_CATEGORIES = ["PHOTO", "VIDEO", "PRESS_RELEASE", "LOGO", "DOCUMENT"];
-const EMPTY_MEDIA = { title: "", category: "PHOTO", url: "", caption: "" };
-
-export function MediaSection({ media }: { media: ApiMediaAsset[] }) {
-  const { run, pending } = useAdminAction();
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState(EMPTY_MEDIA);
-  const [search, setSearch] = useState("");
-  const rows = media.filter((m) => matches(search, m.title, m.category, m.caption, m.url));
-
-  return (
-    <div className="space-y-4">
-      <RecordsOnly>Media assets are kept here for the team. They are not shown on the public website yet.</RecordsOnly>
-      <Toolbar search={search} onSearch={setSearch} placeholder="Search title, category, caption...">
-        <Button
-          type="button"
-          size="sm"
-          variant="primary"
-          icon={LuPlus}
-          onClick={() => {
-            setForm(EMPTY_MEDIA);
-            setOpen(true);
-          }}
-        >
-          Add media
-        </Button>
-      </Toolbar>
-      <AdminTable columns={["Title", "Category", "Link", "Visibility", "Added", "Actions"]} isEmpty={rows.length === 0} empty="No media assets yet." caption="Media assets">
-        {rows.map((m) => (
-          <tr key={m.id}>
-            <td className={td}>
-              <p className="font-semibold text-charcoal-900">{m.title}</p>
-              {m.caption ? <p className="text-xs text-charcoal-500">{m.caption}</p> : null}
-            </td>
-            <td className={td}>
-              <Badge tone="neutral">{m.category.replace(/_/g, " ").toLowerCase()}</Badge>
-            </td>
-            <td className={`${td} max-w-xs`}>
-              <a href={m.url} target="_blank" rel="noopener noreferrer nofollow" className="block truncate font-mono text-xs text-brand-red hover:underline">
-                {m.url}
-              </a>
-            </td>
-            <td className={td}>
-              <StatusBadge status={m.isPublished ? "PUBLISHED" : "DRAFT"} label={m.isPublished ? "Published" : "Hidden"} />
-            </td>
-            <td className={`${td} text-xs text-charcoal-600`}>{formatDateTime(m.createdAt)}</td>
-            <td className={td}>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={pending}
-                onClick={() => run(() => adminToggleMediaAction(m.id, !m.isPublished), m.isPublished ? `"${m.title}" hidden.` : `"${m.title}" published.`)}
-              >
-                {m.isPublished ? "Hide" : "Publish"}
-              </Button>
-            </td>
-          </tr>
-        ))}
-      </AdminTable>
-
-      <Modal open={open} onClose={() => setOpen(false)} title="Add media">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            run(
-              () => adminCreateMediaAction({ title: form.title.trim(), category: form.category, url: form.url.trim(), caption: form.caption.trim() || undefined }),
-              "Media added.",
-              () => setOpen(false),
-            );
-          }}
-          className="space-y-3"
-        >
-          <Field htmlFor="md-title" label="Title" required>
-            <TextInput id="md-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required maxLength={160} />
-          </Field>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field htmlFor="md-cat" label="Category" required>
-              <Select id="md-cat" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                {MEDIA_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c.replace(/_/g, " ").toLowerCase()}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field htmlFor="md-url" label="Link (https://...)" required>
-              <TextInput id="md-url" type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} required pattern="https?://.+" />
-            </Field>
-          </div>
-          <Field htmlFor="md-caption" label="Caption">
-            <TextInput id="md-caption" value={form.caption} onChange={(e) => setForm({ ...form, caption: e.target.value })} maxLength={300} />
-          </Field>
-          <FormActions onCancel={() => setOpen(false)} submitLabel="Add media" pending={pending} />
-        </form>
-      </Modal>
-    </div>
-  );
 }
 
 // ------------------------------------------------------------------------------------------------

@@ -278,6 +278,11 @@ function get<T>(endpoint: string, ctx: CallContext) {
   return request<T>(endpoint, { headers: contextHeaders(ctx), cache: "no-store" });
 }
 
+/** Public, cacheable read: up to 60 s old, refreshed at once when staff change content (CONTENT_CACHE_TAG). */
+function publicGet<T>(endpoint: string) {
+  return request<T>(endpoint, { next: { revalidate: 60, tags: [CONTENT_CACHE_TAG] } });
+}
+
 async function request<T>(
   endpoint: string,
   options: RequestInit = {}
@@ -807,11 +812,6 @@ export const api = {
       post<ApiPaymentTransaction>("admin/payments", payload, ctx),
     updatePaymentStatus: (id: string, status: "CAPTURED" | "PENDING" | "REFUNDED", ctx: CallContext) =>
       send<ApiPaymentTransaction>("PATCH", `admin/payments/${id}/status`, { status }, ctx),
-    media: (ctx: CallContext) => get<ApiMediaAsset[]>("admin/media", ctx),
-    createMedia: (payload: { title: string; category: string; url: string; caption?: string }, ctx: CallContext) =>
-      post<ApiMediaAsset>("admin/media", payload, ctx),
-    toggleMedia: (id: string, isPublished: boolean, ctx: CallContext) =>
-      send<ApiMediaAsset>("PATCH", `admin/media/${id}`, { isPublished }, ctx),
     cms: (ctx: CallContext) => get<ApiCmsBlock[]>("admin/cms", ctx),
     upsertCms: (payload: { slug: string; title: string; section: string; content: string; isPublished: boolean }, ctx: CallContext) =>
       post<ApiCmsBlock>("admin/cms", payload, ctx),
@@ -836,6 +836,91 @@ export const api = {
     settings: (ctx: CallContext) => get<ApiPlatformSetting[]>("admin/settings", ctx),
     upsertSetting: (payload: { key: string; value: string; category?: string; description?: string }, ctx: CallContext) =>
       post<ApiPlatformSetting>("admin/settings", payload, ctx),
+  },
+
+  /** Published results, photos, videos and press for the public site (cached 60 s; admin changes refresh at once). */
+  content: {
+    media: () => publicGet<ApiMediaHighlights>("content/media"),
+    results: () => publicGet<ApiResultsHighlights>("content/results"),
+    albums: (section: ApiGallerySection, page = 1) => publicGet<ApiPaged<ApiPublicAlbum>>(`content/albums?section=${section}&page=${page}`),
+    album: (slug: string) => publicGet<ApiPublicAlbumDetail>(`content/albums/${encodeURIComponent(slug)}`),
+    videos: (section: ApiGallerySection, page = 1) => publicGet<ApiPaged<ApiPublicMediaItem>>(`content/videos?section=${section}&page=${page}`),
+    photosByBib: (bib: string) => publicGet<{ bib: string; items: Array<ApiPublicMediaItem & { album: { slug: string; title: string } | null }> }>(`content/photos/by-bib/${encodeURIComponent(bib)}`),
+    pressKit: () => publicGet<{ items: ApiPublicMediaItem[] }>("content/press-kit"),
+    pressList: (page = 1) => publicGet<ApiPaged<ApiPublicPressSummary>>(`content/press?page=${page}`),
+    press: (slug: string) => publicGet<ApiPublicPressRelease>(`content/press/${encodeURIComponent(slug)}`),
+    leaderboard: (distance: string, query: { gender?: "M" | "F"; ageCategory?: string; q?: string; page?: number } = {}) => {
+      const params = new URLSearchParams();
+      if (query.gender) params.set("gender", query.gender);
+      if (query.ageCategory) params.set("ageCategory", query.ageCategory);
+      if (query.q) params.set("q", query.q);
+      if (query.page && query.page > 1) params.set("page", String(query.page));
+      const qs = params.toString();
+      return publicGet<ApiLeaderboard>(`content/results/${encodeURIComponent(distance)}${qs ? `?${qs}` : ""}`);
+    },
+    searchResults: (q: string) => publicGet<{ q: string; results: ApiPublicResult[] }>(`content/results/search?q=${encodeURIComponent(q)}`),
+    result: (id: string) => publicGet<ApiPublicResultDetail>(`content/results/entry/${encodeURIComponent(id)}`),
+  },
+
+  /** Staff publishing for /results and /media (Super Admin; the API checks the role on every call). */
+  adminContent: {
+    races: (ctx: CallContext) => get<ApiResultRace[]>("admin/content/results/races", ctx),
+    results: (raceId: string, query: { q?: string; status?: string; page?: number }, ctx: CallContext) => {
+      const params = new URLSearchParams();
+      if (query.q) params.set("q", query.q);
+      if (query.status) params.set("status", query.status);
+      if (query.page && query.page > 1) params.set("page", String(query.page));
+      const qs = params.toString();
+      return get<ApiAdminResultList>(`admin/content/results/races/${raceId}${qs ? `?${qs}` : ""}`, ctx);
+    },
+    importResults: (raceId: string, payload: { rows: ApiResultImportRow[]; dryRun?: boolean; calculateRanks?: boolean }, ctx: CallContext) =>
+      request<ApiResultImportOutcome>(`admin/content/results/races/${raceId}/import`, {
+        method: "POST",
+        headers: contextHeaders(ctx),
+        body: JSON.stringify(payload),
+        cache: "no-store",
+        signal: AbortSignal.timeout(120_000),
+      }),
+    recalculateRanks: (raceId: string, ctx: CallContext) => post<{ updated: number; ranked: number }>(`admin/content/results/races/${raceId}/ranks`, {}, ctx),
+    releaseResults: (raceId: string, payload: { action: "publish" | "unpublish"; note?: string | null; notifyRunners?: boolean }, ctx: CallContext) =>
+      post<{ status: string }>(`admin/content/results/races/${raceId}/release`, payload, ctx),
+    saveResult: (registrationNumber: string, payload: ApiResultEntryInput, ctx: CallContext) =>
+      send<{ id: string }>("PUT", `admin/content/results/entries/${encodeURIComponent(registrationNumber)}`, payload, ctx),
+    deleteResult: (registrationNumber: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`admin/content/results/entries/${encodeURIComponent(registrationNumber)}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+
+    albums: (ctx: CallContext, section?: ApiGallerySection) => get<ApiAdminAlbum[]>(`admin/content/albums${section ? `?section=${section}` : ""}`, ctx),
+    album: (id: string, ctx: CallContext) => get<ApiAdminAlbumDetail>(`admin/content/albums/${id}`, ctx),
+    createAlbum: (payload: ApiAlbumInput, ctx: CallContext) => post<{ id: string; slug: string }>("admin/content/albums", payload, ctx),
+    updateAlbum: (id: string, payload: Partial<ApiAlbumInput> & { slug?: string; coverItemId?: string | null }, ctx: CallContext) =>
+      send<{ id: string }>("PATCH", `admin/content/albums/${id}`, payload, ctx),
+    albumStatus: (id: string, status: ApiContentStatus, ctx: CallContext) => post<{ id: string }>(`admin/content/albums/${id}/status`, { status }, ctx),
+    deleteAlbum: (id: string, ctx: CallContext) => request<{ success: boolean }>(`admin/content/albums/${id}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+    reorderAlbum: (id: string, itemIds: string[], ctx: CallContext) => post<{ success: boolean }>(`admin/content/albums/${id}/order`, { itemIds }, ctx),
+    tagBibs: (id: string, rows: Array<{ file: string; bibs: string }>, ctx: CallContext) =>
+      post<{ tagged: number; notFound: string[]; notFoundCount: number }>(`admin/content/albums/${id}/bib-tags`, { rows }, ctx),
+
+    updateItem: (id: string, payload: { title?: string | null; caption?: string | null; bibNumbers?: string; status?: "PUBLISHED" | "HIDDEN"; section?: ApiGallerySection }, ctx: CallContext) =>
+      send<ApiAdminMediaItem>("PATCH", `admin/content/items/${id}`, payload, ctx),
+    deleteItem: (id: string, ctx: CallContext) => request<{ success: boolean }>(`admin/content/items/${id}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+    videos: (ctx: CallContext, section?: ApiGallerySection) => get<ApiAdminMediaItem[]>(`admin/content/videos${section ? `?section=${section}` : ""}`, ctx),
+    addVideoLink: (payload: { url: string; title: string; caption?: string | null; section: ApiGallerySection; status?: "PUBLISHED" | "HIDDEN" }, ctx: CallContext) =>
+      post<ApiAdminMediaItem>("admin/content/videos", payload, ctx),
+    pressKit: (ctx: CallContext) => get<ApiAdminMediaItem[]>("admin/content/press-kit", ctx),
+
+    pressList: (ctx: CallContext) => get<ApiAdminPressSummary[]>("admin/content/press", ctx),
+    press: (id: string, ctx: CallContext) => get<ApiAdminPressRelease>(`admin/content/press/${id}`, ctx),
+    createPress: (payload: ApiPressInput, ctx: CallContext) => post<ApiAdminPressRelease>("admin/content/press", payload, ctx),
+    updatePress: (id: string, payload: Partial<ApiPressInput>, ctx: CallContext) => send<ApiAdminPressRelease>("PATCH", `admin/content/press/${id}`, payload, ctx),
+    pressStatus: (id: string, payload: { status: ApiContentStatus; publishedAt?: string }, ctx: CallContext) =>
+      post<ApiAdminPressRelease>(`admin/content/press/${id}/status`, payload, ctx),
+    deletePress: (id: string, ctx: CallContext) => request<{ success: boolean }>(`admin/content/press/${id}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+    removePressFile: (id: string, which: "cover" | "attachment", ctx: CallContext) =>
+      request<ApiAdminPressRelease>(`admin/content/press/${id}/${which}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+
+    /** Multipart upload (photo, video, press-kit file, press cover or attachment); large files get two minutes. */
+    upload: (endpoint: string, form: FormData, ctx: CallContext) =>
+      request<Record<string, unknown>>(endpoint, { method: "POST", headers: contextHeaders(ctx), body: form, cache: "no-store", signal: AbortSignal.timeout(180_000) }),
   },
 
   events: {
@@ -895,16 +980,6 @@ export interface ApiPaymentTransaction {
   referenceCode: string | null;
   status: string;
   notes: string | null;
-  createdAt: string;
-}
-
-export interface ApiMediaAsset {
-  id: string;
-  title: string;
-  category: string;
-  url: string;
-  caption: string | null;
-  isPublished: boolean;
   createdAt: string;
 }
 
@@ -1386,4 +1461,269 @@ export interface ApiAdminApplications {
   sponsors: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
   vendors: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
   tourism: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Results & media publishing (admin console -> /results and /media)
+// ------------------------------------------------------------------------------------------------
+
+/** Tag for every cached public content call; admin content actions refresh it at once. */
+export const CONTENT_CACHE_TAG = "public-content";
+
+export type ApiContentStatus = "DRAFT" | "PUBLISHED" | "HIDDEN";
+/** EVENT albums and videos show on /media; RACE_DAY ones on /results. */
+export type ApiGallerySection = "EVENT" | "RACE_DAY";
+export type ApiResultStatus = "FINISHED" | "DNF" | "DNS" | "DSQ";
+
+export interface ApiPaged<T> {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: T[];
+}
+
+export interface ApiPublicMediaItem {
+  id: string;
+  kind: "IMAGE" | "VIDEO" | "DOCUMENT";
+  source: "UPLOAD" | "EMBED" | "LINK";
+  url: string;
+  title: string | null;
+  caption: string | null;
+  /** Player address for YouTube / Vimeo / Cloudflare Stream videos. */
+  embedUrl: string | null;
+  thumbnailUrl: string | null;
+  mime: string | null;
+  bytes: number | null;
+  fileName: string | null;
+  publishedAt: string | null;
+}
+
+export interface ApiPublicAlbum {
+  slug: string;
+  title: string;
+  description: string | null;
+  eventDate: string | null;
+  publishedAt: string | null;
+  raceCategory: { distance: string; title: string } | null;
+  photoCount: number;
+  coverUrl: string | null;
+}
+
+export interface ApiPublicAlbumDetail {
+  slug: string;
+  title: string;
+  description: string | null;
+  section: ApiGallerySection;
+  eventDate: string | null;
+  publishedAt: string | null;
+  raceCategory: { distance: string; title: string } | null;
+  items: ApiPublicMediaItem[];
+}
+
+export interface ApiPublicPressSummary {
+  slug: string;
+  title: string;
+  summary: string;
+  coverUrl: string | null;
+  publishedAt: string | null;
+  attachmentUrl: string | null;
+}
+
+export interface ApiPublicPressRelease extends ApiPublicPressSummary {
+  body: string;
+  attachmentName: string | null;
+  updatedAt: string;
+  more: Array<{ slug: string; title: string; publishedAt: string | null }>;
+}
+
+export interface ApiPublishedRace {
+  distance: string;
+  title: string;
+  publishedAt: string | null;
+  finishers: number;
+  starters: number;
+}
+
+export interface ApiMediaHighlights {
+  press: ApiPublicPressSummary[];
+  albums: ApiPublicAlbum[];
+  videos: ApiPublicMediaItem[];
+  pressKitFiles: number;
+}
+
+export interface ApiResultsHighlights {
+  races: ApiPublishedRace[];
+  albums: ApiPublicAlbum[];
+  videos: ApiPublicMediaItem[];
+}
+
+export interface ApiPublicResult {
+  id: string;
+  name: string;
+  bib: string | null;
+  gender: "M" | "F" | "X" | null;
+  distance: string;
+  raceTitle: string;
+  status: ApiResultStatus;
+  gunTime: string | null;
+  netTime: string | null;
+  overallRank: number | null;
+  genderRank: number | null;
+  categoryRank: number | null;
+  ageCategory: string | null;
+}
+
+export interface ApiPublicResultDetail extends ApiPublicResult {
+  finishers: number;
+  splits: Array<{ label: string; distanceKm: number | null; elapsed: string | null }>;
+}
+
+export interface ApiLeaderboard {
+  race: { distance: string; title: string; publishedAt: string | null; note: string | null };
+  total: number;
+  page: number;
+  pageSize: number;
+  ageCategories: string[];
+  results: ApiPublicResult[];
+}
+
+export interface ApiResultRace {
+  id: string;
+  distance: string;
+  title: string;
+  isTimed: boolean;
+  isActive: boolean;
+  paidRunners: number;
+  results: { total: number; finished: number; dnf: number; dns: number; dsq: number };
+  release: { status: ApiContentStatus; publishedAt: string | null; publishedByEmail: string | null; note: string | null };
+}
+
+export interface ApiAdminResult {
+  id: string;
+  status: ApiResultStatus;
+  gunTimeSeconds: number | null;
+  netTimeSeconds: number | null;
+  overallRank: number | null;
+  genderRank: number | null;
+  categoryRank: number | null;
+  ageCategory: string | null;
+  registrationNumber: string;
+  bibNumber: string | null;
+  gender: string;
+  age: number;
+  name: string;
+}
+
+export interface ApiAdminResultList {
+  total: number;
+  page: number;
+  pageSize: number;
+  results: ApiAdminResult[];
+}
+
+/** One row of the timing company's sheet, as text (the API checks every value). */
+export interface ApiResultImportRow {
+  bib?: string | null;
+  registrationNumber?: string | null;
+  status: string;
+  gunTime?: string;
+  netTime?: string;
+  overallRank?: string;
+  genderRank?: string;
+  categoryRank?: string;
+  ageCategory?: string | null;
+}
+
+export interface ApiResultImportOutcome {
+  saved: boolean;
+  summary: { rows: number; valid: number; create: number; update: number; problems: number };
+  problems: Array<{ row: number; message: string }>;
+}
+
+export interface ApiResultEntryInput {
+  status: ApiResultStatus;
+  gunTimeSeconds?: number | null;
+  netTimeSeconds?: number | null;
+  overallRank?: number | null;
+  genderRank?: number | null;
+  categoryRank?: number | null;
+  ageCategory?: string | null;
+}
+
+export interface ApiAlbumInput {
+  title: string;
+  description?: string | null;
+  section: ApiGallerySection;
+  raceCategoryId?: string | null;
+  eventDate?: string | null;
+}
+
+export interface ApiAdminAlbum {
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+  section: ApiGallerySection;
+  raceCategoryId: string | null;
+  raceCategory: { id: string; distance: string; title: string } | null;
+  eventDate: string | null;
+  coverItemId: string | null;
+  status: ApiContentStatus;
+  publishedAt: string | null;
+  updatedAt: string;
+  itemCount: number;
+  coverUrl: string | null;
+}
+
+export interface ApiAdminMediaItem {
+  id: string;
+  albumId: string | null;
+  section: "EVENT" | "RACE_DAY" | "PRESS_KIT";
+  kind: "IMAGE" | "VIDEO" | "DOCUMENT";
+  source: "UPLOAD" | "EMBED" | "LINK";
+  url: string;
+  originalName: string | null;
+  mime: string | null;
+  bytes: number | null;
+  title: string | null;
+  caption: string | null;
+  embedProvider: string | null;
+  embedId: string | null;
+  bibNumbers: string[];
+  sortOrder: number;
+  status: ApiContentStatus;
+  publishedAt: string | null;
+  createdAt: string;
+  embedUrl: string | null;
+  thumbnailUrl: string | null;
+}
+
+export interface ApiAdminAlbumDetail extends Omit<ApiAdminAlbum, "itemCount" | "coverUrl"> {
+  items: ApiAdminMediaItem[];
+}
+
+export interface ApiPressInput {
+  title: string;
+  summary: string;
+  body: string;
+  slug?: string;
+}
+
+export interface ApiAdminPressSummary {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  status: ApiContentStatus;
+  publishedAt: string | null;
+  coverUrl: string | null;
+  attachmentName: string | null;
+  updatedAt: string;
+  updatedByEmail: string | null;
+}
+
+export interface ApiAdminPressRelease extends ApiAdminPressSummary {
+  body: string;
+  attachmentUrl: string | null;
+  createdAt: string;
 }

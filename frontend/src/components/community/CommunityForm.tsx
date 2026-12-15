@@ -92,7 +92,7 @@ export default function CreateCommunityForm({ orgLabel, runners }: { orgLabel: s
         memberIds: [...members],
       });
       if (!res.success || !res.data) return setError(res.error ?? "Could not create the community.");
-      router.push(`/community/${res.data.id}?created=1&added=${res.data.added}`);
+      router.push(`/dashboard/communities/${res.data.id}?created=1&added=${res.data.added}`);
     });
   }
 
@@ -135,7 +135,7 @@ export default function CreateCommunityForm({ orgLabel, runners }: { orgLabel: s
 
       {/* Sticky on phones so the main action is always in reach; inline from sm up. */}
       <div className="sticky bottom-0 -mx-4 flex flex-col-reverse gap-2 border-t border-[var(--rd-line)] bg-[var(--rd-soft)]/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:static sm:mx-0 sm:flex-row sm:justify-end sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
-        <Link href="/community" className={secondary}>
+        <Link href="/dashboard/communities" className={secondary}>
           Cancel
         </Link>
         <button type="submit" disabled={busy || members.size > seats} className={primary}>

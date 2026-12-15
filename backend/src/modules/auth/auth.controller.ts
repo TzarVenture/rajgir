@@ -28,7 +28,7 @@ export class AuthController {
   @Public()
   @Post('admin-setup')
   @Throttle(perMinute(5))
-  @ApiOperation({ summary: 'Create an ORGANIZER admin account using ADMIN_SETUP_KEY (for testing/bootstrap)' })
+  @ApiOperation({ summary: 'Create the first SUPER_ADMIN using ADMIN_SETUP_KEY (bootstrap; in production only while no Super Admin exists)' })
   adminSetup(@Body() dto: AdminSetupDto) {
     return this.auth.adminSetup(dto);
   }

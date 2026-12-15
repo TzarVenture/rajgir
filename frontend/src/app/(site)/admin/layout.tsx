@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { homePath } from "@/lib/auth/paths";
 import { getCurrentUser } from "@/lib/auth/session";
 
-const STAFF_ROLES = new Set(["ORGANIZER", "SUPER_ADMIN"]);
+const STAFF_ROLES = new Set(["SUPER_ADMIN"]);
 
 /**
  * Server-side gate for the admin console: signed-in staff only.

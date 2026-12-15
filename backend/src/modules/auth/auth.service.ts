@@ -10,6 +10,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Session, User as SupabaseAuthUser } from '@supabase/supabase-js';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SupabaseService, isTransientAuthError } from '../supabase/supabase.service';
@@ -364,7 +365,12 @@ export class AuthService {
    */
   async adminSetup(dto: AdminSetupDto) {
     const expected = process.env.ADMIN_SETUP_KEY?.trim();
-    if (!expected || dto.setupKey.trim() !== expected) {
+    if (!expected || !sameSecret(dto.setupKey.trim(), expected)) {
+      throw new ForbiddenException('Invalid or disabled admin setup key.');
+    }
+    // In production this only bootstraps the first Super Admin. After that, staff are added from the admin console,
+    // so a leaked or forgotten ADMIN_SETUP_KEY cannot mint more Super Admins.
+    if (process.env.NODE_ENV === 'production' && (await this.prisma.user.count({ where: { role: Role.SUPER_ADMIN } })) > 0) {
       throw new ForbiddenException('Invalid or disabled admin setup key.');
     }
 
@@ -375,10 +381,10 @@ export class AuthService {
         email: dto.email,
         mobile: dto.mobile,
         password: dto.password,
-        role: Role.ORGANIZER,
+        role: Role.SUPER_ADMIN,
       },
       async (tx, createdUser) =>
-        tx.adminProfile.create({
+        tx.superAdminProfile.create({
           data: { userId: createdUser.id },
         }),
     );
@@ -391,4 +397,11 @@ export class AuthService {
       user: toPublicUser(user, true),
     };
   }
+}
+
+/** Constant-time comparison (hashing first makes both sides the same length). */
+function sameSecret(given: string, expected: string): boolean {
+  const a = createHash('sha256').update(given).digest();
+  const b = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(a, b);
 }

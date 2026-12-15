@@ -18,6 +18,7 @@ import { SupportModule } from './modules/support/support.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { CommunitiesModule } from './modules/communities/communities.module';
+import { ContentModule } from './modules/content/content.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { CommunitiesModule } from './modules/communities/communities.module';
     AdminModule,
     ChatModule,
     CommunitiesModule,
+    ContentModule,
   ],
   // Rate limit -> authentication (unless @Public) -> roles, for every route.
   providers: [...GLOBAL_GUARDS],

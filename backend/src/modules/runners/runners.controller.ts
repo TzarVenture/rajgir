@@ -94,7 +94,7 @@ export class RunnersController {
   }
 
   @Get()
-  @Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'List all registered runners (staff only)' })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'offset', required: false, type: Number })
@@ -104,7 +104,7 @@ export class RunnersController {
   }
 
   @Post('bibs/auto-allot')
-  @Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Auto-allot sequential bib numbers to unassigned runners (staff only)' })
   autoAllotBibs(@Body() dto: AutoAllotBibsDto) {
@@ -112,7 +112,7 @@ export class RunnersController {
   }
 
   @Post('bibs/bulk-allot')
-  @Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Bulk allot bib numbers from CSV/Excel sheet (staff only)' })
   bulkAllotBibs(@Body() dto: BulkAllotBibsDto) {
@@ -129,14 +129,14 @@ export class RunnersController {
   }
 
   @Patch(':registrationNumber/bib')
-  @Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'Allot bib number (staff only)' })
   allotBib(@Param('registrationNumber') registrationNumber: string, @Body() dto: AllotBibDto) {
     return this.runnersService.allotBib(registrationNumber, dto);
   }
 
   @Post(':registrationNumber/kit-collected')
-  @Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark race kit as collected at the expo (staff only)' })
   markKitCollected(@Param('registrationNumber') registrationNumber: string, @Body() dto: KitCollectedDto) {
@@ -144,7 +144,7 @@ export class RunnersController {
   }
 
   @Delete(':registrationNumber/kit-collected')
-  @Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Undo accidental race kit collection mark (staff only)' })
   undoKitCollected(@Param('registrationNumber') registrationNumber: string) {
@@ -152,7 +152,7 @@ export class RunnersController {
   }
 
   @Put(':registrationNumber/result')
-  @Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'Publish or correct a timed result with checkpoint splits (staff / timing import)' })
   upsertResult(@Param('registrationNumber') registrationNumber: string, @Body() dto: UpsertResultDto) {
     return this.runnersService.upsertResult(registrationNumber, dto);

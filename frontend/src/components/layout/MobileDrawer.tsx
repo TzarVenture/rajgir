@@ -80,7 +80,7 @@ export function MobileDrawer({ open, onClose, user }: { open: boolean; onClose: 
                 <p className="truncate text-[15px] font-semibold text-[#111827]">{user.name}</p>
                 <p className="text-[13px] text-[#6B7280]">{roleLabel(user.role)}</p>
               </div>
-              <Link href={user.role === "ORGANIZER" || user.role === "SUPER_ADMIN" ? "/admin/dashboard" : "/dashboard"} onClick={onClose} className="rounded-lg bg-white px-3 py-2 text-[13px] font-semibold text-[#111827] shadow-sm">
+              <Link href={user.role === "SUPER_ADMIN" ? "/admin/dashboard" : "/dashboard"} onClick={onClose} className="rounded-lg bg-white px-3 py-2 text-[13px] font-semibold text-[#111827] shadow-sm">
                 Dashboard
               </Link>
             </div>

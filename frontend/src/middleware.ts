@@ -215,7 +215,9 @@ export const config = {
      * Match all request paths except for:
      * - _next/static (static files)
      * - _next/image (image optimization files)
+     * - api/admin/content/upload (admin file uploads up to 60 MB: the proxy would buffer the whole body; the
+     *   route checks the session itself and the API checks the role)
      */
-    "/((?!_next/static|_next/image).*)",
+    "/((?!_next/static|_next/image|api/admin/content/upload).*)",
   ],
 };

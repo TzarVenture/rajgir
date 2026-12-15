@@ -39,7 +39,7 @@ export class VolunteersController {
   }
 
   @Get()
-  @Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'List all volunteers (staff only)' })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'offset', required: false, type: Number })
@@ -114,7 +114,7 @@ export class VolunteersController {
   // ----- Staff -----
 
   @Post(':id/approve')
-  @Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Approve a volunteer application (staff only)' })
   approve(@Param('id', ParseUUIDPipe) id: string) {
@@ -122,7 +122,7 @@ export class VolunteersController {
   }
 
   @Post(':id/reject')
-  @Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reject a volunteer application (staff only)' })
   reject(@Param('id', ParseUUIDPipe) id: string) {
@@ -130,7 +130,7 @@ export class VolunteersController {
   }
 
   @Patch(':id/assignment')
-  @Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'Set station, sector, supervisor and shift (staff only)' })
   assign(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignVolunteerDto) {
     return this.volunteersService.assign(id, dto);
@@ -140,7 +140,7 @@ export class VolunteersController {
 /** Race-control incident feed (staff only). */
 @ApiTags('Incidents')
 @ApiBearerAuth()
-@Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+@Roles(Role.SUPER_ADMIN)
 @Controller('incidents')
 export class IncidentsController {
   constructor(private readonly volunteersService: VolunteersService) {}

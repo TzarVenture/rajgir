@@ -10,7 +10,7 @@ export const metadata = {
 
 export default async function AdminSetupPage() {
   const user = await getCurrentUser();
-  if (user && (user.role === "ORGANIZER" || user.role === "SUPER_ADMIN")) {
+  if (user && user.role === "SUPER_ADMIN") {
     redirect("/admin");
   }
 

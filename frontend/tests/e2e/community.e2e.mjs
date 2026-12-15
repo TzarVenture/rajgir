@@ -153,8 +153,8 @@ after(async () => {
   await api?.close();
 });
 
-describe("community list", () => {
-  it("shows my community with Manage, Discover cards, and hides private communities from outsiders", async () => {
+describe("community list (member-facing)", () => {
+  it("shows my community with Chat and Manage, Discover cards, hides private communities from outsiders, and leaves creating to the panel", async () => {
     const { status, html } = await owner.visit("/community");
     assert.equal(status, 200);
     const t = text(html);
@@ -163,16 +163,33 @@ describe("community list", () => {
     assert.match(t, /Manage/);
     assert.match(t, /Patna Pacers/);
     assert.doesNotMatch(t, /Secret School Squad/);
-    assert.match(t, /Create another community/, "organisers may run up to 5 communities");
-    assert.match(t, /You run 1 of 5 communities/);
+    assert.match(t, /Create and manage your communities/, "a slim link to the panel");
+    assert.doesNotMatch(t, /You run 1 of 5 communities/, "the quota lives in the panel");
+    assert.match(html, /href="\/dashboard\/communities\/[0-9a-f-]{36}(\?tab=requests)?"/, "Manage opens the panel");
   });
 
-  it("offers a captain without a community the create page with a roster picker; a runner never sees it", async () => {
+  it("old create links go to the panel", async () => {
+    const page = await owner.visit("/community/new");
+    assert.equal(page.chain.at(-1), "/dashboard/communities/new");
+  });
+});
+
+describe("communities panel (user dashboard)", () => {
+  it("lists the communities I run with the quota and a Create button", async () => {
+    const { status, html } = await owner.visit("/dashboard/communities");
+    assert.equal(status, 200);
+    const t = text(html);
+    assert.match(t, /My Communities/);
+    assert.match(t, /Rajgir Road Runners/);
+    assert.match(t, /You run 1 of 5 communities/);
+    assert.match(t, /Create Community/);
+    assert.match(t, /Discover communities/);
+  });
+
+  it("offers a captain the create page with a roster picker; a runner never sees it", async () => {
     community.state.list[0].members.delete("u-captain");
     try {
-      const t = text((await owner.visit("/community")).html);
-      assert.match(t, /Start your community/);
-      const page = await owner.visit("/community/new");
+      const page = await owner.visit("/dashboard/communities/new");
       assert.equal(page.status, 200);
       const form = text(page.html);
       assert.match(form, /Create a community/);
@@ -186,17 +203,17 @@ describe("community list", () => {
     } finally {
       resetCommunities();
     }
-    const runner = await member.visit("/community/new");
-    assert.equal(runner.chain.at(-1), "/community", "a runner is sent back to the list");
+    const runner = await member.visit("/dashboard/communities/new");
+    assert.equal(runner.chain.at(-1), "/dashboard/communities", "a runner is sent back to their communities");
   });
 
   it("at the community limit the create page offers a request for more instead of the form", async () => {
     community.quota.max = 1;
     community.quota.appeal = { status: "REJECTED", requested: 3, reason: "Two squads", submittedAt: "2026-11-20T00:00:00.000Z", decidedAt: "2026-11-21T00:00:00.000Z", note: "Use one community for now." };
     try {
-      const list = text((await owner.visit("/community")).html);
-      assert.match(list, /Ask for more communities/);
-      const page = text((await owner.visit("/community/new")).html);
+      const list = text((await owner.visit("/dashboard/communities")).html);
+      assert.match(list, /Request higher limit/);
+      const page = text((await owner.visit("/dashboard/communities/new")).html);
       assert.match(page, /You have reached your community limit/);
       assert.match(page, /You run 1 of 1 communities/);
       assert.match(page, /Your request for 3 communities was declined/);
@@ -207,39 +224,73 @@ describe("community list", () => {
       resetCommunities();
     }
   });
+
+  it("the owner manages members, requests and settings in the panel", async () => {
+    const manage = `/dashboard/communities/${COMMUNITY_IDS.owned}`;
+    const members = await owner.visit(manage);
+    assert.equal(members.status, 200);
+    const m = text(members.html);
+    for (const tab of ["Members", "Join requests", "Settings"]) assert.match(m, new RegExp(tab));
+    assert.ok(m.indexOf("Kiran Captain") < m.indexOf("Aarav Singh"), "owner first");
+    assert.match(m, /Add runners/);
+    assert.match(m, /View community page/);
+    const requests = text((await owner.visit(`${manage}?tab=requests`)).html);
+    assert.match(requests, /Tara Outsider/);
+    assert.match(requests, /I run 10K every weekend/);
+    const settings = text((await owner.visit(`${manage}?tab=settings`)).html);
+    for (const section of ["Group info", "Privacy & permissions", "Member limit", "Delete community"]) assert.match(settings, new RegExp(section));
+  });
+
+  it("a plain member who opens the manage page is sent to the community page", async () => {
+    const res = await member.visit(`/dashboard/communities/${COMMUNITY_IDS.owned}?tab=settings`);
+    assert.equal(res.chain.at(-1), OWNED);
+    assert.doesNotMatch(text(res.html), /Privacy & permissions/);
+  });
+
+  it("editing the group info sends only the changed fields", async () => {
+    await owner.action(`/dashboard/communities/${COMMUNITY_IDS.owned}?tab=settings`, "updateCommunityAction", [COMMUNITY_IDS.owned, { name: "Rajgir Hill Runners" }]);
+    const patch = community.calls.filter((c) => c.method === "PATCH").at(-1);
+    assert.deepEqual(patch.body, { name: "Rajgir Hill Runners" });
+    resetCommunities();
+  });
 });
 
-describe("community info page", () => {
-  it("the owner sees all four tabs, the stats and the share link", async () => {
+describe("community page (member-facing)", () => {
+  it("the owner sees About and Members, the stats, chat, share, and a link to manage it; no management tabs", async () => {
     const { status, html } = await owner.visit(OWNED);
     assert.equal(status, 200);
     const t = text(html);
-    for (const tab of ["About", "Members", "Requests", "Settings"]) assert.match(t, new RegExp(tab));
+    assert.match(t, /About/);
+    assert.match(t, /Members/);
+    assert.doesNotMatch(t, /Privacy & permissions/);
     assert.match(t, /14 \/ 100/);
     assert.match(t, /Open group chat/);
     assert.match(t, /Share link/);
     assert.match(t, /You: Owner/);
+    assert.match(t, /Manage community/);
+    assert.match(html, new RegExp(`href="/dashboard/communities/${COMMUNITY_IDS.owned}"`));
   });
 
-  it("members tab lists the owner first with roles; requests tab shows notes; settings has the owner sections", async () => {
+  it("the members tab is read-only here", async () => {
     const members = text((await owner.visit(`${OWNED}?tab=members`)).html);
     assert.ok(members.indexOf("Kiran Captain") < members.indexOf("Aarav Singh"), "owner first");
-    assert.match(members, /Add runners/);
-    const requests = text((await owner.visit(`${OWNED}?tab=requests`)).html);
-    assert.match(requests, /Tara Outsider/);
-    assert.match(requests, /I run 10K every weekend/);
-    const settings = text((await owner.visit(`${OWNED}?tab=settings`)).html);
-    for (const section of ["Group info", "Privacy & permissions", "Member limit", "Delete community"]) assert.match(settings, new RegExp(section));
+    assert.doesNotMatch(members, /Add runners/);
+    assert.match(members, /manage the community/);
   });
 
-  it("a member sees About and Members but no Requests or Settings, and can leave", async () => {
+  it("old manager-tab links redirect to the panel", async () => {
+    const requests = await owner.visit(`${OWNED}?tab=requests`);
+    assert.equal(requests.chain[1], `/dashboard/communities/${COMMUNITY_IDS.owned}?tab=requests`);
+    assert.match(text(requests.html), /Tara Outsider/);
+  });
+
+  it("a member sees About and Members, no management, and can leave", async () => {
     const t = text((await member.visit(OWNED)).html);
     assert.match(t, /Leave community/);
     assert.match(t, /You: Member/);
+    assert.doesNotMatch(t, /Manage community/);
     assert.doesNotMatch(t, /Requests/);
     assert.doesNotMatch(t, /Settings/);
-    const settings = text((await member.visit(`${OWNED}?tab=settings`)).html);
-    assert.doesNotMatch(settings, /Privacy & permissions/, "falls back to About");
   });
 
   it("an outsider can view a public community and ask to join, but a private one is not found", async () => {
@@ -251,11 +302,5 @@ describe("community info page", () => {
     const junk = await outsider.visit("/community/not-a-uuid");
     assert.equal(junk.status, 404);
   });
-
-  it("editing the group info sends only the changed fields", async () => {
-    await owner.action(`${OWNED}?tab=settings`, "updateCommunityAction", [COMMUNITY_IDS.owned, { name: "Rajgir Hill Runners" }]);
-    const patch = community.calls.filter((c) => c.method === "PATCH").at(-1);
-    assert.deepEqual(patch.body, { name: "Rajgir Hill Runners" });
-    resetCommunities();
-  });
 });
+

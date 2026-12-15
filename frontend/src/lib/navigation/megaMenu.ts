@@ -3,7 +3,7 @@ import type { NavStatus } from "./types";
 
 /**
  * Header mega menus (main bar, row 2). Together they cover the whole project by journey stage:
- * Race > Participate > Training > Plan Your Trip > Community > Partners > Results & Media.
+ * Race > Participate > Training > Plan Your Trip > Community > Partners > Results > Media.
  * "Participate" is rendered from AUDIENCES ("I am a...") instead of columns.
  */
 export interface MegaLink {
@@ -195,32 +195,38 @@ export const MEGA_MENUS: MegaMenu[] = [
   },
   {
     id: "results",
-    label: "Results & Media",
+    label: "Results",
     icon: "trophy",
-    blurb: "Live timing, certificates, photos and press.",
+    blurb: "Leaderboards, finisher certificates, race photos and videos.",
     columns: [
       {
-        title: "Results",
+        title: "Race results",
         links: [
-          l("Live timing", "/results/live", "radio", "Follow runners in real time."),
-          l("Split timing", "/results/splits", "splits", "Checkpoint and split times."),
           l("Leaderboards", "/results/leaderboards", "trophy", "Overall, gender and age group."),
           l("Certificates", "/results/certificates", "certificate", "Download your finisher certificate."),
-          l("Personal records", "/results/records", "target", "Your history and best times."),
-        ],
-      },
-      {
-        title: "Photos, video & press",
-        links: [
-          l("Race photos", "/results/photos", "photos", "Find yourself by bib number."),
+          l("Race photos", "/results/photos", "photos", "Find your photos by bib number."),
           l("Race videos", "/results/videos", "video", "Finish-line and highlight videos."),
-          l("Live stream", "/media/live-stream", "radio", "Watch the race live."),
-          l("Press releases", "/media/press-releases", "news", "Official announcements."),
-          l("Media downloads", "/media/downloads", "download", "Press kit and assets."),
         ],
       },
     ],
     featured: { title: "Find your result", description: "Search by bib number once the race is finished.", href: "/results", cta: "Open results" },
+  },
+  {
+    id: "media",
+    label: "Media",
+    icon: "camera",
+    blurb: "Official race photos, videos and press releases.",
+    columns: [
+      {
+        title: "Photos, video & press",
+        links: [
+          l("Race photos", "/media/photos", "photos", "Official event photography."),
+          l("Race videos", "/media/videos", "video", "Highlights and finish-line videos."),
+          l("Press releases", "/media/press-releases", "news", "Official announcements."),
+        ],
+      },
+    ],
+    featured: { title: "Explore event media", description: "Browse official photos, videos and press coverage.", href: "/media", cta: "Open media" },
   },
 ];
 

@@ -28,7 +28,7 @@ const EXPECTED_PUBLIC = [
   'POST /payments/webhook',
   // Public race categories for the home page, races page and registration forms (read-only).
   'GET /events',
-  // Bootstrap of the first organizer account; guarded by ADMIN_SETUP_KEY and a 5/min rate limit.
+  // Bootstrap of the first Super Admin; guarded by ADMIN_SETUP_KEY, a 5/min rate limit and (in production) only while none exists.
   'POST /auth/admin-setup',
   // Staged sign-up (commit 594d0e5): the account and the role registration are created together, so
   // these run before a session exists. Each validates its whole body and creates the account itself.
@@ -36,6 +36,20 @@ const EXPECTED_PUBLIC = [
   'POST /volunteers/register-with-account',
   'POST /influencers/register-with-account',
   'POST /registrations/:type/register-with-account',
+  // Published results, photos, videos, press releases and press kit for the public website (read-only;
+  // the services return only PUBLISHED content and nothing internal).
+  'GET /content/media',
+  'GET /content/results',
+  'GET /content/albums',
+  'GET /content/albums/:slug',
+  'GET /content/videos',
+  'GET /content/photos/by-bib/:bib',
+  'GET /content/press-kit',
+  'GET /content/press',
+  'GET /content/press/:slug',
+  'GET /content/results/search',
+  'GET /content/results/entry/:id',
+  'GET /content/results/:distance',
 ];
 
 /** Every controller class compiled under src/modules. Discovered from disk so new controllers are covered automatically. */

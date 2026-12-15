@@ -63,6 +63,8 @@ export interface ChatChannelView {
   frozen: boolean;
   /** COMMUNITY only: "Send messages: only admins" is on. */
   adminsOnly: boolean;
+  /** COMMUNITY only: the community this group chat belongs to (its info page is /community/<id>). */
+  communityId: string | null;
   /** DIRECT only: the newest message I can see (for the list preview); null for an empty chat. */
   lastMessage: { body: string | null; at: string; mine: boolean } | null;
 }
@@ -174,6 +176,7 @@ export class ChatService {
         canModerate: communityInfo.get(c.id)?.manager ?? false,
         frozen: communityInfo.get(c.id)?.frozen ?? false,
         adminsOnly: communityInfo.get(c.id)?.adminsOnlyPost ?? false,
+        communityId: c.kind === 'COMMUNITY' ? (c.communityId ?? null) : null,
         unread: unread.get(c.id) ?? 0,
         peer: peerOf.has(c.id) ? { id: peerOf.get(c.id)!.id, name: peerOf.get(c.id)!.name, avatarUrl: peerOf.get(c.id)!.avatarUrl } : null,
         peerReadAt: c.kind === 'DIRECT' ? (peerOf.get(c.id)?.readAt.toISOString() ?? null) : null,

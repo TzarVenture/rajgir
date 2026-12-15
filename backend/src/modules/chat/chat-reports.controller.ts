@@ -9,7 +9,7 @@ import { ListChatReportsQueryDto, ResolveChatReportDto } from './dto/chat-report
 /** Staff-only moderation of reported chats. Authentication and the role check come from the global guards. */
 @ApiTags('Admin')
 @ApiBearerAuth()
-@Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+@Roles(Role.SUPER_ADMIN)
 @Controller('admin/chat-reports')
 export class ChatReportsController {
   constructor(private readonly reports: ChatReportsService) {}
@@ -23,6 +23,6 @@ export class ChatReportsController {
   @Patch(':id/resolve')
   @ApiOperation({ summary: 'Record a decision on a report, optionally suspending the reported account' })
   resolve(@CurrentUser() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ResolveChatReportDto) {
-    return this.reports.resolve({ id: auth.dbUser.id, email: auth.dbUser.email, role: auth.dbUser.role ?? Role.ORGANIZER }, id, dto);
+    return this.reports.resolve({ id: auth.dbUser.id, email: auth.dbUser.email, role: auth.dbUser.role ?? Role.SUPER_ADMIN }, id, dto);
   }
 }

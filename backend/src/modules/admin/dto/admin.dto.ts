@@ -46,7 +46,6 @@ export class ListQueryDto {
 
 export const USER_STATUSES = ['ACTIVE', 'PENDING_ONBOARDING', 'PENDING_APPROVAL', 'SUSPENDED'] as const;
 export const ADMIN_CREATABLE_ROLES = [
-  'ORGANIZER',
   'RUNNER',
   'VOLUNTEER',
   'INFLUENCER',

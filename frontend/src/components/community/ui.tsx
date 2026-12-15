@@ -8,7 +8,7 @@ import type { ApiCommunityRole, ApiCommunityVisibility } from "@/lib/api";
 /** Shared look for the community pages: inputs, buttons, chips, dialogs. Mobile-first; widens at sm / md / lg. */
 
 export const field =
-  "h-11 w-full rounded-lg border border-[var(--rd-line)] bg-white px-3 text-[15px] text-[var(--rd-ink)] outline-none placeholder:text-[var(--rd-mute)] focus:border-[var(--rd-accent)] focus:ring-2 focus:ring-[var(--rd-accent)]/15 disabled:cursor-not-allowed disabled:bg-[var(--rd-soft)] sm:h-10 sm:text-[14px]";
+  "h-11 w-full rounded-lg border border-[var(--rd-line)] bg-white px-3 text-[15px] text-[var(--rd-ink)] outline-none focus:outline-none placeholder:text-[var(--rd-mute)] focus:border-[var(--rd-accent)] focus:ring-2 focus:ring-[var(--rd-accent)]/15 disabled:cursor-not-allowed disabled:bg-[var(--rd-soft)] sm:h-10 sm:text-[14px] [&::-webkit-search-cancel-button]:hidden";
 export const textarea =
   "w-full resize-y rounded-lg border border-[var(--rd-line)] bg-white px-3 py-2 text-[15px] leading-6 text-[var(--rd-ink)] outline-none placeholder:text-[var(--rd-mute)] focus:border-[var(--rd-accent)] focus:ring-2 focus:ring-[var(--rd-accent)]/15 disabled:cursor-not-allowed disabled:bg-[var(--rd-soft)] sm:text-[14px]";
 const btn =

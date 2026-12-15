@@ -8,7 +8,6 @@ import {
   type ApiCmsBlock,
   type ApiEventCategoryConfig,
   type ApiIncident,
-  type ApiMediaAsset,
   type ApiNotificationCampaign,
   type ApiNotificationFeed,
   type ApiPaymentTransaction,
@@ -49,7 +48,6 @@ export interface AdminSectionData {
   users: ApiAdminUser[];
   events: ApiEventCategoryConfig[];
   payments: ApiPaymentTransaction[];
-  media: ApiMediaAsset[];
   cms: ApiCmsBlock[];
   notifications: ApiNotificationCampaign[];
   notificationFeed: ApiNotificationFeed;
@@ -91,7 +89,6 @@ const EMPTY: AdminSectionData = {
   users: [],
   events: [],
   payments: [],
-  media: [],
   cms: [],
   notifications: [],
   notificationFeed: { items: [], unreadCount: 0 },
@@ -118,7 +115,6 @@ const LABELS: Record<AdminDataKey, string> = {
   users: "users",
   events: "race categories",
   payments: "payments",
-  media: "media assets",
   cms: "content blocks",
   notifications: "notification campaigns",
   notificationFeed: "platform notifications",
@@ -140,7 +136,6 @@ export const SECTION_DATA: Record<string, AdminDataKey[]> = {
   events: ["events"],
   registrations: ["runners"],
   volunteers: ["volunteers"],
-  media: ["media"],
   payments: ["payments"],
   partners: ["applications", "appeals"],
   sponsors: ["applications"],
@@ -185,7 +180,6 @@ const LOADERS: Record<Exclude<AdminDataKey, "runnersTotal">, Loader> = {
   users: (ctx) => wrap("users", api.admin.users(ctx, ADMIN_LIST_LIMIT)),
   events: (ctx) => wrap("events", api.admin.events(ctx)),
   payments: (ctx) => wrap("payments", api.admin.payments(ctx, ADMIN_LIST_LIMIT)),
-  media: (ctx) => wrap("media", api.admin.media(ctx)),
   cms: (ctx) => wrap("cms", api.admin.cms(ctx)),
   notifications: (ctx) => wrap("notifications", api.admin.notifications(ctx)),
   notificationFeed: (ctx) => wrap("notificationFeed", api.admin.notificationFeed(ctx, 50)),

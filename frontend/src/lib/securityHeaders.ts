@@ -56,7 +56,17 @@ export function contentSecurityPolicy(opts: HeaderOptions = {}): string {
     "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
     "img-src": ["'self'", "data:", "blob:", "https:"],
     "connect-src": connect,
-    "frame-src": ["https://api.razorpay.com", "https://checkout.razorpay.com"],
+    // Razorpay Checkout, and the video players used on /media and /results (YouTube privacy mode, Vimeo, Cloudflare Stream).
+    "frame-src": [
+      "https://api.razorpay.com",
+      "https://checkout.razorpay.com",
+      "https://www.youtube-nocookie.com",
+      "https://player.vimeo.com",
+      "https://*.cloudflarestream.com",
+      "https://iframe.videodelivery.net",
+    ],
+    // Uploaded video clips are served from the public file storage (R2).
+    "media-src": ["'self'", "https:"],
     "worker-src": ["'self'", "blob:"],
   };
   return Object.entries(directives)

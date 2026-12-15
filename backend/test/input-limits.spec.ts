@@ -9,6 +9,7 @@ import * as authDto from '../src/modules/auth/dto/auth.dto';
 import * as chatDto from '../src/modules/chat/dto/chat.dto';
 import { ResolveChatReportDto } from '../src/modules/chat/dto/chat-report.dto';
 import * as communityDto from '../src/modules/communities/dto/community.dto';
+import * as contentDto from '../src/modules/content/dto/content.dto';
 import * as influencerDto from '../src/modules/influencers/dto/create-influencer.dto';
 import * as groupOpsDto from '../src/modules/registrations/dto/group-ops.dto';
 import { RegisterCorporateDto } from '../src/modules/registrations/dto/register-corporate.dto';
@@ -63,6 +64,16 @@ const TARGETS: Target[] = [
   { dto: communityDto.JoinRequestDto, models: ['CommunityJoinRequest'] },
   { dto: communityDto.LimitAppealDto, models: ['Community'], alias: { reason: 'limitAppealReason' } },
   { dto: communityDto.ModerateCommunityDto, models: ['Community'], alias: { reason: 'frozenReason' } },
+  { dto: contentDto.CreateAlbumDto, models: ['MediaAlbum'] },
+  { dto: contentDto.UpdateAlbumDto, models: ['MediaAlbum'] },
+  { dto: contentDto.UpdateItemDto, models: ['MediaItem'] },
+  { dto: contentDto.CreateVideoLinkDto, models: ['MediaItem'] },
+  { dto: contentDto.UploadMetaDto, models: ['MediaItem'] },
+  { dto: contentDto.CreatePressReleaseDto, models: ['PressRelease'] },
+  { dto: contentDto.UpdatePressReleaseDto, models: ['PressRelease'] },
+  { dto: contentDto.ResultImportRowDto, models: ['RaceResult'] },
+  { dto: contentDto.ResultEntryDto, models: ['RaceResult'] },
+  { dto: contentDto.ResultReleaseDto, models: ['ResultRelease'] },
   { dto: runnerDto.CreateRunnerDto, models: ['RunnerRegistration', 'RunnerDraft'] },
   { dto: runnerDto.ChooseRaceDto, models: ['RunnerRegistration'] },
   { dto: runnerDto.CreateRunnerAppealDto, models: ['RunnerLateAppeal'] },

@@ -366,6 +366,8 @@ describe('communities: owner notifications and request checks', () => {
     await communities.requestJoin(db.addUser('Asha').id, made.id);
     assert.deepEqual(bell.bulk.at(-1)!.userIds, [captain.id]);
     assert.equal(bell.bulk.at(-1)!.title, 'New community join request');
+    // Managers answer requests in their panel, not on the member-facing community page.
+    assert.equal(bell.bulk.at(-1)!.href, `/dashboard/communities/${made.id}?tab=requests`);
   });
 
   it('approving someone who has since been suspended is refused', async () => {

@@ -64,6 +64,7 @@ function runner(): DashNavItem[] {
     live("/dashboard/runner/training", "Training Plan", "training", "Training & Health", "partial"),
     live("/dashboard/runner/medical", "Medical Profile", "medical", "Training & Health"),
     ...g("Training & Health")([["emergency-contacts", "Emergency Contacts", "sos", "People we call in an emergency."]]),
+    live("/dashboard/communities", "My Communities", "community", "Community"),
     ...g("Community")([
       ["events", "Events", "calendar", "Community and club events near you.", "planned", "Phase 2"],
       ["teams", "My Teams", "users", "Teams you captain or belong to.", "planned", "Phase 2"],
@@ -156,8 +157,8 @@ const team = (): DashNavItem[] => [
   live(dashboardPathForRole("TEAM_CAPTAIN"), "Overview Hub", "overview", "Overview"),
   live("/dashboard/team/roster", "Squad Roster & Add Runners", "users", "My Team"),
   live("/dashboard/team/profile", "Club Profile & Settings", "profile", "My Team"),
-  live("/community", "My Communities", "community", "Communities"),
-  live("/community/new", "Create Community", "userplus", "Communities"),
+  live("/dashboard/communities", "My Communities", "community", "Communities"),
+  live("/dashboard/communities/new", "Create Community", "userplus", "Communities"),
 ];
 
 const corporate = (): DashNavItem[] => [
@@ -165,8 +166,8 @@ const corporate = (): DashNavItem[] => [
   live("/dashboard/corporate/roster", "Employee Roster & Upload", "users", "Employees"),
   live("/dashboard/corporate/billing", "GST & Billing", "invoice", "Employees"),
   live("/dashboard/corporate/profile", "Company Profile & Settings", "building", "Organisation"),
-  live("/community", "My Communities", "community", "Communities"),
-  live("/community/new", "Create Community", "userplus", "Communities"),
+  live("/dashboard/communities", "My Communities", "community", "Communities"),
+  live("/dashboard/communities/new", "Create Community", "userplus", "Communities"),
 ];
 
 const school = (): DashNavItem[] => [
@@ -174,8 +175,8 @@ const school = (): DashNavItem[] => [
   live("/dashboard/school/roster", "Student Roster & Upload", "users", "Students"),
   live("/dashboard/school/compliance", "Consent & Compliance", "checklist", "Students"),
   live("/dashboard/school/profile", "School Profile & Settings", "school", "Institution"),
-  live("/community", "My Communities", "community", "Communities"),
-  live("/community/new", "Create Community", "userplus", "Communities"),
+  live("/dashboard/communities", "My Communities", "community", "Communities"),
+  live("/dashboard/communities/new", "Create Community", "userplus", "Communities"),
 ];
 
 const sponsor = (): DashNavItem[] => [

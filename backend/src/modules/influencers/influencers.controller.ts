@@ -30,7 +30,7 @@ export class InfluencersController {
   }
 
   @Get()
-  @Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'List all influencers (staff only)' })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'offset', required: false, type: Number })

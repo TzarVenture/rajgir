@@ -9,8 +9,11 @@ const SIGNED_OUT = "Your session has ended. Please sign in again.";
 
 export type CreateCommunityInput = ApiCommunityInput;
 
-/** The list and every community page under it (info, settings, create). */
-const refresh = () => revalidatePath("/community", "layout");
+/** Both sides of a community: the member-facing pages (/community/...) and the management panel (/dashboard/communities/...). */
+const refresh = () => {
+  revalidatePath("/community", "layout");
+  revalidatePath("/dashboard/communities", "layout");
+};
 
 /** A team captain, or an approved school or company, creates a community (and its group chat) with picked runners. */
 export async function createCommunityAction(input: CreateCommunityInput): Promise<ActionResult<{ id: string; added: number }>> {

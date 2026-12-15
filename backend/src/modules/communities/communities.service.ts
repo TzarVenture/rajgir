@@ -160,7 +160,9 @@ const fullName = (u: { firstName: string; lastName: string }) => `${u.firstName}
 const channelDescription = (text: string) => (text.length > 200 ? `${text.slice(0, 197)}...` : text);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Where notifications about a community point. */
-const communityHref = (id: string, tab?: 'requests' | 'members' | 'settings') => `/community/${id}${tab ? `?tab=${tab}` : ''}`;
+/** Where notifications point: the community's page for members, the management panel in the dashboard for its owner and admins. */
+const communityHref = (id: string) => `/community/${id}`;
+const manageHref = (id?: string, tab?: 'requests' | 'members' | 'settings') => `/dashboard/communities${id ? `/${id}` : ''}${tab ? `?tab=${tab}` : ''}`;
 const fullMessage = (max: number) => `This community is full (${max} members). The owner can remove members or ask the organisers for a higher limit.`;
 
 /** Live = not deleted. Every lookup below goes through this, so a deleted community behaves as gone. */
@@ -512,7 +514,7 @@ export class CommunitiesService {
       category: 'APPROVAL',
       title: 'New community join request',
       message: `Someone asked to join ${community.name}. Review it in the community's requests.`,
-      href: communityHref(communityId, 'requests'),
+      href: manageHref(communityId, 'requests'),
     });
     return { status: 'PENDING' };
   }
@@ -714,7 +716,7 @@ export class CommunitiesService {
       message: role === 'ADMIN'
         ? `You can now answer join requests, remove members and edit the info of ${community.name}.`
         : `You are no longer an admin of ${community.name}.`,
-      href: communityHref(communityId),
+      href: role === 'ADMIN' ? manageHref(communityId) : communityHref(communityId),
     });
     return { id: member.user.id, name: fullName(member.user), role: member.user.role, memberRole: role, isOwner: false, joinedAt: member.joinedAt.toISOString(), avatarUrl: publicFileUrl(member.user.avatarKey) };
   }
@@ -1107,7 +1109,7 @@ export class CommunitiesService {
       message: (decision === 'approve'
         ? `You can now own up to ${newLimit} communities.`
         : `Your request for more communities was declined. Your limit stays at ${row.maxCommunities}.`) + (note ? ` Note from the organisers: ${note}` : ''),
-      href: '/community/new',
+      href: manageHref(),
     });
     return { userId, status: decision === 'approve' ? 'APPROVED' : 'REJECTED', max: newLimit };
   }
@@ -1155,7 +1157,7 @@ export class CommunitiesService {
       message: (decision === 'approve'
         ? `${community.name} can now have up to ${newLimit} members.`
         : `Your request for more members in ${community.name} was declined. The limit stays at ${community.maxMembers}.`) + (note ? ` Note from the organisers: ${note}` : ''),
-      href: communityHref(id, 'settings'),
+      href: manageHref(id, 'settings'),
     });
     return { id, status: decision === 'approve' ? 'APPROVED' : 'REJECTED', maxMembers: newLimit };
   }
@@ -1172,7 +1174,7 @@ export class CommunitiesService {
       category: 'SYSTEM',
       title: frozen ? 'Community frozen by the organisers' : 'Community unfrozen',
       message: frozen ? `${community.name} was frozen: ${reason ?? 'contact support for details.'} The group chat is read-only.` : `${community.name} is active again.`,
-      href: '/community',
+      href: manageHref(id),
     });
     return { id, frozen };
   }
@@ -1187,7 +1189,7 @@ export class CommunitiesService {
       category: 'SYSTEM',
       title: 'Community removed by the organisers',
       message: `${community.name} was removed: ${reason}`,
-      href: '/community',
+      href: manageHref(),
     });
     return { id, deleted: true };
   }

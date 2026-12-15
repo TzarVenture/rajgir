@@ -258,15 +258,6 @@ export class AdminService {
           },
         });
 
-        if (role === Role.ORGANIZER) {
-          await tx.adminProfile.create({
-            data: {
-              userId: user.id,
-              designation: dto.designation?.trim() || 'Operations Admin',
-              assignedByUserId: actor.id,
-            },
-          });
-        }
         return user;
       });
 
@@ -285,8 +276,13 @@ export class AdminService {
     const existing = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!existing) throw new NotFoundException('User not found');
 
-    if (existing.role === Role.SUPER_ADMIN && (dto.role !== undefined || dto.status === 'SUSPENDED')) {
-      throw new ForbiddenException('Cannot change the role or suspend a Super Admin account.');
+    // One Super Admin never edits another: changing their email or phone would let the editor reset the
+    // password and sign in as them. Each Super Admin edits only their own details.
+    if (existing.role === Role.SUPER_ADMIN && existing.id !== actor.id) {
+      throw new ForbiddenException('Another Super Admin account cannot be edited. Each Super Admin manages their own details.');
+    }
+    if (existing.role === Role.SUPER_ADMIN && dto.role !== undefined) {
+      throw new ForbiddenException('Cannot change the role of a Super Admin account.');
     }
     if (userId === actor.id && (dto.role !== undefined || dto.status !== undefined)) {
       throw new ForbiddenException('You cannot change your own role or status.');
@@ -328,13 +324,6 @@ export class AdminService {
             createdAt: true,
           },
         });
-        if (dto.role === 'ORGANIZER') {
-          await tx.adminProfile.upsert({
-            where: { userId },
-            create: { userId, assignedByUserId: actor.id },
-            update: { isActive: true },
-          });
-        }
         return user;
       });
 

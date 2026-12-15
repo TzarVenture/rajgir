@@ -3,7 +3,7 @@ import type { NotificationsService, NotifyAdminsInput, NotifyUserInput } from '.
 /** Records what a service would notify, without a database. */
 export class FakeNotifications {
   users: NotifyUserInput[] = [];
-  bulk: Array<{ userIds: string[]; title: string; message: string }> = [];
+  bulk: Array<{ userIds: string[]; title: string; message: string; href?: string }> = [];
   admins: NotifyAdminsInput[] = [];
 
   async notifyUser(input: NotifyUserInput) {

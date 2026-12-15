@@ -86,6 +86,13 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/** Only the closest match is active, so /dashboard/communities/new does not also light up /dashboard/communities. */
+function activeHref(items: DashboardNavItem[], pathname: string): string | null {
+  let best: string | null = null;
+  for (const item of items) if (isActive(pathname, item.href) && (!best || item.href.length > best.length)) best = item.href;
+  return best;
+}
+
 function NavList({
   items,
   pathname,
@@ -97,12 +104,13 @@ function NavList({
   collapsed?: boolean;
   onNavigate?: () => void;
 }) {
+  const current = activeHref(items, pathname);
   return (
     <nav aria-label="Dashboard">
       <ul className="space-y-1">
         {items.map((item) => {
           const Icon = item.icon in ICONS ? ICONS[item.icon as keyof typeof ICONS] : NAV_ICONS[item.icon as NavIconKey];
-          const active = isActive(pathname, item.href);
+          const active = item.href === current;
           return (
             <li key={item.href}>
               <Link

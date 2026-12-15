@@ -11,7 +11,7 @@ const actorOf = (auth: AuthContext): CommunityAdminActor => ({ id: auth.dbUser.i
 /** Staff oversight of communities: list, limit appeals, freeze and delete. Authentication comes from the global guard. */
 @ApiTags('Admin')
 @ApiBearerAuth()
-@Roles(Role.ORGANIZER, Role.SUPER_ADMIN)
+@Roles(Role.SUPER_ADMIN)
 @Controller('admin/communities')
 export class AdminCommunitiesController {
   constructor(private readonly communities: CommunitiesService) {}

@@ -4,7 +4,7 @@ import { ROLE_KEY, roleNavItems } from "./roleNav";
 import type { DashNavItem } from "./types";
 
 /** Roles that use the admin console as their portal. */
-const STAFF = new Set(["ORGANIZER", "SUPER_ADMIN"]);
+const STAFF = new Set(["SUPER_ADMIN"]);
 
 export interface MemberRoute {
   href: string;
@@ -19,6 +19,7 @@ export const MEMBER_ROUTES: MemberRoute[] = [
   { href: "/chat", label: "Chat", icon: "chat" },
   { href: "/community", label: "Community", icon: "community" },
   { href: "/results", label: "Results", icon: "trophy" },
+  { href: "/media", label: "Media", icon: "camera" },
 ];
 
 /** Where signed-in users land by default (login, logo). */

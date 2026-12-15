@@ -30,6 +30,8 @@ export interface ChatChannel {
   peer: { id: string; name: string; avatarUrl?: string | null } | null;
   /** DIRECT only: when the other person last read the chat (read ticks). */
   peerReadAt: string | null;
+  /** COMMUNITY only: the community this group chat belongs to (its info page is /community/{id}). */
+  communityId?: string | null;
   /** COMMUNITY only: how many people are in the group chat. */
   memberCount: number | null;
   /** COMMUNITY only: I own the community, so I may remove anyone's message. */
