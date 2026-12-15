@@ -533,3 +533,22 @@ export class UpsertSettingDto {
   @MaxLength(200)
   description?: string;
 }
+
+export const SPONSOR_REVIEW_DECISIONS = ['approve', 'discuss', 'reject'] as const;
+
+export class SponsorSubmissionDecisionDto {
+  @ApiProperty({ enum: SPONSOR_REVIEW_DECISIONS })
+  @IsIn(SPONSOR_REVIEW_DECISIONS)
+  decision: (typeof SPONSOR_REVIEW_DECISIONS)[number];
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}

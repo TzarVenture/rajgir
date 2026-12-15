@@ -12,6 +12,7 @@ import {
   BibTagsDto,
   ContentStatusDto,
   CreateAlbumDto,
+  CreateCommunityPostDto,
   CreatePressReleaseDto,
   CreateVideoLinkDto,
   ItemListQueryDto,
@@ -194,6 +195,32 @@ export class ContentAdminController {
   @ApiOperation({ summary: 'Upload a short clip (MP4 or WebM, up to 60 MB)' })
   uploadVideo(@CurrentUser() auth: AuthContext, @UploadedFile() file: UploadedFileLike | undefined, @Body() meta: UploadMetaDto) {
     return this.media.uploadVideo(file, meta, contentActor(auth));
+  }
+
+  @Get('community')
+  @ApiOperation({ summary: 'All community social highlights (YouTube, Instagram, creator photos)' })
+  community() {
+    return this.media.listCommunity();
+  }
+
+  @Post('community')
+  @ApiOperation({ summary: 'Add a community YouTube, Instagram, or external image highlight' })
+  addCommunity(@CurrentUser() auth: AuthContext, @Body() dto: CreateCommunityPostDto) {
+    return this.media.addCommunityLink(dto, contentActor(auth));
+  }
+
+  @Post('community/upload')
+  @Throttle(UPLOAD_RATE)
+  @upload()
+  @ApiConsumes('multipart/form-data')
+  @ApiBody(fileBody)
+  @ApiOperation({ summary: 'Upload a community photo (JPEG, PNG or WebP)' })
+  uploadCommunity(
+    @CurrentUser() auth: AuthContext,
+    @UploadedFile() file: UploadedFileLike | undefined,
+    @Body() meta: UploadMetaDto & { creatorHandle?: string | null },
+  ) {
+    return this.media.uploadCommunityPhoto(file, meta, contentActor(auth));
   }
 
   @Get('press-kit')

@@ -4,10 +4,14 @@ import { AuthContext, CurrentUser } from '../../common/decorators/current-user.d
 import {
   AddManagedRunnerDto,
   BulkAddManagedRunnersDto,
+  CreateSponsorGiveawayDto,
+  CreateSponsorOfferDto,
   SubmitQuotaAppealDto,
   UpdateGroupProfileDto,
   UpdateManagedRunnerDto,
   UpdatePartnerProfileDto,
+  UpdateSponsorGiveawayDto,
+  UpdateSponsorOfferDto,
 } from './dto/group-ops.dto';
 import { GroupOpsService } from './group-ops.service';
 
@@ -80,5 +84,57 @@ export class GroupOpsController {
   @ApiOperation({ summary: 'Update Sponsor, Vendor, or Tourism profile & partner contact' })
   updatePartnerProfile(@CurrentUser() auth: AuthContext, @Body() dto: UpdatePartnerProfileDto) {
     return this.groupOps.updatePartnerProfile(auth.dbUser.id, dto);
+  }
+
+  @Get('partners/sponsor/submissions')
+  @ApiOperation({ summary: 'List this sponsor’s offers and giveaways' })
+  listSponsorSubmissions(@CurrentUser() auth: AuthContext) {
+    return this.groupOps.listSponsorSubmissions(auth.dbUser.id);
+  }
+
+  @Post('partners/sponsor/offers')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create a sponsorship offer/appeal for Admin review' })
+  createSponsorOffer(@CurrentUser() auth: AuthContext, @Body() dto: CreateSponsorOfferDto) {
+    return this.groupOps.createSponsorOffer(auth.dbUser.id, dto);
+  }
+
+  @Patch('partners/sponsor/offers/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Update a pending/rejected sponsorship offer' })
+  updateSponsorOffer(@CurrentUser() auth: AuthContext, @Param('id') id: string, @Body() dto: UpdateSponsorOfferDto) {
+    return this.groupOps.updateSponsorOffer(auth.dbUser.id, id, dto);
+  }
+
+  @Delete('partners/sponsor/offers/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Delete a pending/rejected sponsorship offer' })
+  deleteSponsorOffer(@CurrentUser() auth: AuthContext, @Param('id') id: string) {
+    return this.groupOps.deleteSponsorOffer(auth.dbUser.id, id);
+  }
+
+  @Post('partners/sponsor/giveaways')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create a sponsor giveaway for Admin approval' })
+  createSponsorGiveaway(@CurrentUser() auth: AuthContext, @Body() dto: CreateSponsorGiveawayDto) {
+    return this.groupOps.createSponsorGiveaway(auth.dbUser.id, dto);
+  }
+
+  @Patch('partners/sponsor/giveaways/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Update a pending/rejected giveaway or toggle active status' })
+  updateSponsorGiveaway(
+    @CurrentUser() auth: AuthContext,
+    @Param('id') id: string,
+    @Body() dto: UpdateSponsorGiveawayDto,
+  ) {
+    return this.groupOps.updateSponsorGiveaway(auth.dbUser.id, id, dto);
+  }
+
+  @Delete('partners/sponsor/giveaways/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Delete a pending/rejected sponsor giveaway' })
+  deleteSponsorGiveaway(@CurrentUser() auth: AuthContext, @Param('id') id: string) {
+    return this.groupOps.deleteSponsorGiveaway(auth.dbUser.id, id);
   }
 }

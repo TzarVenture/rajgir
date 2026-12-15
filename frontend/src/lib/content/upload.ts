@@ -2,7 +2,7 @@
 
 import { keepSessionAction } from "@/app/actions/adminContent";
 
-export type UploadTarget = "album-photo" | "video" | "press-kit" | "press-cover" | "press-attachment";
+export type UploadTarget = "album-photo" | "video" | "community-photo" | "press-kit" | "press-cover" | "press-attachment";
 
 export interface UploadOutcome<T = Record<string, unknown>> {
   ok: boolean;

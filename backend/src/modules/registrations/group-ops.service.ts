@@ -22,10 +22,14 @@ import {
 } from '../users/users.service';
 import {
   AddManagedRunnerDto,
+  CreateSponsorGiveawayDto,
+  CreateSponsorOfferDto,
   SubmitQuotaAppealDto,
   UpdateGroupProfileDto,
   UpdateManagedRunnerDto,
   UpdatePartnerProfileDto,
+  UpdateSponsorGiveawayDto,
+  UpdateSponsorOfferDto,
 } from './dto/group-ops.dto';
 
 const GROUP_ROLES: Role[] = [Role.TEAM_CAPTAIN, Role.CORPORATE_MANAGER, Role.SCHOOL_COORDINATOR];
@@ -786,5 +790,159 @@ export class GroupOpsService {
       }
       throw err;
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Sponsor Offers & Giveaways (Full CRUD for Sponsors)
+  // -------------------------------------------------------------------------
+
+  private async resolveSponsorProfile(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { sponsorProfile: true },
+    });
+    if (!user || user.role !== Role.SPONSOR || !user.sponsorProfile) {
+      throw new ForbiddenException('Only Sponsor accounts can manage offers and giveaways.');
+    }
+    if (user.status === 'SUSPENDED') {
+      throw new ForbiddenException('Your account is suspended. Please contact support.');
+    }
+    if (user.sponsorProfile.status === 'rejected') {
+      throw new ForbiddenException('Your sponsor application was rejected.');
+    }
+    return user.sponsorProfile;
+  }
+
+  async listSponsorSubmissions(userId: string) {
+    const sponsor = await this.resolveSponsorProfile(userId);
+    const [offers, giveaways] = await Promise.all([
+      this.prisma.sponsorOffer.findMany({
+        where: { sponsorId: sponsor.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.sponsorGiveaway.findMany({
+        where: { sponsorId: sponsor.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+    return { sponsorStatus: sponsor.status, offers, giveaways };
+  }
+
+  async createSponsorOffer(userId: string, dto: CreateSponsorOfferDto) {
+    const sponsor = await this.resolveSponsorProfile(userId);
+    return this.prisma.sponsorOffer.create({
+      data: {
+        sponsorId: sponsor.id,
+        title: dto.title.trim(),
+        offerCategory: dto.offerCategory.trim(),
+        description: dto.description.trim(),
+        estimatedValue: dto.estimatedValue?.trim() || null,
+        status: 'PENDING',
+      },
+    });
+  }
+
+  async updateSponsorOffer(userId: string, offerId: string, dto: UpdateSponsorOfferDto) {
+    const sponsor = await this.resolveSponsorProfile(userId);
+    const existing = await this.prisma.sponsorOffer.findUnique({ where: { id: offerId } });
+    if (!existing || existing.sponsorId !== sponsor.id) {
+      throw new NotFoundException('Sponsor offer not found.');
+    }
+    if (existing.status === 'APPROVED') {
+      throw new BadRequestException('Approved offers cannot be edited directly. Submit a new offer or contact admin.');
+    }
+    return this.prisma.sponsorOffer.update({
+      where: { id: offerId },
+      data: {
+        ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
+        ...(dto.offerCategory !== undefined ? { offerCategory: dto.offerCategory.trim() } : {}),
+        ...(dto.description !== undefined ? { description: dto.description.trim() } : {}),
+        ...(dto.estimatedValue !== undefined ? { estimatedValue: dto.estimatedValue.trim() || null } : {}),
+        ...(existing.status === 'REJECTED' ? { status: 'PENDING', adminNote: null, reviewedAt: null, reviewedById: null } : {}),
+      },
+    });
+  }
+
+  async deleteSponsorOffer(userId: string, offerId: string) {
+    const sponsor = await this.resolveSponsorProfile(userId);
+    const existing = await this.prisma.sponsorOffer.findUnique({ where: { id: offerId } });
+    if (!existing || existing.sponsorId !== sponsor.id) {
+      throw new NotFoundException('Sponsor offer not found.');
+    }
+    if (existing.status === 'APPROVED') {
+      throw new BadRequestException('Approved offers cannot be deleted directly. Contact admin to cancel.');
+    }
+    await this.prisma.sponsorOffer.delete({ where: { id: offerId } });
+    return { success: true };
+  }
+
+  async createSponsorGiveaway(userId: string, dto: CreateSponsorGiveawayDto) {
+    const sponsor = await this.resolveSponsorProfile(userId);
+    return this.prisma.sponsorGiveaway.create({
+      data: {
+        sponsorId: sponsor.id,
+        title: dto.title.trim(),
+        distributionChannel: dto.distributionChannel.trim(),
+        quantity: dto.quantity.trim(),
+        targetAudience: dto.targetAudience?.trim() || null,
+        description: dto.description.trim(),
+        couponCode: dto.couponCode?.trim().toUpperCase() || null,
+        status: 'PENDING',
+      },
+    });
+  }
+
+  async updateSponsorGiveaway(userId: string, giveawayId: string, dto: UpdateSponsorGiveawayDto) {
+    const sponsor = await this.resolveSponsorProfile(userId);
+    const existing = await this.prisma.sponsorGiveaway.findUnique({ where: { id: giveawayId } });
+    if (!existing || existing.sponsorId !== sponsor.id) {
+      throw new NotFoundException('Sponsor giveaway not found.');
+    }
+    if (existing.status === 'APPROVED') {
+      if (
+        dto.title !== undefined ||
+        dto.distributionChannel !== undefined ||
+        dto.quantity !== undefined ||
+        dto.targetAudience !== undefined ||
+        dto.description !== undefined ||
+        dto.couponCode !== undefined
+      ) {
+        throw new BadRequestException('Approved giveaways cannot be edited directly (you can only toggle active status).');
+      }
+      if (dto.isActive !== undefined) {
+        return this.prisma.sponsorGiveaway.update({
+          where: { id: giveawayId },
+          data: { isActive: dto.isActive },
+        });
+      }
+      return existing;
+    }
+
+    return this.prisma.sponsorGiveaway.update({
+      where: { id: giveawayId },
+      data: {
+        ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
+        ...(dto.distributionChannel !== undefined ? { distributionChannel: dto.distributionChannel.trim() } : {}),
+        ...(dto.quantity !== undefined ? { quantity: dto.quantity.trim() } : {}),
+        ...(dto.targetAudience !== undefined ? { targetAudience: dto.targetAudience.trim() || null } : {}),
+        ...(dto.description !== undefined ? { description: dto.description.trim() } : {}),
+        ...(dto.couponCode !== undefined ? { couponCode: dto.couponCode.trim().toUpperCase() || null } : {}),
+        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        ...(existing.status === 'REJECTED' ? { status: 'PENDING', adminNote: null, reviewedAt: null, reviewedById: null } : {}),
+      },
+    });
+  }
+
+  async deleteSponsorGiveaway(userId: string, giveawayId: string) {
+    const sponsor = await this.resolveSponsorProfile(userId);
+    const existing = await this.prisma.sponsorGiveaway.findUnique({ where: { id: giveawayId } });
+    if (!existing || existing.sponsorId !== sponsor.id) {
+      throw new NotFoundException('Sponsor giveaway not found.');
+    }
+    if (existing.status === 'APPROVED') {
+      throw new BadRequestException('Approved giveaways cannot be deleted directly. Contact admin to cancel.');
+    }
+    await this.prisma.sponsorGiveaway.delete({ where: { id: giveawayId } });
+    return { success: true };
   }
 }

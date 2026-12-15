@@ -269,7 +269,7 @@ export function DashboardShell({
             <div className="lg:hidden">
               <Logo href={logoHref} />
             </div>
-            <p className="hidden font-barlow text-xl font-bold text-charcoal-900 lg:block">{headerTitle}</p>
+            {headerTitle ? <p className="hidden font-barlow text-xl font-bold text-charcoal-900 lg:block">{headerTitle}</p> : null}
           </div>
 
           <div className="flex items-center gap-3">

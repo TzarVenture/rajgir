@@ -11,10 +11,11 @@ import {
   saveResultAction,
 } from "@/app/actions/adminContent";
 import { Badge, Button, Checkbox, Field, Modal, Notice, Select, TextInput, Textarea } from "@/components/ui";
-import type { ApiAdminResult, ApiAdminResultList, ApiResultImportOutcome, ApiResultRace, ApiResultStatus } from "@/lib/api";
+import type { ApiAdminAlbum, ApiAdminMediaItem, ApiAdminResult, ApiAdminResultList, ApiResultImportOutcome, ApiResultRace, ApiResultStatus } from "@/lib/api";
 import { RESULT_TEMPLATE_CSV, resultRowsFromCsv, type ParsedResultSheet } from "@/lib/content/csv";
 import { RESULT_STATUS_LABEL, distanceSlug, formatRaceTime, parseRaceTime } from "@/lib/content/format";
 import { AdminActionProvider, AdminTable, FormActions, formatDateTime, td, useAdminAction } from "@/components/admin/shared";
+import { AlbumsPanel, VideosPanel } from "./MediaAdminView";
 import { ContentHeader, ContentStatusBadge, fileInputClass } from "./common";
 
 const STATUSES: ApiResultStatus[] = ["FINISHED", "DNF", "DNS", "DSQ"];
@@ -28,23 +29,52 @@ function listHref(raceId: string, q: string, status: string, page = 1) {
 }
 
 export function ResultsAdminView(props: {
+  tab?: "leaderboards" | "photos" | "videos";
   races: ApiResultRace[];
+  allRaces?: Array<{ id: string; label: string }>;
   race: ApiResultRace | null;
   list: ApiAdminResultList | null;
+  albums?: ApiAdminAlbum[];
+  videos?: ApiAdminMediaItem[];
   error: string | null;
   query: string;
   status: string;
 }) {
+  const activeTab = props.tab ?? "leaderboards";
   return (
     <div className="space-y-6">
       <ContentHeader
         current="/admin/results"
-        title="Results"
-        description="Import the timing company's sheet, correct single results and publish each race. Runners see nothing (not even their own time) until a race is published."
+        title="Results Hub — Leaderboards, Photos & Videos"
+        description="Manage timing leaderboards, upload race-day photos (with bib tagging), and publish finish-line videos for the /results page."
       />
       {props.error ? <Notice tone="error">{props.error}</Notice> : null}
+      <nav aria-label="Results sections" className="flex flex-wrap gap-1 border-b border-charcoal-200">
+        {(
+          [
+            ["leaderboards", "Leaderboards & Timing"],
+            ["photos", "Race-Day Photos"],
+            ["videos", "Race-Day Videos"],
+          ] as const
+        ).map(([t, label]) => (
+          <Link
+            key={t}
+            href={t === "leaderboards" ? "/admin/results" : `/admin/results?tab=${t}`}
+            aria-current={t === activeTab ? "page" : undefined}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm font-bold ${t === activeTab ? "border-brand-red text-charcoal-900" : "border-transparent text-charcoal-500 hover:text-charcoal-800"}`}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
       <AdminActionProvider>
-        <ResultsBody {...props} />
+        {activeTab === "leaderboards" ? (
+          <ResultsBody {...props} />
+        ) : activeTab === "photos" ? (
+          <AlbumsPanel albums={props.albums ?? []} races={props.allRaces ?? []} defaultSection="RACE_DAY" />
+        ) : (
+          <VideosPanel videos={props.videos ?? []} defaultSection="RACE_DAY" />
+        )}
       </AdminActionProvider>
     </div>
   );

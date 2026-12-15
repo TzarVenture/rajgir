@@ -20,6 +20,7 @@ import {
   PaymentStatusDto,
   QuotaAppealDecisionDto,
   RunnerAppealDecisionDto,
+  SponsorSubmissionDecisionDto,
   UpdateAdminPermissionsDto,
   UpdateAdminUserDto,
   UpdateSupportTicketDto,
@@ -130,6 +131,40 @@ export class AdminController {
   @ApiOperation({ summary: 'Approve (with temporary personal window) or reject a runner late-entry appeal' })
   reviewRunnerAppeal(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: RunnerAppealDecisionDto) {
     return this.adminService.reviewRunnerAppeal(id, body.decision, body.hoursValid, body.note, actorOf(auth));
+  }
+
+  @Get('sponsor-submissions')
+  @ApiOperation({ summary: 'List all sponsor offers and giveaways for admin review' })
+  listSponsorSubmissions() {
+    return this.adminService.listSponsorSubmissions();
+  }
+
+  @Post('sponsor-offers/:id/review')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Approve, discuss, or reject a sponsor offer' })
+  reviewSponsorOffer(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: SponsorSubmissionDecisionDto) {
+    return this.adminService.reviewSponsorOffer(id, body.decision, body.note, actorOf(auth));
+  }
+
+  @Delete('sponsor-offers/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Delete a sponsor offer' })
+  deleteSponsorOffer(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.adminService.deleteSponsorOffer(id, actorOf(auth));
+  }
+
+  @Post('sponsor-giveaways/:id/review')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Approve, discuss, or reject a sponsor giveaway' })
+  reviewSponsorGiveaway(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: SponsorSubmissionDecisionDto) {
+    return this.adminService.reviewSponsorGiveaway(id, body.decision, body.note, body.isActive, actorOf(auth));
+  }
+
+  @Delete('sponsor-giveaways/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Delete a sponsor giveaway' })
+  deleteSponsorGiveaway(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.adminService.deleteSponsorGiveaway(id, actorOf(auth));
   }
 
   @Get('applications')

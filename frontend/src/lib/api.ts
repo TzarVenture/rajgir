@@ -671,6 +671,45 @@ export const api = {
     dashboard: (ctx: CallContext) => get<ApiPartnerDashboard>("partners/dashboard", ctx),
     updateProfile: (payload: Record<string, unknown>, ctx: CallContext) =>
       send<{ success: boolean }>("PATCH", "partners/profile", payload, ctx),
+    sponsorSubmissions: (ctx: CallContext) =>
+      get<{ sponsorStatus: string; offers: ApiSponsorOffer[]; giveaways: ApiSponsorGiveaway[] }>("partners/sponsor/submissions", ctx),
+    createSponsorOffer: (
+      payload: { title: string; offerCategory: string; description: string; estimatedValue?: string },
+      ctx: CallContext
+    ) => post<ApiSponsorOffer>("partners/sponsor/offers", payload, ctx),
+    updateSponsorOffer: (
+      id: string,
+      payload: { title?: string; offerCategory?: string; description?: string; estimatedValue?: string },
+      ctx: CallContext
+    ) => send<ApiSponsorOffer>("PATCH", `partners/sponsor/offers/${id}`, payload, ctx),
+    deleteSponsorOffer: (id: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`partners/sponsor/offers/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    createSponsorGiveaway: (
+      payload: {
+        title: string;
+        distributionChannel: string;
+        quantity: string;
+        targetAudience?: string;
+        description: string;
+        couponCode?: string;
+      },
+      ctx: CallContext
+    ) => post<ApiSponsorGiveaway>("partners/sponsor/giveaways", payload, ctx),
+    updateSponsorGiveaway: (
+      id: string,
+      payload: {
+        title?: string;
+        distributionChannel?: string;
+        quantity?: string;
+        targetAudience?: string;
+        description?: string;
+        couponCode?: string;
+        isActive?: boolean;
+      },
+      ctx: CallContext
+    ) => send<ApiSponsorGiveaway>("PATCH", `partners/sponsor/giveaways/${id}`, payload, ctx),
+    deleteSponsorGiveaway: (id: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`partners/sponsor/giveaways/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
   },
 
   admin: {
@@ -795,6 +834,21 @@ export const api = {
       payload: { decision: "approve" | "reject"; hoursValid?: number; note?: string },
       ctx: CallContext
     ) => post(`admin/runner-appeals/${id}/review`, payload, ctx),
+    sponsorSubmissions: (ctx: CallContext) => get<ApiAdminSponsorSubmissions>("admin/sponsor-submissions", ctx),
+    reviewSponsorOffer: (
+      id: string,
+      payload: { decision: "approve" | "discuss" | "reject"; note?: string },
+      ctx: CallContext
+    ) => post(`admin/sponsor-offers/${id}/review`, payload, ctx),
+    deleteSponsorOffer: (id: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`admin/sponsor-offers/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    reviewSponsorGiveaway: (
+      id: string,
+      payload: { decision: "approve" | "discuss" | "reject"; note?: string; isActive?: boolean },
+      ctx: CallContext
+    ) => post(`admin/sponsor-giveaways/${id}/review`, payload, ctx),
+    deleteSponsorGiveaway: (id: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`admin/sponsor-giveaways/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
     applications: (ctx: CallContext) => get<ApiAdminApplications>("admin/applications", ctx),
     reviewApplication: (
       type: "corporate" | "school" | "sponsor" | "vendor" | "tourism",
@@ -906,6 +960,11 @@ export const api = {
     videos: (ctx: CallContext, section?: ApiGallerySection) => get<ApiAdminMediaItem[]>(`admin/content/videos${section ? `?section=${section}` : ""}`, ctx),
     addVideoLink: (payload: { url: string; title: string; caption?: string | null; section: ApiGallerySection; status?: "PUBLISHED" | "HIDDEN" }, ctx: CallContext) =>
       post<ApiAdminMediaItem>("admin/content/videos", payload, ctx),
+    community: (ctx: CallContext) => get<ApiAdminMediaItem[]>("admin/content/community", ctx),
+    addCommunityLink: (
+      payload: { url: string; kind: "IMAGE" | "VIDEO"; title: string; caption?: string | null; creatorHandle?: string | null; status?: "PUBLISHED" | "HIDDEN" },
+      ctx: CallContext
+    ) => post<ApiAdminMediaItem>("admin/content/community", payload, ctx),
     pressKit: (ctx: CallContext) => get<ApiAdminMediaItem[]>("admin/content/press-kit", ctx),
 
     pressList: (ctx: CallContext) => get<ApiAdminPressSummary[]>("admin/content/press", ctx),
@@ -1463,6 +1522,56 @@ export interface ApiAdminApplications {
   tourism: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
 }
 
+export type SponsorSubmissionStatus = "PENDING" | "IN_DISCUSSION" | "APPROVED" | "REJECTED";
+
+export interface ApiSponsorOffer {
+  id: string;
+  sponsorId: string;
+  title: string;
+  offerCategory: string;
+  description: string;
+  estimatedValue: string | null;
+  status: SponsorSubmissionStatus;
+  adminNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApiSponsorGiveaway {
+  id: string;
+  sponsorId: string;
+  title: string;
+  distributionChannel: string;
+  quantity: string;
+  targetAudience: string | null;
+  description: string;
+  couponCode: string | null;
+  isActive: boolean;
+  status: SponsorSubmissionStatus;
+  adminNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApiAdminSponsorOffer extends ApiSponsorOffer {
+  brandName: string;
+  tierInterest: string;
+  contact: { fullName: string; email: string; phone: string | null };
+}
+
+export interface ApiAdminSponsorGiveaway extends ApiSponsorGiveaway {
+  brandName: string;
+  tierInterest: string;
+  contact: { fullName: string; email: string; phone: string | null };
+}
+
+export interface ApiAdminSponsorSubmissions {
+  offers: ApiAdminSponsorOffer[];
+  giveaways: ApiAdminSponsorGiveaway[];
+}
+
 // ------------------------------------------------------------------------------------------------
 // Results & media publishing (admin console -> /results and /media)
 // ------------------------------------------------------------------------------------------------
@@ -1489,7 +1598,8 @@ export interface ApiPublicMediaItem {
   url: string;
   title: string | null;
   caption: string | null;
-  /** Player address for YouTube / Vimeo / Cloudflare Stream videos. */
+  creatorHandle?: string | null;
+  /** Player address for YouTube / Vimeo / Cloudflare Stream / Instagram embeds. */
   embedUrl: string | null;
   thumbnailUrl: string | null;
   mime: string | null;
@@ -1546,14 +1656,19 @@ export interface ApiPublishedRace {
 
 export interface ApiMediaHighlights {
   press: ApiPublicPressSummary[];
+  community?: ApiPublicMediaItem[];
   albums: ApiPublicAlbum[];
+  photos?: ApiPublicMediaItem[];
   videos: ApiPublicMediaItem[];
   pressKitFiles: number;
+  pressKit?: ApiPublicMediaItem[];
 }
 
 export interface ApiResultsHighlights {
   races: ApiPublishedRace[];
+  leaderboards?: Array<{ distance: string; title: string; total: number; items: ApiPublicResult[] }>;
   albums: ApiPublicAlbum[];
+  photos?: ApiPublicMediaItem[];
   videos: ApiPublicMediaItem[];
 }
 
@@ -1678,7 +1793,7 @@ export interface ApiAdminAlbum {
 export interface ApiAdminMediaItem {
   id: string;
   albumId: string | null;
-  section: "EVENT" | "RACE_DAY" | "PRESS_KIT";
+  section: "EVENT" | "RACE_DAY" | "PRESS_KIT" | "COMMUNITY";
   kind: "IMAGE" | "VIDEO" | "DOCUMENT";
   source: "UPLOAD" | "EMBED" | "LINK";
   url: string;
@@ -1687,6 +1802,7 @@ export interface ApiAdminMediaItem {
   bytes: number | null;
   title: string | null;
   caption: string | null;
+  creatorHandle?: string | null;
   embedProvider: string | null;
   embedId: string | null;
   bibNumbers: string[];

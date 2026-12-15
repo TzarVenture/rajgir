@@ -164,6 +164,37 @@ export async function adminReviewRunnerAppealAction(
   );
 }
 
+export async function adminReviewSponsorOfferAction(
+  id: string,
+  decision: "approve" | "discuss" | "reject",
+  note?: string,
+): Promise<ActionResult> {
+  return adminAction(
+    (ctx) => api.admin.reviewSponsorOffer(id, { decision, note }, ctx),
+    "Could not review sponsor offer.",
+  );
+}
+
+export async function adminDeleteSponsorOfferAction(id: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.deleteSponsorOffer(id, ctx), "Could not delete sponsor offer.");
+}
+
+export async function adminReviewSponsorGiveawayAction(
+  id: string,
+  decision: "approve" | "discuss" | "reject",
+  note?: string,
+  isActive?: boolean,
+): Promise<ActionResult> {
+  return adminAction(
+    (ctx) => api.admin.reviewSponsorGiveaway(id, { decision, note, isActive }, ctx),
+    "Could not review sponsor giveaway.",
+  );
+}
+
+export async function adminDeleteSponsorGiveawayAction(id: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.deleteSponsorGiveaway(id, ctx), "Could not delete sponsor giveaway.");
+}
+
 // ---------- Events, payments, content, support, platform ----------
 
 export async function adminUpsertEventAction(payload: {

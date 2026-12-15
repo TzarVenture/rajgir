@@ -22,6 +22,7 @@ function publicItem(i: {
   url: string;
   title: string | null;
   caption: string | null;
+  creatorHandle: string | null;
   embedProvider: string | null;
   embedId: string | null;
   mime: string | null;
@@ -37,6 +38,7 @@ function publicItem(i: {
     url: v.url,
     title: v.title,
     caption: v.caption,
+    creatorHandle: i.creatorHandle,
     embedUrl: v.embedUrl,
     thumbnailUrl: v.thumbnailUrl,
     mime: v.mime,
@@ -53,6 +55,7 @@ const PUBLIC_ITEM_SELECT = {
   url: true,
   title: true,
   caption: true,
+  creatorHandle: true,
   embedProvider: true,
   embedId: true,
   mime: true,
@@ -77,19 +80,60 @@ export class PublicContentService {
 
   /** Everything the /media page shows, in one call. */
   async mediaHighlights() {
-    const [press, albums, videos, pressKit] = await Promise.all([
-      this.pressList(1, 3),
+    const [press, communityRows, albums, eventPhotos, videos, pressKitRows] = await Promise.all([
+      this.pressList(1, 6),
+      this.prisma.mediaItem.findMany({
+        where: { section: MediaSection.COMMUNITY, albumId: null, ...live() },
+        orderBy: [{ sortOrder: 'asc' }, { publishedAt: 'desc' }],
+        take: 24,
+        select: PUBLIC_ITEM_SELECT,
+      }),
       this.albums('EVENT', 1, 6),
-      this.videos('EVENT', 1, 3),
-      this.prisma.mediaItem.count({ where: { section: MediaSection.PRESS_KIT, albumId: null, status: 'PUBLISHED' } }),
+      this.prisma.mediaItem.findMany({
+        where: { section: MediaSection.EVENT, kind: MediaKind.IMAGE, ...live(), album: { ...live() } },
+        orderBy: [{ publishedAt: 'desc' }, { sortOrder: 'asc' }],
+        take: 16,
+        select: PUBLIC_ITEM_SELECT,
+      }),
+      this.videos('EVENT', 1, 6),
+      this.prisma.mediaItem.findMany({
+        where: { section: MediaSection.PRESS_KIT, albumId: null, ...live() },
+        orderBy: [{ sortOrder: 'asc' }, { publishedAt: 'desc' }],
+        take: 24,
+        select: PUBLIC_ITEM_SELECT,
+      }),
     ]);
-    return { press: press.items, albums: albums.items, videos: videos.items, pressKitFiles: pressKit };
+    return {
+      press: press.items,
+      community: communityRows.map(publicItem),
+      albums: albums.items,
+      photos: eventPhotos.map(publicItem),
+      videos: videos.items,
+      pressKitFiles: pressKitRows.length,
+      pressKit: pressKitRows.map(publicItem),
+    };
   }
 
-  /** Everything the /results page shows, in one call. */
+  /** Everything the /results page shows, in one call (including top leaderboard rows & recent race photos). */
   async resultsHighlights() {
-    const [races, albums, videos] = await Promise.all([this.publishedRaces(), this.albums('RACE_DAY', 1, 6), this.videos('RACE_DAY', 1, 3)]);
-    return { races, albums: albums.items, videos: videos.items };
+    const [races, albums, racePhotos, videos] = await Promise.all([
+      this.publishedRaces(),
+      this.albums('RACE_DAY', 1, 6),
+      this.prisma.mediaItem.findMany({
+        where: { section: MediaSection.RACE_DAY, kind: MediaKind.IMAGE, ...live(), album: { ...live() } },
+        orderBy: [{ publishedAt: 'desc' }, { sortOrder: 'asc' }],
+        take: 16,
+        select: PUBLIC_ITEM_SELECT,
+      }),
+      this.videos('RACE_DAY', 1, 6),
+    ]);
+    const leaderboards = await Promise.all(
+      races.map(async (r) => {
+        const board = await this.leaderboard(r.distance, { page: 1 } as PublicLeaderboardQueryDto);
+        return { distance: r.distance, title: r.title, total: board.total, items: board.results.slice(0, 20) };
+      }),
+    );
+    return { races, leaderboards, albums: albums.items, photos: racePhotos.map(publicItem), videos: videos.items };
   }
 
   // ------------------------------------------------------------------ media

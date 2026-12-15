@@ -309,3 +309,145 @@ export class UpdatePartnerProfileDto {
   @MaxLength(128)
   discountOffering?: string;
 }
+
+export class CreateSponsorOfferDto {
+  @ApiProperty({ example: 'Hydration Support at KM 10 & KM 15' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  title: string;
+
+  @ApiProperty({ example: 'Hydration & Nutrition' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  offerCategory: string;
+
+  @ApiProperty({ example: 'We will supply 2,000 electrolyte bottles and 4 branded coolers.' })
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(10)
+  @MaxLength(2000)
+  description: string;
+
+  @ApiPropertyOptional({ example: '₹1,50,000 / 2,000 units' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  estimatedValue?: string;
+}
+
+export class UpdateSponsorOfferDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  title?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  offerCategory?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(10)
+  @MaxLength(2000)
+  description?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  estimatedValue?: string;
+}
+
+export class CreateSponsorGiveawayDto {
+  @ApiProperty({ example: 'Energy Gel Pack in Runner Kit' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  title: string;
+
+  @ApiProperty({ example: 'KIT_BAG' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(48)
+  distributionChannel: string;
+
+  @ApiProperty({ example: '1,500 units' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  quantity: string;
+
+  @ApiPropertyOptional({ example: 'All 21.1 KM & 42.2 KM runners' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  targetAudience?: string;
+
+  @ApiProperty({ example: 'Sealed single-serve energy gel packet for race-day kits.' })
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(10)
+  @MaxLength(2000)
+  description: string;
+
+  @ApiPropertyOptional({ example: 'RAJGIR20' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(48)
+  couponCode?: string;
+}
+
+export class UpdateSponsorGiveawayDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  title?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(48)
+  distributionChannel?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  quantity?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  targetAudience?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(10)
+  @MaxLength(2000)
+  description?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(48)
+  couponCode?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}

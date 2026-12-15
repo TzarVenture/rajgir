@@ -15,19 +15,22 @@ export default async function MediaAdminPage({ searchParams }: { searchParams: P
   const ctx = await authContext();
   if (!ctx) redirect("/login");
 
-  const tab = (await searchParams).tab === "videos" ? "videos" : "albums";
-  const [albums, videos, races] = await Promise.all([
+  const rawTab = (await searchParams).tab;
+  const tab = rawTab === "videos" ? "videos" : rawTab === "community" ? "community" : "albums";
+  const [albums, videos, community, races] = await Promise.all([
     tab === "albums" ? api.adminContent.albums(ctx) : null,
     tab === "videos" ? api.adminContent.videos(ctx) : null,
+    tab === "community" ? api.adminContent.community(ctx) : null,
     tab === "albums" ? api.adminContent.races(ctx) : null,
   ]);
-  const failed = [albums, videos, races].find((r) => r && !r.success);
+  const failed = [albums, videos, community, races].find((r) => r && !r.success);
 
   return (
     <MediaAdminView
       tab={tab}
       albums={albums?.data ?? []}
       videos={videos?.data ?? []}
+      community={community?.data ?? []}
       races={(races?.data ?? []).map((r) => ({ id: r.id, label: `${r.distance} · ${r.title}` }))}
       error={failed ? (failed.error ?? "Could not load everything.") : null}
     />

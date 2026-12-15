@@ -415,10 +415,63 @@ model SponsorProfile {
   budgetBand          String   @map("budget_band") @db.VarChar(32)
   brandWebsite        String?  @map("brand_website") @db.VarChar(255)
   proposalDeliverables String? @map("proposal_deliverables") @db.Text
-  status              String   @default("pending") @db.VarChar(24) // pending, discussion, approved
+  status              String   @default("pending") @map("status") @db.VarChar(24) // pending, discussion, approved
   submittedAt         DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
 
+  offers              SponsorOffer[]
+  giveaways           SponsorGiveaway[]
+
   @@map("sponsor_profiles")
+}
+
+/// A sponsorship offer / appeal submitted by a sponsor to Admin for review.
+model SponsorOffer {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sponsorId      String         @map("sponsor_id") @db.Uuid
+  sponsor        SponsorProfile @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+
+  title          String         @db.VarChar(128)
+  offerCategory  String         @map("offer_category") @db.VarChar(64)
+  description    String         @db.Text
+  estimatedValue String?        @map("estimated_value") @db.VarChar(64)
+
+  /// PENDING | IN_DISCUSSION | APPROVED | REJECTED
+  status         String         @default("PENDING") @db.VarChar(24)
+  adminNote      String?        @map("admin_note") @db.Text
+  reviewedById   String?        @map("reviewed_by_id") @db.Uuid
+  reviewedAt     DateTime?      @map("reviewed_at") @db.Timestamptz(6)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([sponsorId, status])
+  @@map("sponsor_offers")
+}
+
+/// A giveaway, prize, sample, or digital perk submitted by a sponsor for Admin approval.
+model SponsorGiveaway {
+  id                  String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sponsorId           String         @map("sponsor_id") @db.Uuid
+  sponsor             SponsorProfile @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+
+  title               String         @db.VarChar(128)
+  /// KIT_BAG | PODIUM_PRIZE | EXPO_SAMPLE | LUCKY_DRAW | DIGITAL_PERK
+  distributionChannel String         @map("distribution_channel") @db.VarChar(48)
+  quantity            String         @db.VarChar(64)
+  targetAudience      String?        @map("target_audience") @db.VarChar(128)
+  description         String         @db.Text
+  couponCode          String?        @map("coupon_code") @db.VarChar(48)
+  isActive            Boolean        @default(true) @map("is_active")
+
+  /// PENDING | IN_DISCUSSION | APPROVED | REJECTED
+  status              String         @default("PENDING") @db.VarChar(24)
+  adminNote           String?        @map("admin_note") @db.Text
+  reviewedById        String?        @map("reviewed_by_id") @db.Uuid
+  reviewedAt          DateTime?      @map("reviewed_at") @db.Timestamptz(6)
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([sponsorId, status])
+  @@map("sponsor_giveaways")
 }
 
 model VendorProfile {
@@ -986,6 +1039,7 @@ enum MediaSection {
   EVENT
   RACE_DAY
   PRESS_KIT
+  COMMUNITY
 }
 
 enum MediaKind {
@@ -1043,7 +1097,8 @@ model MediaItem {
   bytes          Int?
   title          String?       @db.VarChar(160)
   caption        String?       @db.VarChar(500)
-  /// EMBED only: YOUTUBE | VIMEO | CLOUDFLARE and the provider's video id.
+  creatorHandle  String?       @map("creator_handle") @db.VarChar(80)
+  /// EMBED only: YOUTUBE | VIMEO | CLOUDFLARE | INSTAGRAM and the provider's id.
   embedProvider  String?       @map("embed_provider") @db.VarChar(16)
   embedId        String?       @map("embed_id") @db.VarChar(160)
   /// Race photos: the bib numbers seen in the photo, for "find my photos".

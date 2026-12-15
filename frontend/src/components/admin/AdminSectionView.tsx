@@ -77,6 +77,7 @@ function Section({ slug, data, currentUserId }: { slug: string; data: AdminSecti
         <ApprovalsSection
           appeals={data.appeals}
           runnerAppeals={data.runnerAppeals}
+          sponsorSubmissions={data.sponsorSubmissions}
           applications={data.applications}
           volunteers={data.volunteers}
           influencers={data.influencers}
@@ -89,7 +90,7 @@ function Section({ slug, data, currentUserId }: { slug: string; data: AdminSecti
     case "tourism":
     case "schools":
     case "corporates":
-      return <PartnerSection slug={slug} applications={data.applications} appeals={data.appeals} />;
+      return <PartnerSection slug={slug} applications={data.applications} appeals={data.appeals} sponsorSubmissions={data.sponsorSubmissions} />;
     case "influencers":
       return <InfluencersSection influencers={data.influencers} />;
     case "events":

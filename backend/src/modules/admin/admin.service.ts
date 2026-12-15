@@ -620,6 +620,141 @@ export class AdminService {
     return updated;
   }
 
+  /** List all sponsor offers and giveaways for admin review. */
+  async listSponsorSubmissions() {
+    const [offers, giveaways] = await Promise.all([
+      this.prisma.sponsorOffer.findMany({
+        orderBy: { createdAt: 'desc' },
+        include: {
+          sponsor: {
+            select: {
+              id: true,
+              brandName: true,
+              tierInterest: true,
+              user: { select: IDENTITY_SELECT },
+            },
+          },
+        },
+      }),
+      this.prisma.sponsorGiveaway.findMany({
+        orderBy: { createdAt: 'desc' },
+        include: {
+          sponsor: {
+            select: {
+              id: true,
+              brandName: true,
+              tierInterest: true,
+              user: { select: IDENTITY_SELECT },
+            },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      offers: offers.map((o) => ({
+        ...o,
+        brandName: o.sponsor.brandName,
+        tierInterest: o.sponsor.tierInterest,
+        contact: identityOf(o.sponsor.user),
+      })),
+      giveaways: giveaways.map((g) => ({
+        ...g,
+        brandName: g.sponsor.brandName,
+        tierInterest: g.sponsor.tierInterest,
+        contact: identityOf(g.sponsor.user),
+      })),
+    };
+  }
+
+  async reviewSponsorOffer(
+    id: string,
+    decision: 'approve' | 'discuss' | 'reject',
+    note: string | undefined,
+    actor: AdminActor,
+  ) {
+    const existing = await this.prisma.sponsorOffer.findUnique({
+      where: { id },
+      include: { sponsor: { select: { brandName: true, userId: true } } },
+    });
+    if (!existing) throw new NotFoundException('Sponsor offer not found.');
+
+    const status = decision === 'approve' ? 'APPROVED' : decision === 'discuss' ? 'IN_DISCUSSION' : 'REJECTED';
+    const updated = await this.prisma.sponsorOffer.update({
+      where: { id },
+      data: {
+        status,
+        adminNote: note?.trim() || null,
+        reviewedById: actor.id,
+        reviewedAt: new Date(),
+      },
+    });
+    await this.recordAuditLog(
+      actor,
+      `SPONSOR_OFFER_${status}`,
+      'SPONSOR',
+      `${status} sponsor offer "${existing.title}" from ${existing.sponsor.brandName}`,
+      id,
+    );
+    return updated;
+  }
+
+  async deleteSponsorOffer(id: string, actor: AdminActor) {
+    const existing = await this.prisma.sponsorOffer.findUnique({
+      where: { id },
+      include: { sponsor: { select: { brandName: true } } },
+    });
+    if (!existing) throw new NotFoundException('Sponsor offer not found.');
+    await this.prisma.sponsorOffer.delete({ where: { id } });
+    await this.recordAuditLog(actor, 'DELETE_SPONSOR_OFFER', 'SPONSOR', `Deleted offer "${existing.title}" (${existing.sponsor.brandName})`, id);
+    return { success: true };
+  }
+
+  async reviewSponsorGiveaway(
+    id: string,
+    decision: 'approve' | 'discuss' | 'reject',
+    note: string | undefined,
+    isActive: boolean | undefined,
+    actor: AdminActor,
+  ) {
+    const existing = await this.prisma.sponsorGiveaway.findUnique({
+      where: { id },
+      include: { sponsor: { select: { brandName: true, userId: true } } },
+    });
+    if (!existing) throw new NotFoundException('Sponsor giveaway not found.');
+
+    const status = decision === 'approve' ? 'APPROVED' : decision === 'discuss' ? 'IN_DISCUSSION' : 'REJECTED';
+    const updated = await this.prisma.sponsorGiveaway.update({
+      where: { id },
+      data: {
+        status,
+        adminNote: note?.trim() || null,
+        ...(isActive !== undefined ? { isActive } : {}),
+        reviewedById: actor.id,
+        reviewedAt: new Date(),
+      },
+    });
+    await this.recordAuditLog(
+      actor,
+      `SPONSOR_GIVEAWAY_${status}`,
+      'SPONSOR',
+      `${status} giveaway "${existing.title}" from ${existing.sponsor.brandName}`,
+      id,
+    );
+    return updated;
+  }
+
+  async deleteSponsorGiveaway(id: string, actor: AdminActor) {
+    const existing = await this.prisma.sponsorGiveaway.findUnique({
+      where: { id },
+      include: { sponsor: { select: { brandName: true } } },
+    });
+    if (!existing) throw new NotFoundException('Sponsor giveaway not found.');
+    await this.prisma.sponsorGiveaway.delete({ where: { id } });
+    await this.recordAuditLog(actor, 'DELETE_SPONSOR_GIVEAWAY', 'SPONSOR', `Deleted giveaway "${existing.title}" (${existing.sponsor.brandName})`, id);
+    return { success: true };
+  }
+
   /** List pending/reviewed Group & Partner applications for admin review. */
   async listApplications() {
     const [corporates, schools, sponsors, vendors, tourism] = await Promise.all([

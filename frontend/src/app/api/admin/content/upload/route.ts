@@ -17,7 +17,7 @@ const MB = 1024 * 1024;
 /** A little above the API's largest limit (videos, 60 MB), so the API gives the precise message. */
 const MAX_BYTES = 62 * MB;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TEXT_FIELDS = ["title", "caption", "section", "status"] as const;
+const TEXT_FIELDS = ["title", "caption", "creatorHandle", "section", "status"] as const;
 
 /** Where each upload goes in the API. */
 function endpointFor(target: string | null, id: string | null): string | null {
@@ -27,6 +27,8 @@ function endpointFor(target: string | null, id: string | null): string | null {
       return validId ? `admin/content/albums/${validId}/photos` : null;
     case "video":
       return "admin/content/videos/upload";
+    case "community-photo":
+      return "admin/content/community/upload";
     case "press-kit":
       return "admin/content/press-kit";
     case "press-cover":
