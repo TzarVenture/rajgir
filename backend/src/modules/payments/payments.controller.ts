@@ -5,7 +5,7 @@ import { Role } from '@prisma/client';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/guards/roles.guard';
-import { VerifyPaymentDto } from './dto/payments.dto';
+import { CreateVendorStallOrderDto, VerifyPaymentDto } from './dto/payments.dto';
 import { PaymentsService } from './payments.service';
 
 @ApiTags('Payments')
@@ -28,6 +28,22 @@ export class PaymentsController {
   @ApiOperation({ summary: 'Verify the payment Checkout reported and confirm my registration' })
   verifyRunnerPayment(@CurrentUser() auth: AuthContext, @Body() dto: VerifyPaymentDto) {
     return this.payments.verifyRunnerPayment(auth.dbUser.id, dto);
+  }
+
+  @Post('vendor/stall-order')
+  @Roles(Role.VENDOR)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Create (or reuse) a Razorpay order to acquire an available expo stall' })
+  createVendorStallOrder(@CurrentUser() auth: AuthContext, @Body() dto: CreateVendorStallOrderDto) {
+    return this.payments.createVendorStallOrder(auth.dbUser.id, dto.stallId);
+  }
+
+  @Post('vendor/stall-verify')
+  @Roles(Role.VENDOR)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify Razorpay stall payment and lock the stall for this vendor' })
+  verifyVendorStallPayment(@CurrentUser() auth: AuthContext, @Body() dto: VerifyPaymentDto) {
+    return this.payments.verifyVendorStallPayment(auth.dbUser.id, dto);
   }
 
   /**

@@ -15,7 +15,10 @@ import {
   Min,
   MinLength,
   ValidateNested,
+  IsIn,
+  Matches,
 } from 'class-validator';
+import { VENDOR_CATEGORIES, VENDOR_STALL_SIZES } from '../../../common/constants/vendors';
 
 export class AddManagedRunnerDto {
   @ApiProperty({ example: 'Aarav' })
@@ -274,16 +277,33 @@ export class UpdatePartnerProfileDto {
   @MaxLength(1000)
   proposalDeliverables?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Empty string clears it (not allowed for food vendors).' })
   @IsOptional()
   @IsString()
   @MaxLength(32)
+  @Matches(/^(\d{14})?$/, { message: 'An FSSAI number has exactly 14 digits.' })
   fssaiNumber?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()
   electricPowerRequired?: boolean;
+
+  @ApiPropertyOptional({ enum: VENDOR_CATEGORIES })
+  @IsOptional()
+  @IsIn(VENDOR_CATEGORIES as readonly string[], { message: 'Choose a stall category from the list.' })
+  stallCategory?: string;
+
+  @ApiPropertyOptional({ description: 'Used when stallCategory is "Other".' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  categoryOther?: string;
+
+  @ApiPropertyOptional({ enum: VENDOR_STALL_SIZES })
+  @IsOptional()
+  @IsIn(VENDOR_STALL_SIZES as readonly string[], { message: 'Choose a stall size from the list.' })
+  stallSize?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

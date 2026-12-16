@@ -6,7 +6,8 @@ import { LuCheck, LuSave, LuUserRound } from "react-icons/lu";
 import { updatePartnerProfileAction } from "@/app/actions/groupOps";
 import type { ApiPartnerDashboard } from "@/lib/api";
 import { AccountSecurityPanel } from "@/components/dashboard/AccountSecurityPanel";
-import { Button, Checkbox, Field, Notice, TextInput, Textarea } from "@/components/ui";
+import { Button, Checkbox, Field, Notice, Select, TextInput, Textarea } from "@/components/ui";
+import { FSSAI_PATTERN, OTHER_VENDOR_CATEGORY, VENDOR_CATEGORY_OPTIONS, VENDOR_STALL_SIZE_OPTIONS, isFoodVendor } from "@/lib/vendors";
 
 export function PartnerProfileHub({ initial }: { initial: ApiPartnerDashboard }) {
   const router = useRouter();
@@ -20,6 +21,12 @@ export function PartnerProfileHub({ initial }: { initial: ApiPartnerDashboard })
   const [proposalDeliverables, setProposalDeliverables] = useState(String(p.proposalDeliverables ?? ""));
   const [fssaiNumber, setFssaiNumber] = useState(String(p.fssaiNumber ?? ""));
   const [electricPowerRequired, setElectricPowerRequired] = useState(Boolean(p.electricPowerRequired));
+  const [stallCategory, setStallCategory] = useState(String(p.stallCategory ?? ""));
+  const [categoryOther, setCategoryOther] = useState(String(p.categoryOther ?? ""));
+  const [stallSize, setStallSize] = useState(String(p.stallSize ?? ""));
+  // The stall was sold for this category and size: they are locked once a stall is allocated.
+  const stallLocked = Boolean(p.stallNumber) || p.status === "stall_allocated";
+  const food = isFoodVendor(stallCategory, stallSize);
   const [location, setLocation] = useState(String(p.location ?? ""));
   const [distanceFromStartLine, setDistanceFromStartLine] = useState(String(p.distanceFromStartLine ?? ""));
   const [inventoryCapacity, setInventoryCapacity] = useState(String(p.inventoryCapacity ?? ""));
@@ -33,6 +40,12 @@ export function PartnerProfileHub({ initial }: { initial: ApiPartnerDashboard })
     e.preventDefault();
     setError("");
     setSaved(false);
+    if (initial.role === "VENDOR") {
+      const fssai = fssaiNumber.trim();
+      if (fssai && !FSSAI_PATTERN.test(fssai)) return setError("An FSSAI number has exactly 14 digits.");
+      if (food && !fssai) return setError("Food and drink vendors must keep a valid 14-digit FSSAI number on file.");
+      if (stallCategory === OTHER_VENDOR_CATEGORY && !categoryOther.trim()) return setError('Tell us what you sell when you choose "Other".');
+    }
     startTransition(async () => {
       const res = await updatePartnerProfileAction({
         firstName,
@@ -43,6 +56,9 @@ export function PartnerProfileHub({ initial }: { initial: ApiPartnerDashboard })
         proposalDeliverables: initial.role === "SPONSOR" ? proposalDeliverables : undefined,
         fssaiNumber: initial.role === "VENDOR" ? fssaiNumber : undefined,
         electricPowerRequired: initial.role === "VENDOR" ? electricPowerRequired : undefined,
+        stallCategory: initial.role === "VENDOR" && !stallLocked && stallCategory ? stallCategory : undefined,
+        categoryOther: initial.role === "VENDOR" && stallCategory === OTHER_VENDOR_CATEGORY ? categoryOther : undefined,
+        stallSize: initial.role === "VENDOR" && !stallLocked && stallSize ? stallSize : undefined,
         location: initial.role === "TOURISM_PARTNER" ? location : undefined,
         distanceFromStartLine: initial.role === "TOURISM_PARTNER" ? distanceFromStartLine : undefined,
         inventoryCapacity: initial.role === "TOURISM_PARTNER" ? inventoryCapacity : undefined,
@@ -106,8 +122,39 @@ export function PartnerProfileHub({ initial }: { initial: ApiPartnerDashboard })
 
           {initial.role === "VENDOR" && (
             <>
-              <Field htmlFor="pp-fssai" label="FSSAI Number (if food)">
-                <TextInput id="pp-fssai" value={fssaiNumber} onChange={(e) => setFssaiNumber(e.target.value)} />
+              <Field htmlFor="pp-cat" label="Stall Category" hint={stallLocked ? "Locked: your stall is allocated. Contact the expo desk to change it." : undefined}>
+                <Select id="pp-cat" value={stallCategory} disabled={stallLocked} onChange={(e) => setStallCategory(e.target.value)}>
+                  {!VENDOR_CATEGORY_OPTIONS.some(([v]) => v === stallCategory) && stallCategory ? <option value={stallCategory}>{stallCategory}</option> : null}
+                  {VENDOR_CATEGORY_OPTIONS.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field htmlFor="pp-size" label="Stall Size">
+                <Select id="pp-size" value={stallSize} disabled={stallLocked} onChange={(e) => setStallSize(e.target.value)}>
+                  {!VENDOR_STALL_SIZE_OPTIONS.some(([v]) => v === stallSize) && stallSize ? <option value={stallSize}>{stallSize}</option> : null}
+                  {VENDOR_STALL_SIZE_OPTIONS.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {stallCategory === OTHER_VENDOR_CATEGORY ? (
+                <Field htmlFor="pp-other" label="What you sell" required className="sm:col-span-2">
+                  <TextInput id="pp-other" maxLength={64} value={categoryOther} onChange={(e) => setCategoryOther(e.target.value)} />
+                </Field>
+              ) : null}
+              <Field htmlFor="pp-fssai" label={food ? "FSSAI Number (required)" : "FSSAI Number (if food)"} required={food} hint="14 digits. Changing it asks the expo team to re-verify you.">
+                <TextInput
+                  id="pp-fssai"
+                  inputMode="numeric"
+                  maxLength={14}
+                  value={fssaiNumber}
+                  onChange={(e) => setFssaiNumber(e.target.value.replace(/\D/g, "").slice(0, 14))}
+                />
               </Field>
               <div className="sm:col-span-2">
                 <Checkbox

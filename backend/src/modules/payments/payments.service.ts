@@ -7,6 +7,8 @@ import { PAYMENT_CONFIRMED, gstShareOfInclusive, isPaid } from '../../common/con
 import { IDENTITY_SELECT, displayName } from '../users/users.service';
 import { PaymentGateway } from './payment.gateway';
 import { VerifyPaymentDto } from './dto/payments.dto';
+import { EXPO_STALL_LEDGER_LABEL, STALL_HOLD_MINUTES, STALL_ORDER_STATUS, categoryAllowed, isFoodVendor } from '../../common/constants/vendors';
+import { stallMirror } from '../registrations/vendor-stalls.util';
 
 /** What the browser needs to open Razorpay Checkout. */
 export interface RunnerOrderResponse {
@@ -17,6 +19,26 @@ export interface RunnerOrderResponse {
   keyId: string;
   registrationNumber: string;
   prefill: { name: string; email: string; contact: string };
+}
+
+export interface VendorStallOrderResponse {
+  orderId: string;
+  amountPaise: number;
+  currency: string;
+  keyId: string;
+  stallId: string;
+  stallNumber: string;
+  /** Until when the stall is held for this vendor's checkout. */
+  holdExpiresAt: string;
+  prefill: { name: string; email: string; contact: string };
+}
+
+/** CONFIRMED: the stall is booked. REFUND_DUE: the payment was captured but the stall could not be given. */
+export interface VendorStallVerifyResult {
+  status: 'CONFIRMED' | 'REFUND_DUE';
+  stallNumber: string;
+  expoZone: string;
+  message: string | null;
 }
 
 interface WebhookEnvelope {
@@ -219,22 +241,306 @@ export class PaymentsService {
         try {
           await this.markOrderPaid(orderId, paymentId, payment?.method ?? null);
         } catch (error) {
-          // An order we never created (same Razorpay account used elsewhere) is not an error for us.
           if (!(error instanceof NotFoundException)) throw error;
-          this.logger.warn(`Webhook ${type} for unknown order ${orderId}; ignored.`);
+          try {
+            await this.markVendorStallOrderPaid(orderId, paymentId, payment?.method ?? null);
+          } catch (stallErr) {
+            if (!(stallErr instanceof NotFoundException)) throw stallErr;
+            this.logger.warn(`Webhook ${type} for unknown order ${orderId}; ignored.`);
+          }
         }
       }
     } else if (type === 'payment.failed') {
       const orderId = payment?.order_id;
       if (orderId) {
+        const failureReason = (payment?.error_description ?? 'Payment failed').slice(0, 300);
         await this.prisma.paymentOrder.updateMany({
           where: { providerOrderId: orderId, status: 'CREATED' },
-          data: { failureReason: (payment?.error_description ?? 'Payment failed').slice(0, 300) },
+          data: { failureReason },
         });
+        // A failed stall payment frees the stall at once instead of keeping it held for the full checkout window.
+        const stallOrder = await this.prisma.vendorStallOrder.findUnique({ where: { providerOrderId: orderId }, select: { id: true, status: true, stallId: true, vendorId: true } });
+        if (stallOrder && stallOrder.status === STALL_ORDER_STATUS.CREATED) {
+          await this.prisma.vendorStallOrder.update({ where: { id: stallOrder.id }, data: { failureReason } });
+          if (stallOrder.stallId && stallOrder.vendorId) {
+            await this.prisma.expoStall.updateMany({
+              where: { id: stallOrder.stallId, heldByVendorId: stallOrder.vendorId },
+              data: { heldByVendorId: null, heldUntil: null },
+            });
+          }
+        }
       }
     }
 
     await this.prisma.paymentEvent.update({ where: { id: eventRowId }, data: { processedAt: new Date() } });
     return { received: true };
+  }
+
+  /**
+   * Creates or reuses a Razorpay order for an approved vendor buying a released stall. The stall is held for this
+   * vendor for STALL_HOLD_MINUTES so no other vendor can open checkout for it at the same time.
+   */
+  async createVendorStallOrder(userId: string, stallId: string): Promise<VendorStallOrderResponse> {
+    this.assertConfigured();
+
+    const vendor = await this.prisma.vendorProfile.findUnique({
+      where: { userId },
+      include: {
+        user: { select: { ...IDENTITY_SELECT, status: true } },
+        expoStall: { select: { id: true, stallNumber: true } },
+      },
+    });
+    if (!vendor) throw new NotFoundException('Vendor profile not found.');
+    if (vendor.status === 'pending') throw new BadRequestException('Your vendor application must be approved before you can book a stall.');
+    if (vendor.status === 'rejected' || vendor.user.status === 'SUSPENDED') {
+      throw new BadRequestException('Your vendor account cannot book a stall right now. Please contact the expo desk.');
+    }
+    if (vendor.expoStall || vendor.status === 'stall_allocated') {
+      throw new ConflictException(`You already have stall ${vendor.expoStall?.stallNumber ?? vendor.stallNumber ?? ''} allocated.`);
+    }
+    if (isFoodVendor(vendor.stallCategory, vendor.stallSize) && !vendor.fssaiNumber) {
+      throw new BadRequestException('Food and drink vendors must add their 14-digit FSSAI number (Compliance page) before booking a stall.');
+    }
+
+    const stall = await this.prisma.expoStall.findUnique({ where: { id: stallId } });
+    if (!stall) throw new NotFoundException('Stall not found.');
+    if (stall.status !== 'AVAILABLE' || stall.vendorId) {
+      throw new ConflictException(`Stall ${stall.stallNumber} is no longer available.`);
+    }
+    if (!categoryAllowed(stall.allowedCategory, vendor.stallCategory)) {
+      throw new BadRequestException(`Stall ${stall.stallNumber} is reserved for "${stall.allowedCategory}" vendors.`);
+    }
+    if (stall.fee < 1) {
+      throw new BadRequestException('This stall does not have an online fee configured.');
+    }
+
+    // Atomic hold: only succeeds when nobody else holds the stall (or their hold has expired).
+    const now = new Date();
+    const heldUntil = new Date(now.getTime() + STALL_HOLD_MINUTES * 60_000);
+    const held = await this.prisma.expoStall.updateMany({
+      where: {
+        id: stall.id,
+        status: 'AVAILABLE',
+        vendorId: null,
+        OR: [{ heldUntil: null }, { heldUntil: { lt: now } }, { heldByVendorId: vendor.id }],
+      },
+      data: { heldByVendorId: vendor.id, heldUntil },
+    });
+    if (held.count === 0) {
+      throw new ConflictException(`Another vendor is paying for stall ${stall.stallNumber} right now. Pick another stall or try again in a few minutes.`);
+    }
+    // One stall at a time: let go of any other stall this vendor was holding.
+    await this.prisma.expoStall.updateMany({
+      where: { heldByVendorId: vendor.id, id: { not: stall.id }, vendorId: null },
+      data: { heldByVendorId: null, heldUntil: null },
+    });
+
+    const amountPaise = stall.fee * 100;
+    const prefill = { name: displayName(vendor.user), email: vendor.user.email, contact: vendor.user.phone ?? '' };
+
+    const open = await this.prisma.vendorStallOrder.findFirst({
+      where: { vendorId: vendor.id, stallId: stall.id, status: STALL_ORDER_STATUS.CREATED, amountPaise },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (open) {
+      return {
+        orderId: open.providerOrderId,
+        amountPaise,
+        currency: open.currency,
+        keyId: this.gateway.keyId(),
+        stallId: stall.id,
+        stallNumber: stall.stallNumber,
+        holdExpiresAt: heldUntil.toISOString(),
+        prefill,
+      };
+    }
+
+    const receipt = `STALL-${stall.stallNumber}-${randomBytes(4).toString('hex')}`.slice(0, 40);
+    const order = await this.gateway.createOrder({
+      amountPaise,
+      receipt,
+      notes: { stallNumber: stall.stallNumber, vendorId: vendor.id },
+    });
+    await this.prisma.vendorStallOrder.create({
+      data: {
+        stallId: stall.id,
+        vendorId: vendor.id,
+        stallNumber: stall.stallNumber,
+        businessName: vendor.businessName,
+        payerEmail: vendor.user.email,
+        providerOrderId: order.id,
+        receipt: order.receipt,
+        amountPaise,
+        currency: order.currency,
+      },
+    });
+    return {
+      orderId: order.id,
+      amountPaise,
+      currency: order.currency,
+      keyId: this.gateway.keyId(),
+      stallId: stall.id,
+      stallNumber: stall.stallNumber,
+      holdExpiresAt: heldUntil.toISOString(),
+      prefill,
+    };
+  }
+
+  /** Verifies the Checkout signature, then confirms the stall (or flags a refund if the stall was lost meanwhile). */
+  async verifyVendorStallPayment(userId: string, dto: VerifyPaymentDto): Promise<VendorStallVerifyResult> {
+    this.assertConfigured();
+
+    const order = await this.prisma.vendorStallOrder.findUnique({
+      where: { providerOrderId: dto.razorpay_order_id },
+      include: { vendor: { select: { userId: true } } },
+    });
+    if (!order || order.vendor?.userId !== userId) throw new NotFoundException('Stall payment order not found.');
+
+    if (!this.gateway.verifyPaymentSignature(dto.razorpay_order_id, dto.razorpay_payment_id, dto.razorpay_signature)) {
+      this.logger.warn(`Stall payment signature mismatch for order ${dto.razorpay_order_id}`);
+      throw new BadRequestException('We could not verify this payment. If money was deducted it will be confirmed automatically.');
+    }
+
+    await this.markVendorStallOrderPaid(dto.razorpay_order_id, dto.razorpay_payment_id, null);
+    const final = await this.prisma.vendorStallOrder.findUnique({
+      where: { providerOrderId: dto.razorpay_order_id },
+      include: { stall: { select: { stallNumber: true, expoZone: true } } },
+    });
+    return {
+      status: final?.status === STALL_ORDER_STATUS.PAID ? 'CONFIRMED' : 'REFUND_DUE',
+      stallNumber: final?.stall?.stallNumber ?? final?.stallNumber ?? '',
+      expoZone: final?.stall?.expoZone ?? '',
+      message: final?.status === STALL_ORDER_STATUS.PAID ? null : final?.failureReason ?? 'This stall could not be confirmed. Your payment will be refunded.',
+    };
+  }
+
+  /**
+   * The single place a stall payment is booked. Verify (browser) and the webhook both call it, any number of times.
+   * It never throws for "stall already taken": money has been captured, so the order is kept as REFUND_DUE, the
+   * payment is still written to the ledger, and admins are told to refund it. That way the webhook always gets a
+   * 2xx and Razorpay stops retrying.
+   */
+  async markVendorStallOrderPaid(providerOrderId: string, providerPaymentId: string, method: string | null): Promise<{ changed: boolean }> {
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const order = await tx.vendorStallOrder.findUnique({
+        where: { providerOrderId },
+        include: { stall: true, vendor: { include: { user: { select: { ...IDENTITY_SELECT, status: true } } } } },
+      });
+      if (!order) throw new NotFoundException('Stall payment order not found.');
+      // Serialise all stall payments of one vendor (two tabs paying for two stalls must not both win).
+      if (order.vendorId) await tx.$queryRaw`SELECT id FROM vendor_profiles WHERE id = ${order.vendorId}::uuid FOR UPDATE`;
+
+      const now = new Date();
+      // Claim the order first: a second call (webhook after verify, or a retry) stops here.
+      const moved = await tx.vendorStallOrder.updateMany({
+        where: { id: order.id, status: STALL_ORDER_STATUS.CREATED },
+        data: { status: STALL_ORDER_STATUS.PAID, providerPaymentId, method, paidAt: now },
+      });
+      if (moved.count === 0) {
+        if (order.providerPaymentId && order.providerPaymentId !== providerPaymentId) {
+          this.logger.warn(`Second payment ${providerPaymentId} for stall order ${providerOrderId}; refund it in the gateway.`);
+        }
+        return { changed: false as const };
+      }
+
+      const vendor = order.vendor;
+      const stall = order.stall;
+      let refundReason: string | null = null;
+      if (!vendor) refundReason = 'The vendor account no longer exists.';
+      else if (vendor.status === 'rejected' || vendor.user.status === 'SUSPENDED') refundReason = 'The vendor account is not active.';
+      else if (!stall) refundReason = 'The stall was withdrawn by the organisers.';
+      else if (await tx.expoStall.findFirst({ where: { vendorId: vendor.id }, select: { id: true } })) {
+        refundReason = 'You already hold another stall.';
+      }
+
+      if (!refundReason && vendor && stall) {
+        // A real captured payment wins over a mere checkout hold; it only fails if the stall is sold or disabled.
+        const claimed = await tx.expoStall.updateMany({
+          where: { id: stall.id, status: 'AVAILABLE', vendorId: null },
+          data: { status: 'ALLOCATED', vendorId: vendor.id, allocatedAt: now, heldByVendorId: null, heldUntil: null },
+        });
+        if (claimed.count === 0) refundReason = `Stall ${stall.stallNumber} was taken or withdrawn before your payment completed.`;
+      }
+
+      const stallNumber = stall?.stallNumber ?? order.stallNumber ?? '—';
+      const feeInr = Math.round(order.amountPaise / 100);
+      await tx.paymentTransaction.create({
+        data: {
+          registrationNumber: `STALL-${stallNumber}`.slice(0, 64),
+          payerName: (vendor?.businessName ?? order.businessName ?? 'Expo vendor').slice(0, 120),
+          payerEmail: vendor?.user.email ?? order.payerEmail ?? '',
+          distance: EXPO_STALL_LEDGER_LABEL,
+          amount: feeInr,
+          gstAmount: gstShareOfInclusive(feeInr),
+          method: (method ?? 'RAZORPAY').toUpperCase().slice(0, 32),
+          referenceCode: providerPaymentId.slice(0, 80),
+          status: 'CAPTURED',
+          notes: (refundReason ? `REFUND DUE — expo stall ${stallNumber} (${providerOrderId}): ${refundReason}` : `Expo stall ${stallNumber} (${providerOrderId})`).slice(0, 300),
+        },
+      });
+
+      if (refundReason) {
+        await tx.vendorStallOrder.update({
+          where: { id: order.id },
+          data: { status: STALL_ORDER_STATUS.REFUND_DUE, failureReason: refundReason.slice(0, 300) },
+        });
+        if (stall && vendor) {
+          await tx.expoStall.updateMany({ where: { id: stall.id, heldByVendorId: vendor.id }, data: { heldByVendorId: null, heldUntil: null } });
+        }
+        return { changed: true as const, confirmed: false, userId: vendor?.userId ?? null, businessName: vendor?.businessName ?? order.businessName ?? 'Vendor', stallNumber, expoZone: stall?.expoZone ?? '', refundReason };
+      }
+
+      await tx.vendorProfile.update({
+        where: { id: vendor!.id },
+        data: { ...stallMirror(stall!, now), adminNotes: stall!.notes ?? vendor!.adminNotes },
+      });
+      return { changed: true as const, confirmed: true, userId: vendor!.userId, businessName: vendor!.businessName, stallNumber, expoZone: stall!.expoZone, refundReason: null };
+    });
+
+    if (!outcome.changed) return { changed: false };
+    const notes: Promise<unknown>[] = [];
+    if (outcome.confirmed) {
+      if (outcome.userId) {
+        notes.push(
+          this.notifications.notifyUser({
+            userId: outcome.userId,
+            category: 'PAYMENT',
+            title: `Stall ${outcome.stallNumber} confirmed`,
+            message: `Payment received. Stall ${outcome.stallNumber} (${outcome.expoZone}) is now booked for ${outcome.businessName}.`,
+            href: '/dashboard/vendor/stall',
+          }),
+        );
+      }
+      notes.push(
+        this.notifications.notifyAdmins({
+          category: 'PAYMENT',
+          title: `Stall ${outcome.stallNumber} sold`,
+          message: `${outcome.businessName} paid for stall ${outcome.stallNumber} (${outcome.expoZone}).`,
+          href: '/admin/expo-stalls',
+        }),
+      );
+    } else {
+      if (outcome.userId) {
+        notes.push(
+          this.notifications.notifyUser({
+            userId: outcome.userId,
+            category: 'PAYMENT',
+            title: 'Stall payment will be refunded',
+            message: `We received your payment, but it could not be used: ${outcome.refundReason} The organisers will refund it in full.`,
+            href: '/dashboard/vendor/payments',
+          }),
+        );
+      }
+      notes.push(
+        this.notifications.notifyAdmins({
+          category: 'PAYMENT',
+          title: `Refund needed: stall payment by ${outcome.businessName}`,
+          message: `${outcome.refundReason} Refund it in Razorpay and mark it refunded.`,
+          href: '/admin/stall-payments',
+        }),
+      );
+    }
+    await Promise.all(notes);
+    return { changed: true };
   }
 }

@@ -47,9 +47,10 @@ type EventForm = {
   closesAt: string;
   description: string;
   terrain: string;
-  perksText: string;
+  imageUrl: string;
+  perks: [string, string, string];
 };
-const EMPTY_EVENT: EventForm = { distance: "", title: "", fee: "", minAge: "", startTime: "06:00", cutoffMinutes: "", capacity: "", isTimed: true, isActive: true, opensAt: "", closesAt: "", description: "", terrain: "", perksText: "" };
+const EMPTY_EVENT: EventForm = { distance: "", title: "", fee: "", minAge: "", startTime: "06:00", cutoffMinutes: "", capacity: "", isTimed: true, isActive: true, opensAt: "", closesAt: "", description: "", terrain: "", imageUrl: "", perks: ["", "", ""] };
 
 /** Registration status of a category for staff: paused, then the registration window, then capacity. */
 function categoryStatus(ev: ApiEventCategoryConfig, left: number): { status: string; label: string } {
@@ -96,7 +97,8 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
           registrationClosesAt,
           description: form.description.trim() || null,
           terrain: form.terrain.trim() || null,
-          perks: form.perksText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+          imageUrl: form.imageUrl.trim() || null,
+          perks: form.perks.map((p) => p.trim()).filter(Boolean),
         }),
       `${distance} saved.`,
       () => setMode("closed"),
@@ -178,7 +180,12 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
                       closesAt: isoToIstInput(ev.registrationClosesAt),
                       description: ev.description ?? "",
                       terrain: ev.terrain ?? "",
-                      perksText: Array.isArray(ev.perks) ? ev.perks.join("\n") : "",
+                      imageUrl: ev.imageUrl ?? "",
+                      perks: [
+                        Array.isArray(ev.perks) ? (ev.perks[0] ?? "") : "",
+                        Array.isArray(ev.perks) ? (ev.perks[1] ?? "") : "",
+                        Array.isArray(ev.perks) ? (ev.perks[2] ?? "") : "",
+                      ],
                     });
                     setMode("edit");
                   }}
@@ -242,11 +249,55 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
               <TextInput id="ev-terrain" value={form.terrain} onChange={(e) => set({ terrain: e.target.value })} maxLength={120} />
             </Field>
           </div>
+          <Field
+            htmlFor="ev-image"
+            label="Category image URL (optional)"
+            hint="Paste an https:// image URL or /images/... path. Leave empty to use the default race photo."
+          >
+            <div className="flex items-center gap-3">
+              <TextInput
+                id="ev-image"
+                value={form.imageUrl}
+                onChange={(e) => set({ imageUrl: e.target.value })}
+                maxLength={500}
+                placeholder="/images/home/tile-runners.jpg or https://..."
+              />
+              {form.imageUrl.trim() ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={form.imageUrl.trim()}
+                  alt="Category preview"
+                  className="h-10 w-16 shrink-0 rounded-lg border border-slate-200 object-cover bg-slate-100"
+                />
+              ) : null}
+            </div>
+          </Field>
           <Field htmlFor="ev-desc" label="Description" hint="Shown on the homepage race category card.">
             <Textarea id="ev-desc" rows={2} value={form.description} onChange={(e) => set({ description: e.target.value })} maxLength={500} />
           </Field>
-          <Field htmlFor="ev-perks" label="Perks (one per line)" hint="Each line appears as a checkmarked bullet on the race card.">
-            <Textarea id="ev-perks" rows={3} value={form.perksText} onChange={(e) => set({ perksText: e.target.value })} placeholder={"RFID bib timing chip & live SMS splits\nTechnical dry-fit running jersey\nCommemorative alloy finisher medal"} />
+          <Field htmlFor="ev-perk-0" label="Perks (up to 3)" hint="Each filled perk appears as a checkmarked bullet on the homepage race card.">
+            <div className="space-y-2">
+              {([0, 1, 2] as const).map((idx) => (
+                <TextInput
+                  key={idx}
+                  id={`ev-perk-${idx}`}
+                  value={form.perks[idx]}
+                  onChange={(e) => {
+                    const next: [string, string, string] = [...form.perks] as [string, string, string];
+                    next[idx] = e.target.value;
+                    set({ perks: next });
+                  }}
+                  maxLength={140}
+                  placeholder={
+                    idx === 0
+                      ? "Perk 1 — e.g. RFID bib timing chip & live SMS splits"
+                      : idx === 1
+                        ? "Perk 2 — e.g. Technical dry-fit running jersey"
+                        : "Perk 3 — e.g. Commemorative alloy finisher medal"
+                  }
+                />
+              ))}
+            </div>
           </Field>
           <div className="flex flex-wrap gap-6">
             <Checkbox checked={form.isTimed} onChange={(e) => set({ isTimed: e.target.checked })}>

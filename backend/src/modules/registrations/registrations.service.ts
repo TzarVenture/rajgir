@@ -1,8 +1,9 @@
-import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { AccountStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { UsersService } from '../users/users.service';
 import { RegisterGroupWithAccountDto } from './dto/register-group-with-account.dto';
 import { RegisterTeamDto } from './dto/register-team.dto';
@@ -11,6 +12,7 @@ import { RegisterSchoolDto } from './dto/register-school.dto';
 import { RegisterSponsorDto } from './dto/register-sponsor.dto';
 import { RegisterVendorDto } from './dto/register-vendor.dto';
 import { RegisterTourismDto } from './dto/register-tourism.dto';
+import { OTHER_VENDOR_CATEGORY, isFoodVendor } from '../../common/constants/vendors';
 
 /** The same DTOs the signed-in routes use, so both entry points validate the form identically. */
 const GROUP_REGISTRATION_DTOS = {
@@ -53,7 +55,8 @@ export class RegistrationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly users: UsersService,
-  ) {}
+    @Optional() private readonly notifications?: NotificationsService,
+  ) { }
 
   private async submit<T>(
     userId: string,
@@ -304,20 +307,32 @@ export class RegistrationsService {
 
   // --- 5. VENDOR (expo / food stall) ---
   async registerVendor(userId: string, dto: RegisterVendorDto) {
+    const fssaiNumber = dto.fssaiNumber?.trim() || null;
+    if (isFoodVendor(dto.stallCategory, dto.stallSize) && !fssaiNumber) {
+      throw new BadRequestException('Food and drink vendors must give their 14-digit FSSAI registration or licence number.');
+    }
+    const categoryOther = dto.stallCategory === OTHER_VENDOR_CATEGORY ? dto.categoryOther?.trim() || null : null;
     const profile = await this.submit(userId, Role.VENDOR, 'PENDING_APPROVAL', (tx) =>
       tx.vendorProfile.create({
         data: {
           userId,
           businessName: dto.businessName.trim(),
           stallCategory: dto.stallCategory.trim(),
+          categoryOther,
           stallSize: dto.stallSize.trim(),
-          fssaiNumber: dto.fssaiNumber?.trim() || null,
+          fssaiNumber,
           electricPowerRequired: dto.electricPowerRequired,
           status: 'pending',
         },
       }),
     );
     this.logger.log(`Vendor application submitted: ${profile.businessName}`);
+    await this.notifications?.notifyAdmins({
+      category: 'APPROVAL',
+      title: `New vendor application: ${profile.businessName}`,
+      message: `${profile.stallCategory} (${profile.stallSize}) waiting for verification and stall allocation.`,
+      href: '/admin/vendors',
+    });
     return { success: true, profile };
   }
 

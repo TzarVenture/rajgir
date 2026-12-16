@@ -115,7 +115,7 @@ export const ACCOUNT_TYPES: AccountType[] = [
       },
       {
         value: "VENDOR",
-        title: "Expo / Food Stall",
+        title: "Vendor",
         description: "Book a stall to sell running gear, nutrition or local food.",
         icon: "vendor",
         approval: "review",

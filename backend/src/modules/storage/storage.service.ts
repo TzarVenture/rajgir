@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { Injectable, Logger } from '@nestjs/common';
 
 export type Visibility = 'public' | 'private';
@@ -7,6 +7,8 @@ export type Visibility = 'public' | 'private';
 export interface ObjectStore {
   put(bucket: string, key: string, body: Buffer, contentType: string, cacheControl?: string): Promise<void>;
   remove(bucket: string, key: string): Promise<void>;
+  /** Optional so simple test fakes need not implement it. */
+  get?(bucket: string, key: string): Promise<{ body: Buffer; contentType?: string } | null>;
 }
 
 class R2Store implements ObjectStore {
@@ -23,6 +25,17 @@ class R2Store implements ObjectStore {
   }
   async remove(bucket: string, key: string): Promise<void> {
     await this.client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key })); // deleting a missing key is not an error in S3/R2
+  }
+  async get(bucket: string, key: string): Promise<{ body: Buffer; contentType?: string } | null> {
+    try {
+      const res = await this.client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      if (!res.Body) return null;
+      const bytes = await res.Body.transformToByteArray();
+      return { body: Buffer.from(bytes), contentType: res.ContentType };
+    } catch (e) {
+      if ((e as { name?: string }).name === 'NoSuchKey') return null;
+      throw e;
+    }
   }
 }
 
@@ -53,6 +66,17 @@ export class StorageService {
 
   get configured(): boolean {
     return this.store !== null;
+  }
+
+  /** Private documents (e.g. vendor FSSAI certificates) also need R2_PRIVATE_BUCKET. */
+  get privateConfigured(): boolean {
+    return this.store !== null && this.bucket('private') !== '';
+  }
+
+  /** Reads a stored file (null when missing). Used to stream private documents to staff. */
+  async get(vis: Visibility, key: string): Promise<{ body: Buffer; contentType?: string } | null> {
+    if (!this.store?.get) throw new Error('R2 storage is not configured');
+    return this.store.get(this.bucket(vis), key);
   }
 
   private bucket(vis: Visibility): string {

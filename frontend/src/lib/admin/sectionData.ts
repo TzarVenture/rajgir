@@ -8,6 +8,8 @@ import {
   type ApiAuditLog,
   type ApiCmsBlock,
   type ApiEventCategoryConfig,
+  type ApiExpoStall,
+  type ApiAdminStallOrder,
   type ApiIncident,
   type ApiNotificationCampaign,
   type ApiNotificationFeed,
@@ -47,6 +49,8 @@ export interface AdminSectionData {
   runnerAppeals: ApiAdminRunnerAppeal[];
   sponsorSubmissions: ApiAdminSponsorSubmissions;
   applications: ApiAdminApplications;
+  stalls: ApiExpoStall[];
+  stallOrders: ApiAdminStallOrder[];
   users: ApiAdminUser[];
   events: ApiEventCategoryConfig[];
   payments: ApiPaymentTransaction[];
@@ -90,6 +94,8 @@ const EMPTY: AdminSectionData = {
   runnerAppeals: [],
   sponsorSubmissions: EMPTY_SPONSOR_SUBMISSIONS,
   applications: EMPTY_APPLICATIONS,
+  stalls: [],
+  stallOrders: [],
   users: [],
   events: [],
   payments: [],
@@ -117,6 +123,8 @@ const LABELS: Record<AdminDataKey, string> = {
   runnerAppeals: "runner late-entry appeals",
   sponsorSubmissions: "sponsor offers & giveaways",
   applications: "partner applications",
+  stalls: "expo stalls",
+  stallOrders: "stall payments",
   users: "users",
   events: "race categories",
   payments: "payments",
@@ -144,7 +152,9 @@ export const SECTION_DATA: Record<string, AdminDataKey[]> = {
   payments: ["payments"],
   partners: ["applications", "appeals", "sponsorSubmissions"],
   sponsors: ["applications", "sponsorSubmissions"],
-  vendors: ["applications"],
+  vendors: ["applications", "stalls"],
+  "expo-stalls": ["stalls"],
+  "stall-payments": ["stallOrders"],
   hotels: ["applications"],
   tourism: ["applications"],
   schools: ["applications", "appeals"],
@@ -183,6 +193,8 @@ const LOADERS: Record<Exclude<AdminDataKey, "runnersTotal">, Loader> = {
   runnerAppeals: (ctx) => wrap("runnerAppeals", api.admin.runnerAppeals(ctx)),
   sponsorSubmissions: (ctx) => wrap("sponsorSubmissions", api.admin.sponsorSubmissions(ctx)),
   applications: (ctx) => wrap("applications", api.admin.applications(ctx)),
+  stalls: (ctx) => wrap("stalls", api.admin.stalls(ctx)),
+  stallOrders: (ctx) => wrap("stallOrders", api.admin.stallOrders(ctx)),
   users: (ctx) => wrap("users", api.admin.users(ctx, ADMIN_LIST_LIMIT)),
   events: (ctx) => wrap("events", api.admin.events(ctx)),
   payments: (ctx) => wrap("payments", api.admin.payments(ctx, ADMIN_LIST_LIMIT)),

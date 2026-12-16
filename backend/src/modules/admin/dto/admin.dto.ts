@@ -263,6 +263,12 @@ export class UpsertEventCategoryDto {
   @MaxLength(120)
   terrain?: string | null;
 
+  @ApiPropertyOptional({ nullable: true, maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  imageUrl?: string | null;
+
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()

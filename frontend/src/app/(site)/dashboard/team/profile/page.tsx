@@ -1,5 +1,7 @@
+import { getCurrentUser } from "@/lib/auth/session";
 import { requireGroupDashboard } from "@/lib/groupPartnerData";
 import { DashboardHeading } from "@/components/dashboard/DashboardParts";
+import { ProfilePhotoCard } from "@/components/profile/ProfilePhotoCard";
 import { GroupProfileHub } from "@/components/dashboard/group/GroupProfileHub";
 import { Badge } from "@/components/ui";
 
@@ -8,7 +10,10 @@ export const metadata = {
 };
 
 export default async function TeamProfilePage() {
-  const data = await requireGroupDashboard("TEAM_CAPTAIN");
+  const [data, user] = await Promise.all([
+    requireGroupDashboard("TEAM_CAPTAIN"),
+    getCurrentUser(),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -17,6 +22,7 @@ export default async function TeamProfilePage() {
         title="Club Profile &amp; Account Settings"
         subtitle="Update your running club information, captain contact details, and password."
       />
+      <ProfilePhotoCard name={user?.name ?? "Account"} avatarUrl={user?.avatarUrl} />
       <GroupProfileHub initial={data} />
     </div>
   );

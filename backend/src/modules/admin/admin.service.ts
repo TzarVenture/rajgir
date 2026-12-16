@@ -15,6 +15,7 @@ import { SupabaseService } from '../supabase/supabase.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { registrationState } from '../runners/registration-window';
 import { BROADCAST_CHANNELS } from './dto/admin.dto';
+import { releaseVendorStall } from '../registrations/vendor-stalls.util';
 
 import { IDENTITY_SELECT, cleanNamePart, displayName, identityOf, normalizeEmail, normalizeMobile } from '../users/users.service';
 import type {
@@ -350,7 +351,14 @@ export class AdminService {
       throw new ForbiddenException('Cannot delete a Super Admin account.');
     }
 
+    let refundsFlagged = 0;
     await this.prisma.$transaction(async (tx) => {
+      // Give a deleted vendor's stall back to the inventory and keep their paid stall orders (flagged for refund);
+      // the orders survive the profile delete because their vendor link is ON DELETE SET NULL.
+      const vendor = await tx.vendorProfile.findUnique({ where: { userId }, select: { id: true } });
+      if (vendor) {
+        refundsFlagged = (await releaseVendorStall(tx, vendor.id, { refundReason: 'Vendor account deleted — refund the stall fee.' })).refundsFlagged;
+      }
       await tx.runnerRegistration.deleteMany({ where: { userId } });
       await tx.runnerDraft.deleteMany({ where: { userId } });
       const vol = await tx.volunteer.findUnique({ where: { userId } });
@@ -377,6 +385,14 @@ export class AdminService {
 
     this.disconnectChat(userId);
     await this.recordAuditLog(actor, 'DELETE_USER', 'USER', `Deleted user ${displayName(existing)} (${existing.email})`, userId);
+    if (refundsFlagged) {
+      await this.notifications?.notifyAdmins({
+        category: 'PAYMENT',
+        title: 'Refund needed: deleted vendor',
+        message: `${refundsFlagged} stall payment(s) of a deleted vendor account must be refunded.`,
+        href: '/admin/stall-payments',
+      });
+    }
     return { success: true };
   }
 
@@ -761,7 +777,14 @@ export class AdminService {
       this.prisma.corporateProfile.findMany({ orderBy: { submittedAt: 'desc' }, include: { user: { select: IDENTITY_SELECT } } }),
       this.prisma.schoolProfile.findMany({ orderBy: { submittedAt: 'desc' }, include: { user: { select: IDENTITY_SELECT } } }),
       this.prisma.sponsorProfile.findMany({ orderBy: { submittedAt: 'desc' }, include: { user: { select: IDENTITY_SELECT } } }),
-      this.prisma.vendorProfile.findMany({ orderBy: { submittedAt: 'desc' }, include: { user: { select: IDENTITY_SELECT } } }),
+      this.prisma.vendorProfile.findMany({
+        orderBy: { submittedAt: 'desc' },
+        include: {
+          user: { select: { ...IDENTITY_SELECT, status: true } },
+          expoStall: { select: { id: true, stallNumber: true, expoZone: true, stallSize: true, fee: true, moveInSlot: true } },
+          stallOrders: { where: { status: { in: ['PAID', 'REFUND_DUE'] } }, select: { id: true, status: true, amountPaise: true } },
+        },
+      }),
       this.prisma.tourismProfile.findMany({ orderBy: { submittedAt: 'desc' }, include: { user: { select: IDENTITY_SELECT } } }),
     ]);
 
@@ -769,7 +792,15 @@ export class AdminService {
       corporates: corporates.map((c) => ({ ...c, contact: identityOf(c.user) })),
       schools: schools.map((s) => ({ ...s, contact: identityOf(s.user) })),
       sponsors: sponsors.map((s) => ({ ...s, contact: identityOf(s.user) })),
-      vendors: vendors.map((v) => ({ ...v, contact: identityOf(v.user) })),
+      // The private document key never leaves the API; admins download the certificate through admin/vendors/:id/fssai-document.
+      vendors: vendors.map(({ fssaiDocKey, stallOrders, ...v }) => ({
+        ...v,
+        hasFssaiDocument: Boolean(fssaiDocKey),
+        accountStatus: v.user.status,
+        paidStallOrders: stallOrders.filter((o) => o.status === 'PAID').length,
+        refundDueOrders: stallOrders.filter((o) => o.status === 'REFUND_DUE').length,
+        contact: identityOf(v.user),
+      })),
       tourism: tourism.map((t) => ({ ...t, contact: identityOf(t.user) })),
     };
   }
@@ -778,6 +809,7 @@ export class AdminService {
   async reviewApplication(type: ApplicationType, id: string, decision: Decision, actor: AdminActor) {
     const profileStatus = decision === 'approve' ? 'approved' : 'rejected';
     const userStatus = decision === 'approve' ? ('ACTIVE' as const) : ('SUSPENDED' as const);
+    let vendorRelease: { stallNumber: string | null; refundsFlagged: number } | null = null;
 
     const result = await orNotFound('Application', this.prisma.$transaction(async (tx) => {
       let userId: string;
@@ -795,8 +827,16 @@ export class AdminService {
         const rec = await tx.sponsorProfile.update({ where: { id }, data: { status: profileStatus } });
         userId = rec.userId;
       } else if (type === 'vendor') {
-        wasRejected = (await tx.vendorProfile.findUnique({ where: { id }, select: { status: true } }))?.status === 'rejected';
-        const rec = await tx.vendorProfile.update({ where: { id }, data: { status: profileStatus } });
+        const before = await tx.vendorProfile.findUnique({ where: { id }, select: { status: true, expoStall: { select: { id: true } } } });
+        wasRejected = before?.status === 'rejected';
+        if (decision === 'reject') {
+          // A rejected vendor cannot keep a stall: it goes back on sale and any payment is flagged for refund.
+          const released = await releaseVendorStall(tx, id, { refundReason: 'Vendor application rejected — refund the stall fee.' });
+          vendorRelease = released;
+        }
+        // Approving a vendor who still holds a stall keeps them "stall_allocated", not plain "approved".
+        const nextStatus = decision === 'approve' && before?.expoStall ? 'stall_allocated' : profileStatus;
+        const rec = await tx.vendorProfile.update({ where: { id }, data: { status: nextStatus } });
         userId = rec.userId;
       } else if (type === 'tourism') {
         wasRejected = (await tx.tourismProfile.findUnique({ where: { id }, select: { status: true } }))?.status === 'rejected';
@@ -807,11 +847,51 @@ export class AdminService {
       }
 
       await applyReviewToUser(tx, userId, userStatus, wasRejected);
-      return { success: true, type, id, status: profileStatus };
+      return { success: true, type, id, status: profileStatus, userId };
     }));
     await this.recordAuditLog(actor, decision === 'approve' ? 'APPROVE_APPLICATION' : 'REJECT_APPLICATION', type.toUpperCase(), `${type} application ${profileStatus}`, id);
-    return result;
+    const label = type.charAt(0).toUpperCase() + type.slice(1);
+    const portalHref =
+      type === 'vendor'
+        ? '/dashboard/vendor'
+        : type === 'sponsor'
+          ? '/dashboard/sponsor'
+          : type === 'tourism'
+            ? '/dashboard/tourism'
+            : type === 'corporate'
+              ? '/dashboard/corporate'
+              : '/dashboard/school';
+    await this.notifications?.notifyUser({
+      userId: result.userId,
+      category: 'APPROVAL',
+      title: decision === 'approve' ? `${label} application approved` : `${label} application rejected`,
+      message:
+        decision === 'approve'
+          ? `Your ${type} application has been approved. You can now access your portal.`
+          : `Your ${type} application was not approved. Please contact support for details.`,
+      href: decision === 'approve' ? portalHref : '/dashboard',
+    });
+    if (vendorRelease?.stallNumber || vendorRelease?.refundsFlagged) {
+      await this.recordAuditLog(
+        actor,
+        'UNASSIGN_EXPO_STALL',
+        'VENDOR',
+        `Rejected vendor: stall ${vendorRelease.stallNumber ?? '—'} released, ${vendorRelease.refundsFlagged} payment(s) flagged for refund`,
+        id,
+      );
+      if (vendorRelease.refundsFlagged) {
+        await this.notifications?.notifyAdmins({
+          category: 'PAYMENT',
+          title: 'Refund needed: rejected vendor',
+          message: `${vendorRelease.refundsFlagged} stall payment(s) of a rejected vendor must be refunded.`,
+          href: '/admin/stall-payments',
+        });
+      }
+    }
+    return { success: true, type, id, status: profileStatus };
   }
+
+  // Vendor stall allocation, stall inventory and stall payments live in AdminVendorsService.
 
   // -------------------------------------------------------------------------
   // Audit Helper
@@ -888,6 +968,7 @@ export class AdminService {
       isActive: dto.isActive,
       ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
       ...(dto.terrain !== undefined ? { terrain: dto.terrain?.trim() || null } : {}),
+      ...(dto.imageUrl !== undefined ? { imageUrl: dto.imageUrl?.trim() || null } : {}),
       ...(dto.perks !== undefined ? { perks: dto.perks.map((p) => p.trim()).filter(Boolean) } : {}),
       // Absent = keep the current value; null = no limit on that side.
       ...(dto.registrationOpensAt !== undefined ? { registrationOpensAt: dto.registrationOpensAt ? new Date(dto.registrationOpensAt) : null } : {}),

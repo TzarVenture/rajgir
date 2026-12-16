@@ -8,6 +8,7 @@ import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { authContext, requireUser } from "@/lib/auth/session";
 import { EVENT } from "@/lib/event";
 import { Badge, Notice } from "@/components/ui";
+import { ProfilePhotoCard } from "@/components/profile/ProfilePhotoCard";
 import { RunnerProfileHub } from "@/components/dashboard/runner/RunnerProfileHub";
 
 export const metadata = {
@@ -73,6 +74,7 @@ export default async function RunnerProfilePage() {
       ) : null}
 
       {/* Main Interactive Hub */}
+      <ProfilePhotoCard name={user.name} avatarUrl={user.avatarUrl} />
       <RunnerProfileHub
         initial={{
           firstName: r.firstName,

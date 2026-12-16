@@ -172,6 +172,11 @@ class FakePayPrisma {
     },
   };
 
+  /** Runner tests have no stall orders; the payment.failed webhook still looks one up (stall flows: vendor-stalls.spec.ts). */
+  vendorStallOrder = {
+    findUnique: async () => null,
+  };
+
   async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> {
     return fn(this);
   }

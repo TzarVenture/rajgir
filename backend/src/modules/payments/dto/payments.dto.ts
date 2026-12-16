@@ -17,3 +17,10 @@ export class VerifyPaymentDto {
   @MaxLength(128)
   razorpay_signature!: string;
 }
+
+export class CreateVendorStallOrderDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  stallId!: string;
+}

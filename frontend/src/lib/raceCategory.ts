@@ -30,6 +30,7 @@ export interface PublicRaceCategory extends CategorySource {
   isActive: boolean;
   description?: string | null;
   terrain?: string | null;
+  imageUrl?: string | null;
   perks?: string[] | null;
   /** Places still available; 0 means sold out. */
   spotsLeft: number;
