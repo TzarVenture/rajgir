@@ -7,6 +7,7 @@ import { AnalyticsSection, DashboardSection, ReportsSection, RevenueSection } fr
 import { RegistrationsSection } from "@/components/admin/sections/registrations";
 import { LiveRaceSection, VolunteersSection } from "@/components/admin/sections/operations";
 import { ApprovalsSection, InfluencersSection, PartnerSection } from "@/components/admin/sections/partners";
+import { ExpoStallsSection, StallPaymentsSection, VendorApplicationsSection } from "@/components/admin/sections/vendors";
 import { CmsSection, NotificationsSection, SupportSection } from "@/components/admin/sections/content";
 import {
   AuditLogSection,
@@ -83,14 +84,19 @@ function Section({ slug, data, currentUserId }: { slug: string; data: AdminSecti
           influencers={data.influencers}
         />
       );
+    case "vendors":
+      return <VendorApplicationsSection vendors={data.applications.vendors ?? []} stalls={data.stalls} />;
+    case "expo-stalls":
+      return <ExpoStallsSection stalls={data.stalls} />;
+    case "stall-payments":
+      return <StallPaymentsSection orders={data.stallOrders} />;
     case "partners":
     case "sponsors":
-    case "vendors":
     case "hotels":
     case "tourism":
     case "schools":
     case "corporates":
-      return <PartnerSection slug={slug} applications={data.applications} appeals={data.appeals} sponsorSubmissions={data.sponsorSubmissions} />;
+      return <PartnerSection slug={slug as "partners" | "sponsors" | "hotels" | "tourism" | "schools" | "corporates"} applications={data.applications} appeals={data.appeals} sponsorSubmissions={data.sponsorSubmissions} />;
     case "influencers":
       return <InfluencersSection influencers={data.influencers} />;
     case "events":

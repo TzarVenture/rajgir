@@ -31,7 +31,7 @@ let staff;
 const NAV = [
   "dashboard", "approvals", "todays-registrations", "revenue", "check-ins", "live-race", "analytics",
   "events", "registrations", "volunteers", "media",
-  "payments", "sponsors", "vendors", "hotels", "tourism", "schools", "corporates", "influencers",
+  "payments", "sponsors", "vendors", "expo-stalls", "stall-payments", "hotels", "tourism", "schools", "corporates", "influencers",
   "cms", "notifications", "support", "reports", "communities",
   "users", "roles", "permissions", "audit-logs", "settings",
 ];

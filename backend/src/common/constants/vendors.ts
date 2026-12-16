@@ -1,0 +1,66 @@
+/**
+ * Expo vendor rules shared by registration, the vendor portal, stall release and stall payments.
+ * The frontend keeps an identical copy in frontend/src/lib/vendors.ts — change both together.
+ */
+
+export const OTHER_VENDOR_CATEGORY = 'Other';
+
+export const VENDOR_CATEGORIES = [
+  'Running Apparel & Shoes',
+  'Sports Nutrition & Energy',
+  'Healthy Food & Refreshments',
+  'Street Food & Snacks',
+  'Beverages, Tea & Coffee',
+  'Sports Tech & Wearables',
+  'Physiotherapy & Recovery',
+  'Health, Fitness & Wellness',
+  'Bihar Handicrafts & Souvenirs',
+  'Books, Art & Photography',
+  'Travel, Hotels & Tourism',
+  'Banking, Insurance & Finance',
+  'NGO & Social Cause',
+  OTHER_VENDOR_CATEGORY,
+] as const;
+
+/** Categories that sell food or drink: an FSSAI registration is mandatory (FSS Act 2006). */
+export const FOOD_VENDOR_CATEGORIES: readonly string[] = [
+  'Sports Nutrition & Energy',
+  'Healthy Food & Refreshments',
+  'Street Food & Snacks',
+  'Beverages, Tea & Coffee',
+];
+
+export const VENDOR_STALL_SIZES = [
+  'Standard Expo Stall (3x3m)',
+  'Double Premium Stall (6x3m)',
+  'Outdoor Food Kiosk Space',
+] as const;
+
+/** Sizes that are food spaces whatever the category says. */
+export const FOOD_STALL_SIZES: readonly string[] = ['Outdoor Food Kiosk Space'];
+
+/** FSSAI licence / registration numbers are 14 digits. */
+export const FSSAI_PATTERN = /^\d{14}$/;
+
+/** How long a vendor's checkout keeps a stall away from other vendors. */
+export const STALL_HOLD_MINUTES = 15;
+
+export const STALL_ORDER_STATUS = {
+  CREATED: 'CREATED',
+  PAID: 'PAID',
+  REFUND_DUE: 'REFUND_DUE',
+  REFUNDED: 'REFUNDED',
+} as const;
+
+/** Booked into the payment ledger as this "distance" so stall money never mixes with race categories. */
+export const EXPO_STALL_LEDGER_LABEL = 'EXPO STALL';
+
+export function isFoodVendor(category: string | null | undefined, size?: string | null): boolean {
+  return FOOD_VENDOR_CATEGORIES.includes(category ?? '') || FOOD_STALL_SIZES.includes(size ?? '');
+}
+
+/** A stall with no allowed category is open to everyone; otherwise the vendor's category must match. */
+export function categoryAllowed(allowedCategory: string | null | undefined, vendorCategory: string | null | undefined): boolean {
+  const allowed = (allowedCategory ?? '').trim();
+  return !allowed || allowed.toLowerCase() === (vendorCategory ?? '').trim().toLowerCase();
+}

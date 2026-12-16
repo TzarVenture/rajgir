@@ -85,6 +85,8 @@ const READS = {
   "/admin/quota-appeals": "appeals",
   "/admin/runner-appeals": "runnerAppeals",
   "/admin/applications": "applications",
+  "/admin/stalls": () => [],
+  "/admin/stall-orders": () => [],
   "/admin/users": "users",
   "/admin/events": "events",
   "/admin/payments": "payments",

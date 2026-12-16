@@ -5,6 +5,7 @@ import { LuArrowLeft, LuBadgeCheck, LuUserRound } from "react-icons/lu";
 import { getVolunteerDashboardContext } from "@/lib/volunteerDashboard";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { Badge, Notice } from "@/components/ui";
+import { ProfilePhotoCard } from "@/components/profile/ProfilePhotoCard";
 import { VolunteerProfileHub } from "@/components/dashboard/volunteer/VolunteerProfileHub";
 import { EVENT } from "@/lib/event";
 
@@ -62,6 +63,7 @@ export default async function VolunteerProfilePage() {
       ) : null}
 
       {/* Main Interactive Hub */}
+      <ProfilePhotoCard name={user.name} avatarUrl={user.avatarUrl} />
       <VolunteerProfileHub
         initial={{
           fullName: v.fullName,

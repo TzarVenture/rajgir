@@ -3,7 +3,9 @@ import Link from "next/link";
 import { LuArrowLeft, LuBadgeCheck, LuUserRound } from "react-icons/lu";
 import { getInfluencerDashboardContext } from "@/lib/influencerDashboard";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
+import { getCurrentUser } from "@/lib/auth/session";
 import { Badge, Notice } from "@/components/ui";
+import { ProfilePhotoCard } from "@/components/profile/ProfilePhotoCard";
 import { InfluencerProfileHub } from "@/components/dashboard/influencer/InfluencerProfileHub";
 import { EVENT } from "@/lib/event";
 
@@ -12,7 +14,10 @@ export const metadata = {
 };
 
 export default async function InfluencerProfilePage() {
-  const { load, data } = await getInfluencerDashboardContext("/dashboard/influencer/profile");
+  const [{ load, data }, user] = await Promise.all([
+    getInfluencerDashboardContext("/dashboard/influencer/profile"),
+    getCurrentUser(),
+  ]);
 
   if (load.kind === "not-registered") {
     return <RegistrationMissing roleLabel="Influencer / Content Creator" registerHref="/register/influencer" />;
@@ -58,6 +63,7 @@ export default async function InfluencerProfilePage() {
       </div>
 
       {/* Main Interactive Hub */}
+      <ProfilePhotoCard name={user?.name ?? inf.fullName} avatarUrl={user?.avatarUrl} />
       <InfluencerProfileHub
         initial={{
           fullName: inf.fullName,

@@ -484,10 +484,86 @@ model VendorProfile {
   stallSize           String   @map("stall_size") @db.VarChar(32) // Standard (3x3m), Premium (6x3m)
   fssaiNumber         String?  @map("fssai_number") @db.VarChar(32)
   electricPowerRequired Boolean @default(false) @map("electric_power_required")
-  status              String   @default("pending") @db.VarChar(24) // pending, approved, stall_allocated
+  stallNumber         String?  @map("stall_number") @db.VarChar(32)
+  expoZone            String?  @map("expo_zone") @db.VarChar(64)
+  moveInSlot          String?  @map("move_in_slot") @db.VarChar(80)
+  adminNotes          String?  @map("admin_notes") @db.VarChar(300)
+  allocatedAt         DateTime? @map("allocated_at") @db.Timestamptz(6)
+  /// Free text when stallCategory is "Other".
+  categoryOther       String?  @map("category_other") @db.VarChar(64)
+  /// FSSAI certificate in the PRIVATE R2 bucket (key only; admins download it through the API).
+  fssaiDocKey         String?  @map("fssai_doc_key") @db.VarChar(200)
+  fssaiDocType        String?  @map("fssai_doc_type") @db.VarChar(40)
+  fssaiDocUploadedAt  DateTime? @map("fssai_doc_uploaded_at") @db.Timestamptz(6)
+  /// Set when an admin has checked the FSSAI number/certificate; cleared whenever the vendor changes either.
+  complianceVerifiedAt DateTime? @map("compliance_verified_at") @db.Timestamptz(6)
+  complianceNote      String?  @map("compliance_note") @db.VarChar(300)
+  status              String   @default("pending") @db.VarChar(24) // pending, approved, stall_allocated, rejected
   submittedAt         DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
 
+  expoStall           ExpoStall?
+  stallOrders         VendorStallOrder[]
+
   @@map("vendor_profiles")
+}
+
+model ExpoStall {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  stallNumber     String        @unique @map("stall_number") @db.VarChar(32)
+  expoZone        String        @default("Main Expo Hall") @map("expo_zone") @db.VarChar(64)
+  stallSize       String        @default("Standard Expo Stall (3x3m)") @map("stall_size") @db.VarChar(32)
+  allowedCategory String?       @map("allowed_category") @db.VarChar(64)
+  fee             Int           @default(5000)
+  moveInSlot      String?       @map("move_in_slot") @db.VarChar(80)
+  notes           String?       @db.VarChar(300)
+  status          String        @default("AVAILABLE") @db.VarChar(24) // AVAILABLE, ALLOCATED, DISABLED
+  vendorId        String?       @unique @map("vendor_id") @db.Uuid
+  vendor          VendorProfile? @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  allocatedAt     DateTime?     @map("allocated_at") @db.Timestamptz(6)
+  /// Short checkout hold so two vendors cannot pay for the same stall at once (not a foreign key: holds expire).
+  heldByVendorId  String?       @map("held_by_vendor_id") @db.Uuid
+  heldUntil       DateTime?     @map("held_until") @db.Timestamptz(6)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  orders          VendorStallOrder[]
+
+  @@index([status])
+  @@map("expo_stalls")
+}
+
+model VendorStallOrder {
+  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Nullable so the payment record survives a deleted stall or vendor; the snapshot columns keep the details.
+  stallId           String?        @map("stall_id") @db.Uuid
+  stall             ExpoStall?     @relation(fields: [stallId], references: [id], onDelete: SetNull)
+  vendorId          String?        @map("vendor_id") @db.Uuid
+  vendor            VendorProfile? @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  stallNumber       String?        @map("stall_number") @db.VarChar(32)
+  businessName      String?        @map("business_name") @db.VarChar(128)
+  payerEmail        String?        @map("payer_email") @db.VarChar(255)
+
+  provider          String        @default("RAZORPAY") @db.VarChar(16)
+  providerOrderId   String        @unique @map("provider_order_id") @db.VarChar(64)
+  receipt           String        @unique @db.VarChar(64)
+  amountPaise       Int           @map("amount_paise")
+  currency          String        @default("INR") @db.VarChar(3)
+  status            String        @default("CREATED") @db.VarChar(16) // CREATED, PAID, REFUND_DUE, REFUNDED
+  providerPaymentId String?       @unique @map("provider_payment_id") @db.VarChar(64)
+  method            String?       @db.VarChar(32)
+  paidAt            DateTime?     @map("paid_at") @db.Timestamptz(6)
+  /// Why a payment failed, or why a captured payment must be refunded.
+  failureReason     String?       @map("failure_reason") @db.VarChar(300)
+  refundedAt        DateTime?     @map("refunded_at") @db.Timestamptz(6)
+  refundReference   String?       @map("refund_reference") @db.VarChar(80)
+  refundNote        String?       @map("refund_note") @db.VarChar(300)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([vendorId])
+  @@index([stallId])
+  @@index([status])
+  @@map("vendor_stall_orders")
 }
 
 model TourismProfile {
@@ -567,6 +643,7 @@ model EventCategoryConfig {
   isActive      Boolean  @default(true) @map("is_active")
   description   String?  @db.VarChar(500)
   terrain       String?  @db.VarChar(120)
+  imageUrl      String?  @map("image_url") @db.VarChar(500)
   perks         Json?    @default("[]")
   /// Registration window. Null = no limit on that side. Outside the window the category stays on
   /// the website (marked "opens on" / "registration closed") but takes no new entries.

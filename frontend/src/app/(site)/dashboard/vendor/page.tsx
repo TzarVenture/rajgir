@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { LuShieldCheck, LuStore, LuZap } from "react-icons/lu";
-import { requirePartnerDashboard } from "@/lib/groupPartnerData";
-import { EVENT, formatDate } from "@/lib/event";
+import { LuCircleCheck, LuCircleDashed, LuCircleAlert, LuReceipt, LuShieldCheck, LuStore } from "react-icons/lu";
+import type { IconType } from "react-icons";
+import { loadVendorPortal } from "@/lib/vendorPortal";
+import { EVENT } from "@/lib/event";
+import { VENDOR_STATUS_LABEL, defaultMoveInLabel, isFoodVendor, vendorCategoryLabel } from "@/lib/vendors";
 import { DashboardHeading, DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
 import { Badge, StatCard, buttonClasses } from "@/components/ui";
 
@@ -9,12 +11,71 @@ export const metadata = {
   title: "Expo & Food Vendor Dashboard | Rajgir Marathon 2027",
 };
 
-const expoFirstDay = EVENT.expo.days[0].date;
-const moveInDay = new Date(new Date(`${expoFirstDay}T00:00:00+05:30`).getTime() - 86_400_000);
+type StepState = "done" | "todo" | "blocked" | "skip";
 
+const STEP_ICON: Record<StepState, IconType> = { done: LuCircleCheck, todo: LuCircleDashed, blocked: LuCircleAlert, skip: LuCircleCheck };
+const STEP_TONE: Record<StepState, string> = {
+  done: "text-emerald-600",
+  todo: "text-amber-600",
+  blocked: "text-red-600",
+  skip: "text-charcoal-400",
+};
+
+/** Vendor home: where the vendor stands, and the one next thing to do. Each step links to its own sidebar page. */
 export default async function VendorOverviewPage() {
-  const data = await requirePartnerDashboard("VENDOR");
+  const { dashboard: data, stalls, orders } = await loadVendorPortal({ stalls: true, orders: true });
   const p = data.profile;
+  const status = String(p.status ?? "pending");
+  const food = isFoodVendor(String(p.stallCategory ?? ""), String(p.stallSize ?? ""));
+  const hasDoc = Boolean(p.hasFssaiDocument);
+  const verified = Boolean(p.complianceVerifiedAt);
+  const stall = stalls?.allocatedStall ?? null;
+  const refundDue = (orders ?? []).filter((o) => o.status === "REFUND_DUE").length;
+  const paid = (orders ?? []).filter((o) => o.status === "PAID");
+
+  const steps: Array<{ title: string; detail: string; state: StepState; href?: string; cta?: string }> = [
+    {
+      title: "Application approved",
+      detail:
+        status === "pending"
+          ? "The expo team is reviewing your application. You will be notified."
+          : status === "rejected"
+            ? "Your application was not approved. Contact the expo desk."
+            : "Your vendor account is active.",
+      state: status === "pending" ? "todo" : status === "rejected" ? "blocked" : "done",
+      href: status === "rejected" ? "/dashboard/vendor/support" : undefined,
+      cta: "Contact expo desk",
+    },
+    {
+      title: "Food-safety compliance",
+      detail: !food
+        ? "Not needed for your category."
+        : verified
+          ? `FSSAI ${String(p.fssaiNumber ?? "")} verified by the expo team.`
+          : !p.fssaiNumber
+            ? "Add your 14-digit FSSAI number."
+            : !hasDoc
+              ? "Upload your FSSAI certificate for verification."
+              : "Certificate uploaded — waiting for the expo team to verify it.",
+      state: !food ? "skip" : verified ? "done" : "todo",
+      href: food && !verified ? "/dashboard/vendor/compliance" : undefined,
+      cta: "Open compliance",
+    },
+    {
+      title: "Stall booked",
+      detail: stall ? `Stall ${stall.stallNumber} in ${stall.expoZone}.` : status === "approved" ? "Pick a released stall and pay online to lock it." : "Opens once you are approved.",
+      state: stall ? "done" : status === "approved" ? "todo" : "skip",
+      href: stall ? "/dashboard/vendor/stall" : status === "approved" ? "/dashboard/vendor/stalls" : undefined,
+      cta: stall ? "View my stall" : "Book a stall",
+    },
+    {
+      title: "Move-in & setup",
+      detail: stall ? `Report for setup: ${stall.moveInSlot || String(p.moveInSlot || defaultMoveInLabel())} at ${EVENT.expo.venue}.` : "Shown here once your stall is confirmed.",
+      state: stall ? "done" : "skip",
+      href: stall ? "/dashboard/vendor/stall" : undefined,
+      cta: "Move-in details",
+    },
+  ];
 
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -22,32 +83,77 @@ export default async function VendorOverviewPage() {
         eyebrow={
           <>
             <Badge tone="brand">Expo &amp; Food Stall Vendor</Badge>
-            <Badge tone="success">{String(p.status ?? "Active")}</Badge>
+            <Badge tone={status === "rejected" ? "error" : status === "pending" ? "warning" : "success"}>{VENDOR_STATUS_LABEL[status] ?? status}</Badge>
           </>
         }
         title={String(p.businessName ?? "Expo Vendor")}
         subtitle={`Owner / Contact: ${data.identity.fullName} • ${data.identity.email}`}
         actions={
-          <Link href="/dashboard/vendor/stall" className={buttonClasses({ variant: "primary", size: "md" })}>
-            <LuStore className="h-4 w-4" aria-hidden />
-            View Stall &amp; Compliance
-          </Link>
+          status === "approved" ? (
+            <Link href="/dashboard/vendor/stalls" className={buttonClasses({ variant: "primary", size: "md" })}>
+              <LuStore className="h-4 w-4" aria-hidden />
+              Book a Stall
+            </Link>
+          ) : stall ? (
+            <Link href="/dashboard/vendor/stall" className={buttonClasses({ variant: "primary", size: "md" })}>
+              <LuStore className="h-4 w-4" aria-hidden />
+              My Stall
+            </Link>
+          ) : null
         }
       />
 
+      {refundDue > 0 ? (
+        <Link href="/dashboard/vendor/payments" className="block rounded-card border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 hover:bg-amber-100">
+          <strong>{refundDue} payment{refundDue > 1 ? "s" : ""} will be refunded.</strong> See Payments &amp; Receipts for details.
+        </Link>
+      ) : null}
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <StatCard label="Stall Category" value={String(p.stallCategory ?? "—")} hint="Expo zone" icon={LuStore} />
-        <StatCard label="Stall Dimensions" value={String(p.stallSize ?? "3x3m")} hint={`Move-in: ${formatDate(moveInDay)}`} icon={LuShieldCheck} />
+        <StatCard label="My Stall" value={stall ? `Stall ${stall.stallNumber}` : "Not booked"} hint={stall ? stall.expoZone : vendorCategoryLabel(String(p.stallCategory ?? ""), p.categoryOther as string | null)} icon={LuStore} />
         <StatCard
-          label="Electrical Power"
-          value={p.electricPowerRequired ? "Requested" : "Not needed"}
-          hint={p.fssaiNumber ? `FSSAI: ${String(p.fssaiNumber)}` : "Standard exhibitor booth"}
-          icon={LuZap}
+          label="Compliance"
+          value={!food ? "Not required" : verified ? "Verified" : "Action needed"}
+          hint={food ? `FSSAI: ${String(p.fssaiNumber || "missing")}` : "Non-food category"}
+          icon={LuShieldCheck}
+        />
+        <StatCard
+          label="Payments"
+          value={paid.length ? `₹${paid.reduce((n, o) => n + o.amount, 0).toLocaleString("en-IN")}` : "None yet"}
+          hint={refundDue ? `${refundDue} refund due` : `${paid.length} paid`}
+          icon={LuReceipt}
         />
       </div>
 
+      <SectionCard title="Your expo checklist" description="Each step opens its own page from the sidebar.">
+        <ol className="space-y-3">
+          {steps.map((s, i) => {
+            const Icon = STEP_ICON[s.state];
+            return (
+              <li key={s.title} className="flex flex-col gap-3 rounded-card border border-charcoal-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${STEP_TONE[s.state]}`} aria-hidden />
+                  <div>
+                    <p className="text-sm font-bold text-charcoal-900">
+                      {i + 1}. {s.title}
+                      <span className="sr-only"> — {s.state === "done" ? "done" : s.state === "todo" ? "to do" : s.state === "blocked" ? "blocked" : "not needed yet"}</span>
+                    </p>
+                    <p className="text-sm text-charcoal-600">{s.detail}</p>
+                  </div>
+                </div>
+                {s.href ? (
+                  <Link href={s.href} className={buttonClasses({ variant: s.state === "todo" || s.state === "blocked" ? "primary" : "secondary", size: "sm" })}>
+                    {s.cta}
+                  </Link>
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
+      </SectionCard>
+
       <SectionCard
-        title="Stall Registration Summary"
+        title="Registration summary"
         tag={
           <Link href="/dashboard/vendor/profile" className={buttonClasses({ variant: "secondary", size: "sm" })}>
             Edit Business Profile
@@ -57,9 +163,10 @@ export default async function VendorOverviewPage() {
         <DetailList
           rows={[
             { label: "Business Name", value: String(p.businessName ?? "—") },
-            { label: "Category", value: String(p.stallCategory ?? "—") },
-            { label: "Size", value: String(p.stallSize ?? "—") },
-            { label: "FSSAI Number", value: String(p.fssaiNumber || "Not applicable / Not provided") },
+            { label: "Category", value: vendorCategoryLabel(String(p.stallCategory ?? ""), p.categoryOther as string | null) },
+            { label: "Requested Size", value: String(p.stallSize ?? "—") },
+            { label: "Electrical Power", value: p.electricPowerRequired ? "Requested" : "Not needed" },
+            { label: "FSSAI Number", value: String(p.fssaiNumber || (food ? "Missing — required" : "Not applicable")) },
           ]}
         />
       </SectionCard>

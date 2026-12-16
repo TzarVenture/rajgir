@@ -5,8 +5,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma, RegistrationSource, Role } from '@prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
+import { OTHER_VENDOR_CATEGORY, isFoodVendor } from '../../common/constants/vendors';
 import { ageOnRaceDay } from '../../common/constants/event';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SupabaseService } from '../supabase/supabase.service';
@@ -41,6 +44,8 @@ const SOURCE_BY_ROLE: Record<string, RegistrationSource> = {
   SCHOOL_COORDINATOR: RegistrationSource.SCHOOL_REGISTERED,
 };
 
+type VendorRow = Prisma.VendorProfileGetPayload<object>;
+
 @Injectable()
 export class GroupOpsService {
   private readonly logger = new Logger(GroupOpsService.name);
@@ -48,6 +53,7 @@ export class GroupOpsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly supabase: SupabaseService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   private generateRegNumber(distance: string): string {
@@ -722,11 +728,18 @@ export class GroupOpsService {
           : user.tourismProfile;
     if (!profile) throw new NotFoundException('Partner profile not found.');
 
+    // The private storage key of a vendor's certificate never leaves the API; the portal only needs to know it exists.
+    let shown: typeof profile | (Omit<VendorRow, 'fssaiDocKey'> & { hasFssaiDocument: boolean }) = profile;
+    if (user.role === Role.VENDOR && user.vendorProfile) {
+      const { fssaiDocKey, ...rest } = user.vendorProfile;
+      shown = { ...rest, hasFssaiDocument: Boolean(fssaiDocKey) };
+    }
+
     return {
       role: user.role,
       accountStatus: user.status,
       identity: identityOf(user),
-      profile,
+      profile: shown,
     };
   }
 
@@ -739,6 +752,7 @@ export class GroupOpsService {
     if (dto.phone?.trim() && !phone) {
       throw new BadRequestException('Enter a valid 10-digit mobile number.');
     }
+    const vendorChange = current.role === Role.VENDOR ? this.vendorProfileChange(current.profile as VendorRow, dto) : null;
 
     try {
       const updated = await this.prisma.$transaction(async (tx) => {
@@ -758,15 +772,8 @@ export class GroupOpsService {
               proposalDeliverables: dto.proposalDeliverables !== undefined ? dto.proposalDeliverables.trim() || null : undefined,
             },
           });
-        } else if (current.role === Role.VENDOR) {
-          profile = await tx.vendorProfile.update({
-            where: { userId },
-            data: {
-              businessName: dto.businessName?.trim() || undefined,
-              fssaiNumber: dto.fssaiNumber !== undefined ? dto.fssaiNumber.trim() || null : undefined,
-              electricPowerRequired: dto.electricPowerRequired,
-            },
-          });
+        } else if (current.role === Role.VENDOR && vendorChange) {
+          profile = await tx.vendorProfile.update({ where: { userId }, data: vendorChange.data });
         } else {
           profile = await tx.tourismProfile.update({
             where: { userId },
@@ -783,6 +790,15 @@ export class GroupOpsService {
         return { identity: user, profile };
       });
 
+      if (vendorChange?.complianceChanged) {
+        const p = current.profile as VendorRow;
+        await this.notifications?.notifyAdmins({
+          category: 'APPROVAL',
+          title: `Vendor compliance changed: ${String(dto.businessName?.trim() || p.businessName)}`,
+          message: 'The vendor changed their FSSAI number, category or stall size. Please re-check their compliance.',
+          href: '/admin/vendors',
+        });
+      }
       return { success: true, ...updated };
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
@@ -790,6 +806,44 @@ export class GroupOpsService {
       }
       throw err;
     }
+  }
+
+  /**
+   * Vendor rules for a profile edit: category/size are locked once a stall is allocated (it was sold for that
+   * category and size), food vendors must keep a valid FSSAI number, and any compliance-relevant change clears the
+   * admin's "verified" mark so the admin is asked to check again.
+   */
+  private vendorProfileChange(p: VendorRow, dto: UpdatePartnerProfileDto) {
+    const category = dto.stallCategory ?? p.stallCategory;
+    const size = dto.stallSize ?? p.stallSize;
+    const fssai = dto.fssaiNumber !== undefined ? dto.fssaiNumber.trim() || null : p.fssaiNumber;
+    const categoryOther =
+      category === OTHER_VENDOR_CATEGORY ? (dto.categoryOther !== undefined ? dto.categoryOther.trim() || null : p.categoryOther) : null;
+
+    const hasStall = Boolean(p.stallNumber) || p.status === 'stall_allocated';
+    if (hasStall && (category !== p.stallCategory || size !== p.stallSize)) {
+      throw new BadRequestException('Your stall is already allocated, so the category and size are locked. Contact the expo desk to change them.');
+    }
+    if (category === OTHER_VENDOR_CATEGORY && !categoryOther) {
+      throw new BadRequestException('Tell us what you will sell when you choose "Other".');
+    }
+    if (isFoodVendor(category, size) && !fssai) {
+      throw new BadRequestException('Food and drink vendors must keep a valid 14-digit FSSAI number on file.');
+    }
+
+    const complianceChanged = fssai !== p.fssaiNumber || category !== p.stallCategory || size !== p.stallSize || categoryOther !== p.categoryOther;
+    return {
+      complianceChanged,
+      data: {
+        businessName: dto.businessName?.trim() || undefined,
+        fssaiNumber: fssai,
+        electricPowerRequired: dto.electricPowerRequired,
+        stallCategory: category,
+        categoryOther,
+        stallSize: size,
+        ...(complianceChanged ? { complianceVerifiedAt: null } : {}),
+      },
+    };
   }
 
   // -------------------------------------------------------------------------
@@ -945,4 +999,5 @@ export class GroupOpsService {
     await this.prisma.sponsorGiveaway.delete({ where: { id: giveawayId } });
     return { success: true };
   }
+  // The vendor stall marketplace lives in VendorPortalService (partners/vendor/*).
 }

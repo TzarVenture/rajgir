@@ -187,8 +187,12 @@ const sponsor = (): DashNavItem[] => [
 
 const vendor = (): DashNavItem[] => [
   live(dashboardPathForRole("VENDOR"), "Overview Hub", "overview", "Overview"),
-  live("/dashboard/vendor/stall", "Stall & Compliance", "store", "Stall"),
+  live("/dashboard/vendor/stalls", "Book a Stall", "store", "Stall"),
+  live("/dashboard/vendor/stall", "My Stall & Move-in", "store", "Stall"),
+  live("/dashboard/vendor/compliance", "Food-Safety Compliance", "checklist", "Stall"),
+  live("/dashboard/vendor/payments", "Payments & Receipts", "invoice", "Stall"),
   live("/dashboard/vendor/profile", "Business Profile & Settings", "profile", "Stall"),
+  live("/dashboard/vendor/support", "Expo Desk", "help", "Stall"),
 ];
 
 const tourism = (): DashNavItem[] => [

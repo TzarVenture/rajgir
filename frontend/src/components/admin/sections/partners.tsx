@@ -46,7 +46,7 @@ const PARTNER_META: Record<PartnerType, { label: string; list: keyof ApiAdminApp
     label: "Vendor",
     list: "vendors",
     name: (r) => String(r.businessName ?? "Vendor"),
-    detail: (r) => [r.stallCategory, r.stallSize, r.fssaiNumber ? `FSSAI ${r.fssaiNumber}` : ""].filter(Boolean).map(String).join(" | "),
+    detail: (r) => [r.stallNumber ? `Stall ${r.stallNumber}` : "", r.stallCategory, r.stallSize, r.fssaiNumber ? `FSSAI ${r.fssaiNumber}` : ""].filter(Boolean).map(String).join(" | "),
   },
   tourism: {
     label: "Tourism",
@@ -657,7 +657,7 @@ function SponsorSubmissionsAdminPanel({ sponsorSubmissions }: { sponsorSubmissio
 }
 
 function renderPartnerView(
-  tab: PartnerTab | "sponsors" | "vendors" | "hotels" | "tourism" | "schools" | "corporates",
+  tab: PartnerTab | "sponsors" | "hotels" | "tourism" | "schools" | "corporates",
   applications: ApiAdminApplications,
   appeals: ApiQuotaAppeal[],
   sponsorSubmissions: ApiAdminSponsorSubmissions,
@@ -679,6 +679,7 @@ function renderPartnerView(
         </div>
       );
     case "vendors":
+      // Full vendor workflow (compliance, stalls, payments) lives in /admin/vendors, /admin/expo-stalls, /admin/stall-payments.
       return <ApplicationsPanel applications={applications} types={["vendor"]} title="Vendor directory" defaultStatus="all" />;
     case "hotels":
       return <ApplicationsPanel applications={applications} types={["tourism"]} filterRow={(_, r) => isHotel(r)} title="Hotel partners" defaultStatus="all" />;
@@ -708,7 +709,7 @@ export function PartnerSection({
   appeals,
   sponsorSubmissions = { offers: [], giveaways: [] },
 }: {
-  slug: "partners" | "sponsors" | "vendors" | "hotels" | "tourism" | "schools" | "corporates";
+  slug: "partners" | "sponsors" | "hotels" | "tourism" | "schools" | "corporates";
   applications: ApiAdminApplications;
   appeals: ApiQuotaAppeal[];
   sponsorSubmissions?: ApiAdminSponsorSubmissions;

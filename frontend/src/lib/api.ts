@@ -113,6 +113,122 @@ export interface ApiPaymentOrder {
   prefill: { name: string; email: string; contact: string };
 }
 
+export interface ApiVendorStallOrder {
+  orderId: string;
+  amountPaise: number;
+  currency: string;
+  keyId: string;
+  stallId: string;
+  stallNumber: string;
+  /** Until when the stall is held for this vendor's checkout (ISO). */
+  holdExpiresAt?: string;
+  prefill: { name: string; email: string; contact: string };
+}
+
+/** CONFIRMED: stall booked. REFUND_DUE: money captured but the stall could not be given (it will be refunded). */
+export interface ApiVendorStallVerifyResult {
+  status: "CONFIRMED" | "REFUND_DUE";
+  stallNumber: string;
+  expoZone: string;
+  message: string | null;
+}
+
+export interface ApiStallVendorSummary {
+  id: string;
+  businessName: string;
+  stallCategory: string;
+  categoryOther?: string | null;
+  user?: { firstName: string; lastName: string; email: string; phone: string | null };
+}
+
+export interface ApiExpoStall {
+  id: string;
+  stallNumber: string;
+  expoZone: string;
+  stallSize: string;
+  allowedCategory: string | null;
+  fee: number;
+  moveInSlot: string | null;
+  notes: string | null;
+  status: "AVAILABLE" | "ALLOCATED" | "DISABLED" | string;
+  vendorId: string | null;
+  allocatedAt: string | null;
+  heldByVendorId?: string | null;
+  heldUntil?: string | null;
+  /** Admin list: a vendor is in Razorpay checkout for this stall right now. */
+  inCheckout?: boolean;
+  /** Vendor marketplace: this vendor's category may buy it. */
+  eligible?: boolean;
+  matchesRequestedSize?: boolean;
+  heldByMe?: boolean;
+  vendor?: ApiStallVendorSummary | null;
+}
+
+export interface ApiVendorStallsResponse {
+  vendorStatus: string;
+  accountStatus?: string;
+  vendor?: {
+    businessName: string;
+    stallCategory: string;
+    categoryOther: string | null;
+    stallSize: string;
+    isFood: boolean;
+    fssaiNumber: string | null;
+    hasFssaiDocument: boolean;
+    complianceVerifiedAt: string | null;
+  };
+  allocatedStall: ApiExpoStall | null;
+  availableStalls: ApiExpoStall[];
+}
+
+/** A vendor's own stall payment / receipt (GET partners/vendor/orders). */
+export interface ApiVendorStallReceipt {
+  id: string;
+  receipt: string;
+  stallNumber: string | null;
+  expoZone: string | null;
+  stallSize: string | null;
+  amount: number;
+  gstAmount: number;
+  currency: string;
+  status: "PAID" | "REFUND_DUE" | "REFUNDED" | string;
+  providerOrderId: string;
+  providerPaymentId: string | null;
+  method: string | null;
+  paidAt: string | null;
+  failureReason: string | null;
+  refundedAt: string | null;
+  refundReference: string | null;
+  createdAt: string;
+}
+
+/** Admin view of a stall payment (GET admin/stall-orders). */
+export interface ApiAdminStallOrder {
+  id: string;
+  receipt: string;
+  stallId: string | null;
+  vendorId: string | null;
+  stallNumber: string | null;
+  businessName: string | null;
+  payerEmail: string | null;
+  amountPaise: number;
+  amount: number;
+  gstAmount: number;
+  currency: string;
+  status: string;
+  providerOrderId: string;
+  providerPaymentId: string | null;
+  method: string | null;
+  paidAt: string | null;
+  failureReason: string | null;
+  refundedAt: string | null;
+  refundReference: string | null;
+  refundNote: string | null;
+  createdAt: string;
+  stall: { id: string; stallNumber: string; expoZone: string } | null;
+  vendor: ApiStallVendorSummary | null;
+}
+
 /** The signed-in runner's full registration (GET runners/me). */
 export interface ApiRunnerRegistration {
   id: string;
@@ -325,6 +441,20 @@ async function request<T>(
   }
 }
 
+/**
+ * Raw GET for a file the API streams (e.g. a vendor's FSSAI certificate for staff). Returns the upstream Response so a
+ * route handler can pass the bytes through, or null when the API cannot be reached.
+ */
+export async function fetchApiFile(endpoint: string, ctx: CallContext): Promise<Response | null> {
+  try {
+    const url = `${BACKEND_URL.replace(/\/$/, "")}/${endpoint.replace(/^\//, "")}`;
+    return await fetch(url, { headers: contextHeaders(ctx), cache: "no-store", signal: AbortSignal.timeout(30_000) });
+  } catch (err: unknown) {
+    console.error(`API file ${endpoint} unreachable:`, err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
 export const api = {
   // Health
   checkHealth: () => request<{ status: string; service: string }>("health"),
@@ -534,6 +664,12 @@ export const api = {
       payload: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string },
       ctx: CallContext,
     ) => post<{ paymentStatus: string; registrationNumber: string }>("payments/runner/verify", payload, ctx),
+    createVendorStallOrder: (stallId: string, ctx: CallContext) =>
+      post<ApiVendorStallOrder>("payments/vendor/stall-order", { stallId }, ctx),
+    verifyVendorStallPayment: (
+      payload: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string },
+      ctx: CallContext,
+    ) => post<ApiVendorStallVerifyResult>("payments/vendor/stall-verify", payload, ctx),
   },
 
   runners: {
@@ -671,6 +807,18 @@ export const api = {
     dashboard: (ctx: CallContext) => get<ApiPartnerDashboard>("partners/dashboard", ctx),
     updateProfile: (payload: Record<string, unknown>, ctx: CallContext) =>
       send<{ success: boolean }>("PATCH", "partners/profile", payload, ctx),
+    vendorStalls: (ctx: CallContext) => get<ApiVendorStallsResponse>("partners/vendor/stalls", ctx),
+    vendorOrders: (ctx: CallContext) => get<ApiVendorStallReceipt[]>("partners/vendor/orders", ctx),
+    uploadVendorFssai: (form: FormData, ctx: CallContext) =>
+      request<{ success: boolean; fssaiDocUploadedAt: string; fssaiDocType: string }>("partners/vendor/fssai-document", {
+        method: "POST",
+        headers: contextHeaders(ctx),
+        body: form,
+        cache: "no-store",
+        signal: AbortSignal.timeout(60_000),
+      }),
+    removeVendorFssai: (ctx: CallContext) =>
+      request<{ success: boolean }>("partners/vendor/fssai-document", { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
     sponsorSubmissions: (ctx: CallContext) =>
       get<{ sponsorStatus: string; offers: ApiSponsorOffer[]; giveaways: ApiSponsorGiveaway[] }>("partners/sponsor/submissions", ctx),
     createSponsorOffer: (
@@ -856,6 +1004,35 @@ export const api = {
       decision: "approve" | "reject",
       ctx: CallContext
     ) => post(`admin/applications/${type}/${id}/review`, { decision }, ctx),
+    allocateVendorStall: (
+      id: string,
+      payload: { stallNumber: string; expoZone?: string | null; fee?: number; moveInSlot?: string | null; adminNotes?: string | null },
+      ctx: CallContext
+    ) => send("PATCH", `admin/vendors/${id}/stall`, payload, ctx),
+    vendorCompliance: (id: string, payload: { verified: boolean; note?: string }, ctx: CallContext) =>
+      send("PATCH", `admin/vendors/${id}/compliance`, payload, ctx),
+    unassignStall: (id: string, payload: { refund: boolean; reason?: string }, ctx: CallContext) =>
+      post<{ success: boolean; stallNumber: string | null; refundsFlagged: number }>(`admin/stalls/${id}/unassign`, payload, ctx),
+    stallOrders: (ctx: CallContext) => get<ApiAdminStallOrder[]>("admin/stall-orders", ctx),
+    refundStallOrder: (id: string, payload: { reference: string; note?: string }, ctx: CallContext) =>
+      send("PATCH", `admin/stall-orders/${id}/refund`, payload, ctx),
+    stalls: (ctx: CallContext) => get<ApiExpoStall[]>("admin/stalls", ctx),
+    releaseStalls: (
+      payload: {
+        stallNumbers: string[];
+        expoZone: string;
+        stallSize: string;
+        allowedCategory?: string | null;
+        fee: number;
+        moveInSlot?: string | null;
+        notes?: string | null;
+      },
+      ctx: CallContext
+    ) => post<{ success: boolean; createdCount: number; createdNumbers: string[]; skippedNumbers: string[] }>("admin/stalls/release", payload, ctx),
+    updateStallStatus: (id: string, status: "AVAILABLE" | "DISABLED", ctx: CallContext) =>
+      send<ApiExpoStall>("PATCH", `admin/stalls/${id}/status`, { status }, ctx),
+    deleteStall: (id: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`admin/stalls/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
     events: (ctx: CallContext) => get<ApiEventCategoryConfig[]>("admin/events", ctx),
     upsertEvent: (payload: Omit<ApiEventCategoryConfig, "id"> & { id?: string }, ctx: CallContext) =>
       post<ApiEventCategoryConfig>("admin/events", payload, ctx),
@@ -1006,6 +1183,7 @@ export interface ApiEventCategoryConfig {
   isActive: boolean;
   description?: string | null;
   terrain?: string | null;
+  imageUrl?: string | null;
   perks?: string[] | null;
   /** Registration window (ISO date-times); null = no limit on that side. Older APIs omit them. */
   registrationOpensAt?: string | null;

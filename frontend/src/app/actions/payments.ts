@@ -38,3 +38,35 @@ export async function confirmRunnerPayment(raw: unknown): Promise<ConfirmPayment
   revalidatePath("/dashboard", "layout");
   return { ok: true, registrationNumber: res.data.registrationNumber };
 }
+
+export type StartVendorStallPaymentResult =
+  | { ok: true; order: import("@/lib/api").ApiVendorStallOrder }
+  | { ok: false; error: string };
+
+export async function startVendorStallPayment(stallId: string): Promise<StartVendorStallPaymentResult> {
+  const ctx = await authContext();
+  if (!ctx) return { ok: false, error: "Your session has expired. Please sign in again." };
+
+  const res = await api.payments.createVendorStallOrder(stallId, ctx);
+  if (res.success && res.data) return { ok: true, order: res.data };
+  return { ok: false, error: res.error ?? "We could not start stall payment. Please try again." };
+}
+
+export type ConfirmVendorStallPaymentResult =
+  | { ok: true; status: "CONFIRMED" | "REFUND_DUE"; stallNumber: string; expoZone: string; message: string | null }
+  | { ok: false; error: string };
+
+export async function confirmVendorStallPayment(raw: unknown): Promise<ConfirmVendorStallPaymentResult> {
+  if (!isCheckoutResponse(raw)) return { ok: false, error: "The payment details were incomplete." };
+  const ctx = await authContext();
+  if (!ctx) return { ok: false, error: "Your session has expired. Please sign in again." };
+
+  const res = await api.payments.verifyVendorStallPayment(
+    { razorpay_order_id: raw.razorpay_order_id, razorpay_payment_id: raw.razorpay_payment_id, razorpay_signature: raw.razorpay_signature },
+    ctx,
+  );
+  if (!res.success || !res.data) return { ok: false, error: res.error ?? "We could not confirm your stall payment yet." };
+
+  revalidatePath("/dashboard/vendor", "layout");
+  return { ok: true, status: res.data.status, stallNumber: res.data.stallNumber, expoZone: res.data.expoZone, message: res.data.message };
+}

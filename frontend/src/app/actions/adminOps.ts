@@ -143,6 +143,45 @@ export async function adminReviewApplicationAction(
   return adminAction((ctx) => api.admin.reviewApplication(type, id, decision, ctx), "Could not review application.");
 }
 
+export async function adminAllocateVendorStallAction(
+  id: string,
+  payload: { stallNumber: string; expoZone?: string | null; fee?: number; moveInSlot?: string | null; adminNotes?: string | null },
+): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.allocateVendorStall(id, payload, ctx), "Could not allocate vendor stall.");
+}
+
+export async function adminVendorComplianceAction(id: string, verified: boolean, note?: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.vendorCompliance(id, { verified, note }, ctx), "Could not update vendor compliance.");
+}
+
+export async function adminUnassignStallAction(stallId: string, refund: boolean, reason?: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.unassignStall(stallId, { refund, reason }, ctx), "Could not take the stall back.");
+}
+
+export async function adminRefundStallOrderAction(orderId: string, reference: string, note?: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.refundStallOrder(orderId, { reference, note }, ctx), "Could not record the refund.");
+}
+
+export async function adminReleaseExpoStallsAction(payload: {
+  stallNumbers: string[];
+  expoZone: string;
+  stallSize: string;
+  allowedCategory?: string | null;
+  fee: number;
+  moveInSlot?: string | null;
+  notes?: string | null;
+}): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.releaseStalls(payload, ctx), "Could not release expo stalls.");
+}
+
+export async function adminUpdateExpoStallStatusAction(id: string, status: "AVAILABLE" | "DISABLED"): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.updateStallStatus(id, status, ctx), "Could not update stall status.");
+}
+
+export async function adminDeleteExpoStallAction(id: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.deleteStall(id, ctx), "Could not delete expo stall.");
+}
+
 export async function adminReviewQuotaAppealAction(
   type: "team" | "corporate" | "school",
   id: string,
@@ -213,6 +252,7 @@ export async function adminUpsertEventAction(payload: {
   registrationClosesAt: string | null;
   description?: string | null;
   terrain?: string | null;
+  imageUrl?: string | null;
   perks?: string[];
 }): Promise<ActionResult> {
   const res = await adminAction((ctx) => api.admin.upsertEvent(payload, ctx), "Could not save event category.");

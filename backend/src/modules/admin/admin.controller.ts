@@ -186,6 +186,8 @@ export class AdminController {
     return this.adminService.reviewApplication(type, id, body.decision, actorOf(auth));
   }
 
+  // Vendor verification, expo stalls and stall payments: see admin-vendors.controller.ts.
+
   @Get('events')
   @ApiOperation({ summary: 'List race categories and capacities' })
   listEvents() {

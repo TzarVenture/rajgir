@@ -1,0 +1,6 @@
+ALTER TABLE "vendor_profiles"
+  ADD COLUMN IF NOT EXISTS "stall_number" VARCHAR(32),
+  ADD COLUMN IF NOT EXISTS "expo_zone" VARCHAR(64),
+  ADD COLUMN IF NOT EXISTS "move_in_slot" VARCHAR(80),
+  ADD COLUMN IF NOT EXISTS "admin_notes" VARCHAR(300),
+  ADD COLUMN IF NOT EXISTS "allocated_at" TIMESTAMPTZ(6);

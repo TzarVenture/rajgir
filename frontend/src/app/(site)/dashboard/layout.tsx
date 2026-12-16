@@ -108,7 +108,10 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
                 : isVendor
                   ? [
                     { href: "/dashboard/vendor", label: "Overview Hub", icon: "overview" },
-                    { href: "/dashboard/vendor/stall", label: "Stall & Compliance", icon: "stall" },
+                    { href: "/dashboard/vendor/stalls", label: "Book a Stall", icon: "store" },
+                    { href: "/dashboard/vendor/stall", label: "My Stall & Move-in", icon: "stall" },
+                    { href: "/dashboard/vendor/compliance", label: "Food-Safety Compliance", icon: "checklist" },
+                    { href: "/dashboard/vendor/payments", label: "Payments & Receipts", icon: "invoice" },
                     { href: "/dashboard/notifications", label: "Notifications", icon: "bell" },
                     { href: "/dashboard/vendor/profile", label: "Business Profile & Settings", icon: "profile" },
                     { href: "/dashboard/vendor/support", label: "Expo Desk", icon: "help" },

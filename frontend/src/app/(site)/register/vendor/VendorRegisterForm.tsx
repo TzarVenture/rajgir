@@ -7,6 +7,7 @@ import { LuArrowRight, LuStore } from "react-icons/lu";
 import { AppUser } from "@/lib/auth/session";
 import { submitVendorRegistration } from "@/app/actions/registerGroup";
 import { AccountSummary, Button, Checkbox, Field, FormSection, Notice, Select, TextInput } from "@/components/ui";
+import { FSSAI_PATTERN, OTHER_VENDOR_CATEGORY, VENDOR_CATEGORY_OPTIONS, VENDOR_STALL_SIZE_OPTIONS, isFoodVendor } from "@/lib/vendors";
 
 interface VendorRegisterFormProps {
   user: AppUser;
@@ -17,12 +18,14 @@ export default function VendorRegisterForm({ user }: VendorRegisterFormProps) {
   const [formData, setFormData] = useState({
     businessName: "",
     stallCategory: "Running Apparel & Shoes",
+    categoryOther: "",
     stallSize: "Standard Expo Stall (3x3m)",
     fssaiNumber: "",
     electricPowerRequired: true,
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const food = isFoodVendor(formData.stallCategory, formData.stallSize);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -33,12 +36,26 @@ export default function VendorRegisterForm({ user }: VendorRegisterFormProps) {
       setError("Please provide your business or trade name.");
       return;
     }
+    if (formData.stallCategory === OTHER_VENDOR_CATEGORY && !formData.categoryOther.trim()) {
+      setError('Tell us what you will sell when you choose "Other".');
+      return;
+    }
+    const fssai = formData.fssaiNumber.trim();
+    if (food && !fssai) {
+      setError("Food and drink vendors must give their 14-digit FSSAI registration or licence number.");
+      return;
+    }
+    if (fssai && !FSSAI_PATTERN.test(fssai)) {
+      setError("An FSSAI number has exactly 14 digits.");
+      return;
+    }
 
     setIsSubmitting(true);
     try {
       const res = await submitVendorRegistration({
         businessName: formData.businessName.trim(),
-        stallCategory: formData.stallCategory.trim(),
+        stallCategory: formData.stallCategory,
+        categoryOther: formData.stallCategory === OTHER_VENDOR_CATEGORY ? formData.categoryOther.trim() : undefined,
         stallSize: formData.stallSize.trim(),
         fssaiNumber: formData.fssaiNumber.trim() || undefined,
         electricPowerRequired: formData.electricPowerRequired,
@@ -49,8 +66,8 @@ export default function VendorRegisterForm({ user }: VendorRegisterFormProps) {
       }
 
       router.replace(postRegistrationPath("VENDOR", res.signedIn ?? true, user.email));
-    } catch (err: any) {
-      setError(err.message || "An unexpected error occurred during submission.");
+    } catch (err: unknown) {
+      setError((err instanceof Error && err.message) || "An unexpected error occurred during submission.");
       setIsSubmitting(false);
     }
   };
@@ -79,12 +96,11 @@ export default function VendorRegisterForm({ user }: VendorRegisterFormProps) {
               value={formData.stallCategory}
               onChange={(e) => setFormData({ ...formData, stallCategory: e.target.value })}
             >
-              <option value="Running Apparel & Shoes">Running Apparel & Footwear</option>
-              <option value="Sports Nutrition & Energy">Sports Nutrition, Hydration & Bars</option>
-              <option value="Healthy Food & Refreshments">Healthy Food, Salads & Drinks</option>
-              <option value="Sports Tech & Wearables">Sports Tech, GPS Watches & Audio</option>
-              <option value="Bihar Handicrafts & Souvenirs">Local Heritage, Silk & Handicrafts</option>
-              <option value="Physiotherapy & Recovery">Physiotherapy, Massage & Taping</option>
+              {VENDOR_CATEGORY_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
             </Select>
           </Field>
           <Field label="Stall footprint size" htmlFor="vendor-size" required>
@@ -93,22 +109,45 @@ export default function VendorRegisterForm({ user }: VendorRegisterFormProps) {
               value={formData.stallSize}
               onChange={(e) => setFormData({ ...formData, stallSize: e.target.value })}
             >
-              <option value="Standard Expo Stall (3x3m)">Standard Expo Stall (3m x 3m)</option>
-              <option value="Double Premium Stall (6x3m)">Double Premium Stall (6m x 3m)</option>
-              <option value="Outdoor Food Kiosk Space">Outdoor Food Kiosk / Truck Bay</option>
+              {VENDOR_STALL_SIZE_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
             </Select>
           </Field>
         </div>
 
+        {formData.stallCategory === OTHER_VENDOR_CATEGORY ? (
+          <Field label="What will you sell or show?" htmlFor="vendor-other" required>
+            <TextInput
+              id="vendor-other"
+              required
+              maxLength={64}
+              value={formData.categoryOther}
+              onChange={(e) => setFormData({ ...formData, categoryOther: e.target.value })}
+              placeholder="e.g. Yoga mats & accessories"
+            />
+          </Field>
+        ) : null}
+
         <Field
-          label="FSSAI registration / food license no."
+          label="FSSAI registration / food licence no."
           htmlFor="vendor-fssai"
-          hint="Needed only if you are serving food or supplements."
+          required={food}
+          hint={
+            food
+              ? "Required: you will sell food or drink. 14 digits, shown on your FSSAI certificate. You can upload the certificate after approval."
+              : "Only needed if you serve food, drinks or supplements."
+          }
         >
           <TextInput
             id="vendor-fssai"
+            inputMode="numeric"
+            maxLength={14}
+            required={food}
             value={formData.fssaiNumber}
-            onChange={(e) => setFormData({ ...formData, fssaiNumber: e.target.value })}
+            onChange={(e) => setFormData({ ...formData, fssaiNumber: e.target.value.replace(/\D/g, "").slice(0, 14) })}
             placeholder="e.g. 10014022002727"
           />
         </Field>

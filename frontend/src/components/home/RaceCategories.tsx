@@ -9,12 +9,23 @@ import { registerHref, type RaceCategoryView } from "@/lib/raceCategory";
 import { Reveal } from "./Reveal";
 import { SectionHeading } from "./SectionHeading";
 
+function fallbackPhotoFor(km: number): string {
+  if (km >= 30) return "/images/home/hero-scene.jpg";
+  if (km >= 18) return "/images/home/tile-valley.jpg";
+  if (km >= 9) return "/images/home/tile-runners.jpg";
+  if (km >= 4) return "/images/home/tile-heritage.jpg";
+  return "/images/why_family_experience.png";
+}
+
 function storyFor(c: RaceCategoryView) {
   const perks = Array.isArray(c.perks) && c.perks.length > 0 ? c.perks : c.inclusions.slice(0, 3);
+  const fallbackPhoto = fallbackPhotoFor(c.ops.distanceKm);
   return {
     description: c.description?.trim() || `${c.title}: ${c.distance} through Rajgir's scenic heritage circuit.`,
     terrain: c.terrain?.trim() || c.elevation,
     perks,
+    photo: c.imageUrl?.trim() || fallbackPhoto,
+    fallbackPhoto,
   };
 }
 
@@ -149,15 +160,30 @@ export function RaceCategories({ categories, available }: { categories: RaceCate
               </div>
             </div>
 
-            <div id="cat-panel" role="tabpanel" aria-labelledby={`cat-tab-${pos}`} className="mt-8 grid gap-6 border-t border-[var(--rd-line)] pt-6 md:grid-cols-[auto_1fr_1fr] md:items-center md:gap-8">
-              <div key={`r-${c.id}`} className="relative mx-auto h-36 w-36">
-                <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" aria-hidden>
-                  <circle cx="50" cy="50" r="42" fill="none" stroke="var(--rd-line)" strokeWidth="8" />
-                  <circle cx="50" cy="50" r="42" fill="none" stroke={accent} strokeWidth="8" strokeLinecap="round" pathLength={100} strokeDasharray="100" className="rda-ringdraw" style={{ ["--len" as string]: 100, ["--off" as string]: 100 - pct } as React.CSSProperties} />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-[34px] font-semibold leading-9 tracking-tight text-[var(--rd-ink)]">{c.distance.replace(/\s*KM$/i, "")}</span>
-                  <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--rd-mute)]">km</span>
+            <div id="cat-panel" role="tabpanel" aria-labelledby={`cat-tab-${pos}`} className="mt-8 grid gap-6 border-t border-[var(--rd-line)] pt-6 md:grid-cols-[260px_1fr_1fr] md:items-center md:gap-8 lg:grid-cols-[300px_1fr_1fr]">
+              <div key={`r-${c.id}`} className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-[var(--rd-surface)] shadow-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={story.photo}
+                  alt={`${c.title} (${c.distance})`}
+                  onError={(e) => {
+                    if (e.currentTarget.src !== new URL(story.fallbackPhoto, window.location.origin).href) {
+                      e.currentTarget.src = story.fallbackPhoto;
+                    }
+                  }}
+                  className="h-full w-full object-cover transition-transform duration-700 ease-out hover:scale-105"
+                />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                <div className="absolute inset-x-4 bottom-3.5 flex items-end justify-between gap-2 text-white">
+                  <div>
+                    <p className="text-[26px] font-semibold leading-none tracking-tight">{c.distance}</p>
+                    <p className="mt-1 text-[12px] font-medium text-white/85">{c.isTimed ? "Chip-timed race" : "Community run"}</p>
+                  </div>
+                  <span
+                    className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/80"
+                    style={{ backgroundColor: accent }}
+                    aria-hidden
+                  />
                 </div>
               </div>
 

@@ -101,6 +101,7 @@ export async function submitSponsorRegistration(payload: {
 export async function submitVendorRegistration(payload: {
   businessName: string;
   stallCategory: string;
+  categoryOther?: string;
   stallSize: string;
   fssaiNumber?: string;
   electricPowerRequired: boolean;

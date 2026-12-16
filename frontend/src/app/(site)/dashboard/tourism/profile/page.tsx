@@ -1,5 +1,7 @@
+import { getCurrentUser } from "@/lib/auth/session";
 import { requirePartnerDashboard } from "@/lib/groupPartnerData";
 import { DashboardHeading } from "@/components/dashboard/DashboardParts";
+import { ProfilePhotoCard } from "@/components/profile/ProfilePhotoCard";
 import { PartnerProfileHub } from "@/components/dashboard/partner/PartnerProfileHub";
 import { Badge } from "@/components/ui";
 
@@ -8,7 +10,10 @@ export const metadata = {
 };
 
 export default async function TourismProfilePage() {
-  const data = await requirePartnerDashboard("TOURISM_PARTNER");
+  const [data, user] = await Promise.all([
+    requirePartnerDashboard("TOURISM_PARTNER"),
+    getCurrentUser(),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -17,6 +22,7 @@ export default async function TourismProfilePage() {
         title="Partner Profile &amp; Account Settings"
         subtitle="Update your property details, distance from start line, runner discount, contact phone, and password."
       />
+      <ProfilePhotoCard name={user?.name ?? "Account"} avatarUrl={user?.avatarUrl} />
       <PartnerProfileHub initial={data} />
     </div>
   );
