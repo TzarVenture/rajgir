@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { LuHeartPulse, LuPrinter, LuRefreshCw } from "react-icons/lu";
-import { Button } from "@/components/ui";
+import { PortalIcon } from "@/components/icons/portal/PortalIcon";
+import { PortalButton } from "@/components/portal/primitives";
 import { printElement } from "@/lib/print";
 
 export interface BibPassData {
@@ -89,7 +89,7 @@ export function BibFlipCard({ data }: { data: BibPassData }) {
         <span className="font-mono">{data.registrationNumber}</span>
         {data.hasMedicalNotes ? (
           <span className="flex items-center gap-1 text-brand-red-dark">
-            <LuHeartPulse className="h-3.5 w-3.5" aria-hidden /> Medical note on file
+            <PortalIcon name="medical" size={14} /> Medical note on file
           </span>
         ) : (
           <span>Scan at the bib desk</span>
@@ -120,17 +120,12 @@ export function BibFlipCard({ data }: { data: BibPassData }) {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button variant="secondary" size="md" icon={LuRefreshCw} onClick={() => setFlipped((v) => !v)} aria-pressed={flipped}>
+        <PortalButton icon="bib" onClick={() => setFlipped((v) => !v)} aria-pressed={flipped}>
           {flipped ? "Show front" : "Show back (QR)"}
-        </Button>
-        <Button
-          variant="tertiary"
-          size="md"
-          icon={LuPrinter}
-          onClick={() => printElement(printRef.current, `Bib pass ${data.registrationNumber}`)}
-        >
+        </PortalButton>
+        <PortalButton icon="print" onClick={() => printElement(printRef.current, `Bib pass ${data.registrationNumber}`)}>
           Print pass
-        </Button>
+        </PortalButton>
       </div>
 
       {/* Print layout: both sides, one under the other. */}

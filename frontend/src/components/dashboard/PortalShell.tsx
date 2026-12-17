@@ -1,258 +1,226 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  LuAward,
-  LuBookOpen,
-  LuBuilding2,
-  LuChevronLeft,
-  LuClipboardCheck,
-  LuClipboardList,
-  LuClock,
-  LuFootprints,
-  LuGraduationCap,
-  LuHotel,
-  LuHouse,
-  LuIdCard,
-  LuLayoutDashboard,
-  LuLifeBuoy,
-  LuMegaphone,
-  LuReceipt,
-  LuShieldAlert,
-  LuSiren,
-  LuSparkles,
-  LuStore,
-  LuTimer,
-  LuUserRound,
-  LuUsers,
-} from "react-icons/lu";
+import { NotificationBell } from "@/components/layout/NotificationBell";
+import { PortalIcon } from "@/components/icons/portal/PortalIcon";
+import { CommandPalette } from "@/components/dashboard/CommandPalette";
+import { PortalAccountMenu } from "@/components/dashboard/PortalAccountMenu";
 import { cn } from "@/components/ui";
-import { NAV_ICONS, type NavIconKey } from "@/lib/navigation/icons";
+import { isPortalActive, type PortalNavGroup, type PortalNavItem } from "@/lib/navigation/portalNav";
 
-const ICONS = {
-  overview: LuLayoutDashboard,
-  registration: LuClipboardList,
-  help: LuLifeBuoy,
-  home: LuHouse,
-  bib: LuIdCard,
-  splits: LuTimer,
-  medical: LuShieldAlert,
-  training: LuFootprints,
-  certificate: LuAward,
-  invoice: LuReceipt,
-  shift: LuClock,
-  badge: LuIdCard,
-  checklist: LuClipboardCheck,
-  incidents: LuShieldAlert,
-  sop: LuBookOpen,
-  sos: LuSiren,
-  profile: LuUserRound,
-  deliverables: LuClipboardCheck,
-  brand: LuSparkles,
-  pass: LuIdCard,
-  media: LuMegaphone,
-  users: LuUsers,
-  building: LuBuilding2,
-  school: LuGraduationCap,
-  stall: LuStore,
-  hotel: LuHotel,
-} as const;
-
-export interface DashboardNavItem {
-  href: string;
-  label: string;
-  icon: keyof typeof ICONS | NavIconKey;
+export interface PortalUser {
+  name: string;
+  role: string;
+  roleLabel: string;
+  email?: string | null;
+  avatarUrl?: string | null;
 }
 
-function isActive(pathname: string, href: string) {
-  if (href === "/") return pathname === "/";
-  if (href.includes("#")) return false;
-  if (
-    href === "/dashboard" ||
-    href === "/dashboard/runner" ||
-    href === "/dashboard/volunteer" ||
-    href === "/dashboard/influencer" ||
-    href === "/dashboard/team" ||
-    href === "/dashboard/corporate" ||
-    href === "/dashboard/school" ||
-    href === "/dashboard/sponsor" ||
-    href === "/dashboard/vendor" ||
-    href === "/dashboard/tourism"
-  ) {
-    return pathname === href;
-  }
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
-/** Only the closest match is active, so /dashboard/communities/new does not also light up /dashboard/communities. */
-function activeHref(items: DashboardNavItem[], pathname: string): string | null {
-  let best: string | null = null;
-  for (const item of items) if (isActive(pathname, item.href) && (!best || item.href.length > best.length)) best = item.href;
-  return best;
-}
-
-function NavList({
-  items,
-  pathname,
-  collapsed = false,
-  onNavigate,
-}: {
-  items: DashboardNavItem[];
-  pathname: string;
-  collapsed?: boolean;
-  onNavigate?: () => void;
-}) {
-  const current = activeHref(items, pathname);
-  return (
-    <nav aria-label="Dashboard">
-      <ul className="space-y-1">
-        {items.map((item) => {
-          const Icon = item.icon in ICONS ? ICONS[item.icon as keyof typeof ICONS] : NAV_ICONS[item.icon as NavIconKey];
-          const active = item.href === current;
-          return (
-            <li key={item.href}>
-              <Link
-                href={item.href}
-                onClick={onNavigate}
-                title={collapsed ? item.label : undefined}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex min-h-11 items-center rounded-btn text-sm font-semibold transition-all duration-200",
-                  collapsed ? "justify-center px-2" : "gap-3 px-3",
-                  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-red",
-                  active ? "bg-brand-red-light text-brand-red-dark" : "text-charcoal-700 hover:bg-charcoal-100"
-                )}
-              >
-                <Icon className="h-5 w-5 shrink-0" aria-hidden />
-                <span
-                  className={cn(
-                    "whitespace-nowrap overflow-hidden transition-all duration-200",
-                    collapsed ? "w-0 opacity-0" : "w-auto opacity-100"
-                  )}
-                >
-                  {item.label}
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
-  );
+function daysUntil(iso: string, now: number): number {
+  return Math.max(0, Math.ceil((new Date(iso).getTime() - now) / 86_400_000));
 }
 
 /**
- * Body of every ROLE dashboard (runner, volunteer, ...; the admin console has its own full-page DashboardShell):
- * a single unified collapsible sidebar across all screen sizes with a circular edge toggle.
- * Starts expanded on desktop (lg+) and compact icon-rail on mobile/tablet (< lg).
+ * Frame of every role portal: a dark navigation rail (collapsible on desktop, a drawer below lg), a slim top bar with
+ * breadcrumbs, command search, race countdown and notifications, and the page content. Replaces the public site header
+ * on dashboard routes.
  */
-export function PortalShell({ items, children }: { items: DashboardNavItem[]; children: ReactNode }) {
+export function PortalShell({
+  groups,
+  menu,
+  user,
+  raceIso,
+  children,
+}: {
+  groups: PortalNavGroup[];
+  menu: PortalNavItem[];
+  user: PortalUser;
+  raceIso: string;
+  children: ReactNode;
+}) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [desktopOpen, setDesktopOpen] = useState(true);
+  const [locked, setLocked] = useState(true);
+  const [hovered, setHovered] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [now, setNow] = useState<number | null>(null);
+
+  const toggleSidebar = () => {
+    if (locked) {
+      setLocked(false);
+      setHovered(false);
+    } else {
+      setLocked(true);
+      setHovered(false);
+    }
+  };
 
   useEffect(() => {
-    // Collapse the mobile overlay on navigation.
+    // Close the drawer after navigating.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMobileOpen(false);
   }, [pathname]);
 
   useEffect(() => {
-    if (!mobileOpen) return;
+    const t = setTimeout(() => setNow(Date.now()), 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMobileOpen(false);
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen(true);
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [mobileOpen]);
+  }, []);
+
+  const flat = useMemo(() => [...groups.flatMap((g) => g.items), ...menu], [groups, menu]);
+  const paletteGroups = useMemo(() => [...groups, { label: "Account", items: menu }], [groups, menu]);
+  // Nested routes match several items (/a and /a/b): the longest href is the real one.
+  const activeHref = flat
+    .filter((i) => isPortalActive(pathname, i.href))
+    .reduce<string | null>((best, i) => (best === null || i.href.length > best.length ? i.href : best), null);
+  const active = flat.find((i) => i.href === activeHref);
+  const overview = groups[0]?.items[0];
+  const days = now == null ? null : daysUntil(raceIso, now);
+
+  const hoverOpen = !locked && hovered;
 
   return (
-    <div className="relative flex flex-1 bg-surface-soft text-charcoal-900">
-      {/* Backdrop when expanded on mobile/tablet so tapping outside closes it */}
-      <button
-        type="button"
-        tabIndex={mobileOpen ? 0 : -1}
-        aria-label="Close sidebar"
-        aria-hidden={!mobileOpen}
-        onClick={() => setMobileOpen(false)}
-        className={cn(
-          "fixed inset-0 z-20 bg-charcoal-900/35 transition-opacity duration-300 ease-out lg:hidden",
-          mobileOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
-        )}
-      />
-
-      {/* Spacer on tablets (sm..lg) so expanding the sidebar overlays content instead of squishing it */}
-      <div className="hidden w-[64px] shrink-0 sm:block lg:hidden" aria-hidden />
-
-      {/* Unified collapsible sidebar for all screen sizes */}
+    <div className="pt-app" data-locked={locked} data-hover-open={hoverOpen}>
       <aside
-        className={cn(
-          "flex flex-col bg-white transition-[width] duration-300 ease-in-out",
-          // Mobile/tablet (< lg): anchored flush to top-0 of PortalShell; collapses to w-0 on phones so cards get full width
-          "absolute inset-y-0 left-0 z-30",
-          mobileOpen
-            ? "w-[252px] border-r border-charcoal-200 shadow-2xl"
-            : "w-0 border-r-0 sm:w-[64px] sm:border-r sm:border-charcoal-200",
-          // Desktop (lg+): sticky beside content under 75px MemberHeader
-          "lg:sticky lg:top-[75px] lg:bottom-auto lg:left-auto lg:z-10 lg:h-[calc(100vh-75px)] lg:shrink-0 lg:border-r lg:border-charcoal-200 lg:shadow-none",
-          desktopOpen ? "lg:w-[252px]" : "lg:w-[74px]"
-        )}
+        className="pt-rail"
+        data-open={mobileOpen}
+        aria-label="Portal navigation"
+        onMouseEnter={() => {
+          if (!locked) setHovered(true);
+        }}
+        onMouseLeave={() => setHovered(false)}
       >
-        <div className="flex flex-1 flex-col">
-          {/* Mobile/tablet edge toggle */}
+        <div className="pt-rail__head">
+          <Link href={overview?.href ?? "/dashboard"} className="pt-rail__brand">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/images/rajgir_new_logo.png" alt="Rajgir Marathon" className="pt-rail__logo" />
+            <span className="pt-rail__brand-text">Rajgir Marathon</span>
+          </Link>
+        </div>
+
+        <div className="pt-rail__scroll">
+          <nav aria-label="Dashboard">
+            {[...groups, ...(menu.length ? [{ label: "Account", items: menu }] : [])].map((g) => (
+              <div key={g.label} className="pt-rail__group">
+                <p className="pt-rail__label">{g.label}</p>
+                <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 2 }}>
+                  {g.items.map((item) => (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        className="pt-nav"
+                        aria-current={item.href === activeHref ? "page" : undefined}
+                      >
+                        <PortalIcon name={item.icon} size={20} />
+                        <span>{item.label}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </nav>
+        </div>
+
+        <div className="pt-rail__foot">
           <button
             type="button"
-            onClick={() => setMobileOpen((v) => !v)}
-            aria-label={mobileOpen ? "Collapse sidebar" : "Expand sidebar"}
-            aria-expanded={mobileOpen}
-            title={mobileOpen ? "Collapse sidebar" : "Expand sidebar"}
-            className={cn(
-              "absolute z-10 flex h-8 w-8 items-center justify-center rounded-full border border-charcoal-200 bg-white text-charcoal-600 shadow-sm transition-all duration-300 hover:border-brand-red hover:text-brand-red focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red lg:hidden",
-              mobileOpen ? "-right-3.5 top-5 h-7 w-7" : "left-3 top-2.5 sm:left-auto sm:-right-3.5 sm:top-5 sm:h-7 sm:w-7"
-            )}
+            className="pt-rail__toggle pt-desktop-only"
+            onClick={toggleSidebar}
+            aria-pressed={locked}
+            aria-label={locked ? "Collapse sidebar" : "Lock sidebar open"}
+            title={locked ? "Collapse sidebar" : "Lock sidebar open"}
           >
-            <LuChevronLeft
-              className={cn("h-4 w-4 transition-transform duration-300", !mobileOpen && "rotate-180")}
-              aria-hidden
-            />
+            <PortalIcon name="chevron" size={18} style={{ transform: locked ? "rotate(180deg)" : "none" }} />
+            <span>{locked ? "Collapse" : "Pin sidebar"}</span>
           </button>
-
-          {/* Desktop edge toggle */}
-          <button
-            type="button"
-            onClick={() => setDesktopOpen((v) => !v)}
-            aria-label={desktopOpen ? "Collapse sidebar" : "Expand sidebar"}
-            aria-expanded={desktopOpen}
-            title={desktopOpen ? "Collapse sidebar" : "Expand sidebar"}
-            className="absolute -right-3.5 top-5 z-10 hidden h-7 w-7 items-center justify-center rounded-full border border-charcoal-200 bg-white text-charcoal-600 shadow-sm transition-colors hover:border-brand-red hover:text-brand-red focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red lg:flex"
-          >
-            <LuChevronLeft
-              className={cn("h-4 w-4 transition-transform duration-300", !desktopOpen && "rotate-180")}
-              aria-hidden
-            />
-          </button>
-
-          <div
-            className={cn(
-              "flex-1 overflow-y-auto overflow-x-hidden transition-opacity duration-200 lg:p-3 lg:pt-3",
-              mobileOpen ? "p-3 pt-3 opacity-100" : "p-0 opacity-0 sm:p-2.5 sm:pt-3 sm:opacity-100 lg:opacity-100"
-            )}
-          >
-            <div className="lg:hidden">
-              <NavList items={items} pathname={pathname} collapsed={!mobileOpen} onNavigate={() => setMobileOpen(false)} />
-            </div>
-            <div className="hidden lg:block">
-              <NavList items={items} pathname={pathname} collapsed={!desktopOpen} />
-            </div>
-          </div>
         </div>
       </aside>
 
-      <div className="min-w-0 flex-1">
-        <main className="mx-auto w-full max-w-[1440px] px-3 pb-6 pt-12 sm:p-5 lg:p-8">{children}</main>
+      {mobileOpen ? (
+        <button
+          type="button"
+          aria-label="Close menu"
+          onClick={() => setMobileOpen(false)}
+          style={{ position: "fixed", inset: 0, zIndex: 35, background: "transparent", border: 0 }}
+        />
+      ) : null}
+
+      <div className="pt-main">
+        <header className="pt-top">
+          <button
+            type="button"
+            className={cn("pt-iconbtn", "pt-mobile-only")}
+            onClick={() => setMobileOpen((v) => !v)}
+            aria-label="Open menu"
+            aria-expanded={mobileOpen}
+          >
+            <PortalIcon name="menu" size={20} />
+          </button>
+
+          <nav className="pt-crumbs" aria-label="Breadcrumb">
+            <Link href={overview?.href ?? "/dashboard"}>{user.roleLabel}</Link>
+            {active && active.href !== overview?.href ? (
+              <>
+                <PortalIcon name="chevron" size={14} />
+                <span aria-current="page">{active.label}</span>
+              </>
+            ) : (
+              <>
+                <PortalIcon name="chevron" size={14} />
+                <span aria-current="page">Overview</span>
+              </>
+            )}
+          </nav>
+
+          <div className="pt-top__tools">
+            <button type="button" className="pt-search" onClick={() => setPaletteOpen(true)} aria-label="Search pages">
+              <PortalIcon name="search" size={16} />
+              Search pages
+              <span className="pt-kbd">Ctrl K</span>
+            </button>
+            <button type="button" className="pt-iconbtn pt-mobile-only" onClick={() => setPaletteOpen(true)} aria-label="Search pages">
+              <PortalIcon name="search" size={20} />
+            </button>
+
+            {days != null ? (
+              <p className="pt-countdown" title="Days until race day">
+                Race day in <strong>{days}</strong> {days === 1 ? "day" : "days"}
+              </p>
+            ) : null}
+
+            <NotificationBell role={user.role} portal />
+            <span className="pt-top__rule" aria-hidden />
+            <PortalAccountMenu
+              name={user.name}
+              email={user.email}
+              roleLabel={user.roleLabel}
+              avatarUrl={user.avatarUrl}
+              items={menu}
+              activeHref={activeHref}
+            />
+          </div>
+        </header>
+
+        <main className="pt-content" id="main">
+          {children}
+        </main>
       </div>
+
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} groups={paletteGroups} />
     </div>
   );
 }
