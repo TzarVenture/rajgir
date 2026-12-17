@@ -7,12 +7,17 @@ import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/guards/roles.guard';
 import { CreateVendorStallOrderDto, VerifyPaymentDto } from './dto/payments.dto';
 import { PaymentsService } from './payments.service';
+import { TourismPaymentsService } from './tourism-payments.service';
+import { TourismBookingOrderDto } from '../tourism/dto/tourism.dto';
 
 @ApiTags('Payments')
 @ApiBearerAuth()
 @Controller('payments')
 export class PaymentsController {
-  constructor(private readonly payments: PaymentsService) {}
+  constructor(
+    private readonly payments: PaymentsService,
+    private readonly tourism: TourismPaymentsService,
+  ) {}
 
   @Post('runner/order')
   @Roles(Role.RUNNER)
@@ -44,6 +49,20 @@ export class PaymentsController {
   @ApiOperation({ summary: 'Verify Razorpay stall payment and lock the stall for this vendor' })
   verifyVendorStallPayment(@CurrentUser() auth: AuthContext, @Body() dto: VerifyPaymentDto) {
     return this.payments.verifyVendorStallPayment(auth.dbUser.id, dto);
+  }
+
+  @Post('tourism/order')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Create (or reuse) the payment order for my accepted tourism booking' })
+  createTourismOrder(@CurrentUser() auth: AuthContext, @Body() dto: TourismBookingOrderDto) {
+    return this.tourism.createOrder(auth.dbUser.id, dto.bookingId);
+  }
+
+  @Post('tourism/verify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify a tourism booking payment and confirm the booking' })
+  verifyTourismPayment(@CurrentUser() auth: AuthContext, @Body() dto: VerifyPaymentDto) {
+    return this.tourism.verify(auth.dbUser.id, dto);
   }
 
   /**

@@ -48,7 +48,7 @@ export const ADMIN_NAV: DashNavItem[] = [
     ["expo-stalls", "Expo Stalls", "boxes", "Release stall numbers, set prices and categories, and see who booked each stall."],
     ["stall-payments", "Stall Payments & Refunds", "payment", "Every stall payment; record refunds for payments that could not be used."],
     ["hotels", "Hotels", "hotel", "Hotel partners, rates and availability.", true],
-    ["tourism", "Tourism", "compass", "Packages, transport, guides and listings.", true],
+    ["tourism", "Tourism", "compass", "Review partner packages before they go live; oversee guest bookings and refunds."],
     ["schools", "Schools", "school", "School accounts and student uploads.", true],
     ["corporates", "Corporates", "building", "Corporate accounts and employee registrations.", true],
     ["influencers", "Influencers", "camera", "Creator applications, campaigns and payouts."],

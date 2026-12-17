@@ -1,16 +1,35 @@
 import Link from "next/link";
-import { LuHotel, LuMapPin, LuPercent } from "react-icons/lu";
+import { LuCalendarCheck, LuHotel, LuInbox, LuMapPin, LuPackage } from "react-icons/lu";
 import { requirePartnerDashboard } from "@/lib/groupPartnerData";
 import { DashboardHeading, DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
-import { Badge, StatCard, buttonClasses } from "@/components/ui";
+import { Badge, Notice, StatCard, buttonClasses } from "@/components/ui";
+import type { BadgeTone } from "@/components/ui/Badge";
+import { api } from "@/lib/api";
+import { authContext } from "@/lib/auth/session";
 
 export const metadata = {
   title: "Hotel & Tourism Partner Dashboard | Rajgir Marathon 2027",
 };
 
+const PARTNER_STATUS: Record<string, { label: string; tone: BadgeTone }> = {
+  approved: { label: "Approved", tone: "success" },
+  pending: { label: "Awaiting approval", tone: "warning" },
+  rejected: { label: "Not approved", tone: "error" },
+};
+
 export default async function TourismOverviewPage() {
   const data = await requirePartnerDashboard("TOURISM_PARTNER");
   const p = data.profile;
+  const status = PARTNER_STATUS[String(p.status ?? "pending").toLowerCase()] ?? { label: String(p.status), tone: "neutral" as BadgeTone };
+
+  const ctx = await authContext();
+  const [pkgRes, bookingRes] = ctx ? await Promise.all([api.tourism.partnerPackages(ctx), api.tourism.partnerBookings(ctx)]) : [null, null];
+  const packages = pkgRes?.success ? (pkgRes.data?.packages ?? []) : null;
+  const bookings = bookingRes?.success ? (bookingRes.data ?? []) : null;
+  const live = packages?.filter((x) => x.status === "APPROVED").length ?? 0;
+  const inReview = packages?.filter((x) => x.status === "PENDING").length ?? 0;
+  const waiting = bookings?.filter((b) => b.status === "REQUESTED").length ?? 0;
+  const confirmed = bookings?.filter((b) => b.status === "CONFIRMED").length ?? 0;
 
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -18,42 +37,73 @@ export default async function TourismOverviewPage() {
         eyebrow={
           <>
             <Badge tone="brand">Tourism &amp; Hospitality Partner</Badge>
-            <Badge tone="success">{String(p.status ?? "Active")}</Badge>
+            <Badge tone={status.tone}>{status.label}</Badge>
           </>
         }
         title={String(p.businessName ?? "Hospitality Partner")}
         subtitle={`Manager: ${data.identity.fullName} • ${data.identity.email}`}
         actions={
-          <Link href="/dashboard/tourism/offers" className={buttonClasses({ variant: "primary", size: "md" })}>
-            <LuPercent className="h-4 w-4" aria-hidden />
-            Manage Listing &amp; Runner Offers
-          </Link>
+          <>
+            <Link href="/dashboard/tourism/packages" className={buttonClasses({ variant: "primary", size: "md" })}>
+              <LuPackage className="h-4 w-4" aria-hidden />
+              Manage packages
+            </Link>
+            <Link href="/dashboard/tourism/bookings" className={buttonClasses({ variant: "secondary", size: "md" })}>
+              <LuInbox className="h-4 w-4" aria-hidden />
+              Booking requests{waiting ? ` (${waiting})` : ""}
+            </Link>
+          </>
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <StatCard label="Service Type" value={String(p.serviceType ?? "—")} hint="Hospitality category" icon={LuHotel} />
-        <StatCard label="Location" value={String(p.location ?? "Rajgir")} hint={String(p.distanceFromStartLine || "Near start line")} icon={LuMapPin} />
-        <StatCard label="Runner Offer" value={String(p.discountOffering || "Standard Rate")} hint={`Capacity: ${String(p.inventoryCapacity ?? "—")}`} icon={LuPercent} />
+      {status.label !== "Approved" ? (
+        <Notice tone="warning" title="Your partner account is awaiting approval">
+          You can prepare packages now. They can be submitted for review and shown to guests once the organisers approve your account.
+        </Notice>
+      ) : null}
+      {waiting ? (
+        <Notice tone="info" title={`${waiting} booking request${waiting === 1 ? "" : "s"} waiting for your reply`}>
+          Requests expire if not answered within 48 hours. <Link href="/dashboard/tourism/bookings" className="font-semibold underline">Review them now</Link>.
+        </Notice>
+      ) : null}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Live packages" value={packages ? String(live) : "—"} hint={inReview ? `${inReview} in review` : "Shown on the Tourism page"} icon={LuPackage} />
+        <StatCard label="Requests waiting" value={bookings ? String(waiting) : "—"} hint="Reply within 48 hours" icon={LuInbox} />
+        <StatCard label="Confirmed bookings" value={bookings ? String(confirmed) : "—"} hint="Paid and upcoming" icon={LuCalendarCheck} />
+        <StatCard label="Location" value={String(p.location ?? "Rajgir")} hint={String(p.distanceFromStartLine || String(p.serviceType ?? ""))} icon={LuMapPin} />
       </div>
 
       <SectionCard
-        title="Partner Listing Summary"
+        title="Partner Profile"
         tag={
           <Link href="/dashboard/tourism/profile" className={buttonClasses({ variant: "secondary", size: "sm" })}>
-            Edit Listing Profile
+            Edit profile
           </Link>
         }
       >
         <DetailList
           rows={[
             { label: "Business / Property Name", value: String(p.businessName ?? "—") },
+            { label: "Service Type", value: String(p.serviceType ?? "—") },
             { label: "Location", value: String(p.location ?? "—") },
             { label: "Distance from Start Line", value: String(p.distanceFromStartLine || "—") },
-            { label: "Inventory / Capacity", value: String(p.inventoryCapacity ?? "—") },
-            { label: "Runner Discount Offer", value: String(p.discountOffering || "—") },
           ]}
         />
+      </SectionCard>
+
+      <SectionCard title="How bookings work" description="Guests request, you accept, they pay, it's confirmed.">
+        <ol className="list-decimal space-y-1.5 pl-5 text-sm text-charcoal-700">
+          <li>
+            Add a package (room, stay package, transfer or tour) and submit it. The organisers review it before it appears on the Tourism page.
+          </li>
+          <li>Runners, volunteers and visitors send a booking request. Nothing is charged yet and the dates are held for 48 hours.</li>
+          <li>You accept or decline. Accepted guests get 24 hours to pay online; the booking is confirmed once paid and you see their contact details.</li>
+          <li>On the day, mark the guest as checked in (or a no-show). If you must cancel a paid booking, the guest is refunded in full.</li>
+        </ol>
+        <p className="mt-3 flex items-center gap-2 text-xs text-charcoal-500">
+          <LuHotel className="h-4 w-4" aria-hidden /> Your capacity per date is never oversold: requests and accepted bookings hold places until they expire.
+        </p>
       </SectionCard>
     </div>
   );

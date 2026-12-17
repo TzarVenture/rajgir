@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Injectable,
   Logger,
+  Optional,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -17,6 +18,8 @@ import { SupabaseService, isTransientAuthError } from '../supabase/supabase.serv
 import { UsersService, cleanNamePart, normalizeEmail, normalizeMobile, toPublicUser } from '../users/users.service';
 import { Role } from '@prisma/client';
 import { LoginLockout } from './login-lockout';
+import { NotificationsService } from '../notifications/notifications.service';
+import { cancelTourismBookingsForDeletedAccount } from '../tourism/tourism.util';
 import type { AdminSetupDto, ChangePasswordDto, CheckAvailabilityDto, LoginDto, ResetPasswordDto, SignupDto, VerifyEmailDto } from './dto/auth.dto';
 
 export interface SessionTokens {
@@ -49,6 +52,7 @@ export class AuthService {
     private readonly users: UsersService,
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   private get frontendUrl(): string {
@@ -319,7 +323,10 @@ export class AuthService {
   }
 
   async deleteAccount(userId: string, supabaseAuthId: string | null) {
+    let tourismRefunds = 0;
     await this.prisma.$transaction(async (tx) => {
+      // Open tourism bookings (as a guest or a partner) are cancelled; paid ones are flagged for refund.
+      tourismRefunds = await cancelTourismBookingsForDeletedAccount(tx, userId);
       // Delete runner race results and registrations
       const runners = await tx.runnerRegistration.findMany({ where: { userId }, select: { id: true } });
       if (runners.length > 0) {
@@ -355,6 +362,15 @@ export class AuthService {
       });
     }
 
+    if (tourismRefunds) {
+      this.logger.warn(`Account ${userId} deleted with ${tourismRefunds} paid tourism booking(s): refunds are due (see /admin/tourism).`);
+      await this.notifications?.notifyAdmins({
+        category: 'PAYMENT',
+        title: 'Refund needed: tourism bookings of a deleted account',
+        message: `${tourismRefunds} paid tourism booking(s) were cancelled when an account was deleted. Refund them.`,
+        href: '/admin/tourism',
+      });
+    }
     this.logger.log(`User ${userId} deleted their account`);
     return { success: true };
   }

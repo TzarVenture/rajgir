@@ -38,26 +38,15 @@ export const MEGA_MENUS: MegaMenu[] = [
     id: "race",
     label: "Race",
     icon: "flag",
-    blurb: "Distances, course and everything about race day.",
+    blurb: "Distances, course route and race essentials.",
     columns: [
       {
         title: "The race",
         links: [
-          l("Race categories", "/#categories", "flag", "42.2K, 21.1K, 10K, 5K and Kids Run with fees.", "partial"),
-          l("Course & route", "/about/course", "map", "Route map, elevation and aid stations."),
-          l("Race-day guide", "/race-day", "calendar", "Timeline from kit collection to finish."),
-          l("Schedule & start times", "/race-day/schedule", "shift", "Start waves and expo hours."),
-          l("Kit collection", "/race-day/kit-collection", "shirt", "Where and when to collect your bib kit."),
-        ],
-      },
-      {
-        title: "Know before you go",
-        links: [
-          l("Rules & policies", "/about/rules", "scroll", "Cut-offs, refunds and race rules."),
-          l("Weather & conditions", "/race-day/weather", "weather", "Forecast and heat advisories."),
-          l("Parking & road closures", "/race-day/parking", "parking", "Reach the start without stress."),
-          l("Spectator guide", "/race-day/spectators", "users", "Best places to cheer."),
-          l("FAQ", "/support/faq", "faq", "Answers to common questions."),
+          l("Race categories", "/#categories", "flag", "42.2K, 21.1K, 10K, 5K and 3K with fees and cut-offs.", "live"),
+          l("Course & route", "/#course", "map", "Interactive route map, elevation and aid stations.", "live"),
+          l("How registration works", "/#how", "calendar", "Step-by-step from sign-up to race day.", "live"),
+          l("FAQ", "/#faq", "faq", "Answers to common runner and event questions.", "live"),
         ],
       },
     ],
@@ -76,24 +65,14 @@ export const MEGA_MENUS: MegaMenu[] = [
     id: "train",
     label: "Training",
     icon: "training",
-    blurb: "Plans, tools and guidance to get race-ready.",
+    blurb: "Plans, calculators and nutrition guidance to get race-ready.",
     columns: [
       {
-        title: "Plans & coaching",
+        title: "Plans & tools",
         links: [
-          l("Training plans", "/training", "calendar", "Beginner to advanced plans for every distance.", "partial"),
-          l("AI coach", "/training/ai-coach", "brain", "Personalised guidance that adapts to you."),
-          l("Training videos", "/training/videos", "video", "Form, strength and recovery videos."),
-          l("Stretching guide", "/training", "dumbbell", "Warm-up and recovery routines.", "partial"),
-        ],
-      },
-      {
-        title: "Tools & nutrition",
-        links: [
-          l("Pace calculator", "/training", "calculator", "Goal time to pace and splits.", "partial"),
-          l("BMI calculator", "/training", "calculator", "Check your healthy range.", "partial"),
-          l("Nutrition", "/training", "food", "Daily and race-week fuelling.", "partial"),
-          l("Hydration", "/training", "hydration", "Hydration plans for training and race day.", "partial"),
+          l("Training plans & stretching", "/training", "calendar", "Distance plans, warm-up and recovery routines.", "live"),
+          l("Pace & BMI calculators", "/training#calculators", "calculator", "Goal time splits and healthy range checks.", "live"),
+          l("Nutrition & hydration", "/training#nutrition", "food", "Daily and race-week fuelling guidance.", "live"),
         ],
       },
     ],
@@ -103,95 +82,60 @@ export const MEGA_MENUS: MegaMenu[] = [
     id: "trip",
     label: "Plan Your Trip",
     icon: "compass",
-    blurb: "Stay, travel and explore Rajgir around race weekend.",
+    blurb: "Book stays, travel and explore Rajgir around race weekend.",
     columns: [
       {
         title: "Stay & travel",
         links: [
-          l("Hotels", "/tourism#hotels", "hotel", "Where to stay near the start line.", "partial"),
-          l("Getting here", "/tourism#travel", "train", "Airport, station and shuttle options.", "partial"),
-          l("Flights, trains & buses", "/tourism/flights", "plane", "Book travel to Patna, Gaya and Rajgir."),
-          l("Local taxi", "/tourism/taxi", "taxi", "Cabs and autos around Rajgir."),
-          l("Race-weekend packages", "/tourism#packages", "package", "Stay + transfer + sightseeing bundles.", "partial"),
+          l("Stays & packages", "/tourism#stays", "hotel", "Book verified hotels and race-weekend packages.", "live"),
+          l("Transfers & guided tours", "/tourism#transport", "taxi", "Shuttles, local cabs and heritage tours.", "live"),
+          l("Getting here", "/tourism#travel", "train", "Patna, Gaya and Rajgir travel routes.", "live"),
         ],
       },
       {
         title: "Explore Rajgir",
         links: [
-          l("Temples & heritage", "/tourism#sights", "landmark", "Ancient Buddhist and Jain sites.", "partial"),
-          l("Adventure activities", "/tourism#adventure", "mountain", "Ropeway, glass bridge, trekking.", "partial"),
-          l("Restaurants & local food", "/tourism#food", "food", "Where to eat in Rajgir.", "partial"),
-          l("Tour guides", "/tourism/guides", "users", "Certified heritage guides."),
-          l("Emergency services", "/tourism#emergency", "sos", "Hospitals, police and helplines.", "partial"),
+          l("Temples & heritage", "/tourism#sights", "landmark", "Ancient Buddhist and Jain sites.", "live"),
+          l("Adventure & local food", "/tourism#adventure", "mountain", "Ropeway, glass bridge and restaurants.", "live"),
+          l("Emergency services", "/tourism#emergency", "sos", "Hospitals, police and helplines.", "live"),
         ],
       },
     ],
-    featured: { title: "Make it a trip", description: "Hotels, transport and temple visits in one place.", href: "/tourism", cta: "Open the tourism guide" },
+    featured: { title: "Make it a trip", description: "Bookable hotels, transport and temple visits in one place.", href: "/tourism", cta: "Open the tourism guide" },
   },
   {
     id: "experience",
     label: "Community",
     icon: "community",
-    blurb: "Community, expo and stories around the marathon.",
+    blurb: "Running clubs and participant guides around the marathon.",
     columns: [
       {
         title: "Community",
         links: [
-          l("Running clubs", "/community", "users", "Find or manage a club.", "live"),
-          l("Discussion forum", "/community/forum", "chat", "Questions, stories and tips."),
-          l("Community events", "/community/events", "calendar", "Group runs and meetups."),
-          l("Challenges & leaderboards", "/community/challenges", "target", "Streaks, distance and club rankings."),
-          l("Referral programme", "/community/referral", "gift", "Invite friends and earn rewards."),
-        ],
-      },
-      {
-        title: "Expo & stories",
-        links: [
-          l("Expo overview", "/expo", "store", "Exhibitors, launches and activities."),
-          l("Vendor directory", "/expo/vendors", "boxes", "Who is exhibiting."),
-          l("Expo schedule & map", "/expo/schedule", "map", "Timings and floor plan."),
-          l("Blog & news", "/blog", "news", "Updates and race stories."),
-          l("How each role works", "/how-it-works", "community", "A guide for every participant.", "live"),
+          l("Running clubs", "/community", "users", "Find and join clubs, or manage yours.", "live"),
+          l("How each role works", "/how-it-works", "community", "Step-by-step guide for every participant.", "live"),
         ],
       },
     ],
-    featured: { title: "Run with others", description: "Clubs, challenges and the expo make race week.", href: "/community", cta: "Explore the community" },
+    featured: { title: "Run with others", description: "Discover running clubs and train together for race day.", href: "/community", cta: "Explore the community" },
   },
   {
     id: "partners",
     label: "Partners",
     icon: "handshake",
-    blurb: "Sponsors, vendors, tourism partners and media.",
+    blurb: "Sponsors, expo vendors, tourism partners and creators.",
     columns: [
       {
-        title: "Sponsors",
+        title: "Partner with Rajgir",
         links: [
-          l("Our sponsors", "/sponsors/partners", "star", "Brands behind the marathon."),
-          l("Sponsorship packages", "/sponsors/packages", "package", "Tiers, benefits and visibility."),
-          l("Request a proposal", "/sponsors/proposal", "document", "Get a tailored proposal."),
-          l("Become a sponsor", "/how-it-works/sponsor", "handshake", "Register your brand.", "live"),
-        ],
-      },
-      {
-        title: "Expo & tourism partners",
-        links: [
-          l("Book a stall", "/how-it-works/vendor", "store", "Expo and food-stall registration.", "live"),
-          l("Booth booking", "/expo/booths", "boxes", "Choose a booth and pay."),
-          l("Product launch", "/expo/product-launch", "brand", "Launch at the expo."),
-          l("Become a tourism partner", "/how-it-works/tourism", "hotel", "Hotels, transport and guides.", "live"),
-        ],
-      },
-      {
-        title: "Media & creators",
-        links: [
-          l("Press accreditation", "/media/register", "pass", "Apply for a press pass."),
-          l("Press releases", "/media/press-releases", "news", "Official announcements."),
-          l("Press kit & downloads", "/media/downloads", "download", "Logos, fact sheets and photos."),
-          l("Creator programme", "/how-it-works/influencer", "camera", "Campaigns for influencers.", "live"),
+          l("Become a sponsor", "/how-it-works/sponsor", "handshake", "Register your brand and submit offers or giveaways.", "live"),
+          l("Book an expo stall", "/how-it-works/vendor", "store", "Expo and food-stall registration.", "live"),
+          l("Become a tourism partner", "/how-it-works/tourism", "hotel", "List stays, transport and heritage tours.", "live"),
+          l("Creator programme", "/how-it-works/influencer", "camera", "Campaigns for influencers and creators.", "live"),
         ],
       },
     ],
-    featured: { title: "Partner with Rajgir", description: "Reach thousands of runners, families and visitors.", href: "/sponsors", cta: "Explore partnerships" },
+    featured: { title: "Partner with Rajgir", description: "Reach thousands of runners, families and visitors.", href: "/how-it-works", cta: "Explore partnerships" },
   },
   {
     id: "results",
@@ -202,10 +146,10 @@ export const MEGA_MENUS: MegaMenu[] = [
       {
         title: "Race results",
         links: [
-          l("Leaderboards", "/results/leaderboards", "trophy", "Overall, gender and age group."),
-          l("Certificates", "/results/certificates", "certificate", "Download your finisher certificate."),
-          l("Race photos", "/results/photos", "photos", "Find your photos by bib number."),
-          l("Race videos", "/results/videos", "video", "Finish-line and highlight videos."),
+          l("Leaderboards", "/results#leaderboards", "trophy", "Overall, gender and age-group rankings.", "live"),
+          l("Certificates", "/results/certificates", "certificate", "Find your result and print your certificate.", "live"),
+          l("Race photos", "/results#photos", "photos", "Race-day photos and bib search.", "live"),
+          l("Race videos", "/results#videos", "video", "Finish-line and highlight videos.", "live"),
         ],
       },
     ],
@@ -215,24 +159,25 @@ export const MEGA_MENUS: MegaMenu[] = [
     id: "media",
     label: "Media",
     icon: "camera",
-    blurb: "Official race photos, videos and press releases.",
+    blurb: "Press releases, community highlights, photos and press kit.",
     columns: [
       {
         title: "Photos, video & press",
         links: [
-          l("Race photos", "/media/photos", "photos", "Official event photography."),
-          l("Race videos", "/media/videos", "video", "Highlights and finish-line videos."),
-          l("Press releases", "/media/press-releases", "news", "Official announcements."),
+          l("Press releases", "/media#press", "news", "Official announcements and statements.", "live"),
+          l("Community (YouTube & IG)", "/media#community", "video", "Creator reels, videos and runner photos.", "live"),
+          l("Official photos & videos", "/media#photos", "photos", "Official event photography and films.", "live"),
+          l("Press kit & downloads", "/media#press-kit", "download", "Logos, fact sheets and media assets.", "live"),
         ],
       },
     ],
-    featured: { title: "Explore event media", description: "Browse official photos, videos and press coverage.", href: "/media", cta: "Open media" },
+    featured: { title: "Explore event media", description: "Browse official photos, videos, community highlights and press coverage.", href: "/media", cta: "Open media" },
   },
 ];
 
 /** Links that stay visible in the utility bar. */
 export const UTILITY_LINKS: { title: string; href: string }[] = [
   { title: "How it works", href: "/how-it-works" },
-  { title: "FAQ", href: "/support/faq" },
+  { title: "FAQ", href: "/#faq" },
   { title: "Support", href: "/contact" },
 ];

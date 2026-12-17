@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
-import { LuCamera, LuChevronDown, LuLayoutDashboard, LuLogOut, LuSettings } from "react-icons/lu";
+import { LuCamera, LuChevronDown, LuLayoutDashboard, LuLogOut, LuSettings, LuTicket } from "react-icons/lu";
 import { logout } from "@/app/actions/auth";
 import { Badge } from "@/components/ui";
 import { Avatar } from "@/components/profile/Avatar";
@@ -82,6 +82,12 @@ export function ProfileMenu({ name, role, status, avatarUrl }: { name: string; r
               <LuLayoutDashboard className="h-5 w-5 text-charcoal-500" aria-hidden />
               Portal
             </Link>
+            {!staff ? (
+              <Link href="/trips" role="menuitem" onClick={close} className={ITEM}>
+                <LuTicket className="h-5 w-5 text-charcoal-500" aria-hidden />
+                My trips
+              </Link>
+            ) : null}
             <Link href={settings} role="menuitem" onClick={close} className={ITEM}>
               <LuSettings className="h-5 w-5 text-charcoal-500" aria-hidden />
               Profile settings
