@@ -120,7 +120,8 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
                   : isTourism
                     ? [
                       { href: "/dashboard/tourism", label: "Overview Hub", icon: "overview" },
-                      { href: "/dashboard/tourism/offers", label: "Listing & Runner Offers", icon: "hotel" },
+                      { href: "/dashboard/tourism/packages", label: "Packages & Listings", icon: "hotel" },
+                      { href: "/dashboard/tourism/bookings", label: "Booking Requests", icon: "bookings" },
                       { href: "/dashboard/notifications", label: "Notifications", icon: "bell" },
                       { href: "/dashboard/tourism/profile", label: "Partner Profile & Settings", icon: "profile" },
                       { href: "/dashboard/tourism/support", label: "Hospitality Desk", icon: "help" },

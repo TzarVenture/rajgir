@@ -670,6 +670,65 @@ export const api = {
       payload: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string },
       ctx: CallContext,
     ) => post<ApiVendorStallVerifyResult>("payments/vendor/stall-verify", payload, ctx),
+    /** Order for an accepted tourism booking (any signed-in guest; the amount is the stored booking total). */
+    createTourismOrder: (bookingId: string, ctx: CallContext) => post<ApiTourismOrder>("payments/tourism/order", { bookingId }, ctx),
+    verifyTourismPayment: (
+      payload: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string },
+      ctx: CallContext,
+    ) => post<ApiTourismVerifyResult>("payments/tourism/verify", payload, ctx),
+  },
+
+  /** Tourism marketplace: public packages, guest bookings, partner portal and staff oversight. */
+  tourism: {
+    /** Approved packages for the public Tourism page (cached up to 60 s). */
+    packages: () => publicGet<ApiTourismPackage[]>("tourism/packages"),
+    /** One package with places left per date (always fresh, it drives booking). */
+    package: (id: string) => request<ApiTourismPackageDetail>(`tourism/packages/${encodeURIComponent(id)}`, { cache: "no-store" }),
+
+    createBooking: (payload: ApiTourismBookingRequest, ctx: CallContext) => post<ApiTourismGuestBooking>("tourism/bookings", payload, ctx),
+    myBookings: (ctx: CallContext) => get<ApiTourismGuestBooking[]>("tourism/bookings/me", ctx),
+    cancelMyBooking: (id: string, note: string | undefined, ctx: CallContext) =>
+      post<{ success: boolean; refundDue: boolean }>(`tourism/bookings/${id}/cancel`, note ? { note } : {}, ctx),
+
+    partnerPackages: (ctx: CallContext) => get<{ partnerStatus: string; packages: ApiTourismOwnerPackage[] }>("tourism/partner/packages", ctx),
+    createPackage: (payload: ApiTourismPackageInput, ctx: CallContext) => post<ApiTourismOwnerPackage>("tourism/partner/packages", payload, ctx),
+    updatePackage: (id: string, payload: Partial<ApiTourismPackageInput>, ctx: CallContext) =>
+      send<ApiTourismOwnerPackage>("PATCH", `tourism/partner/packages/${id}`, payload, ctx),
+    submitPackage: (id: string, ctx: CallContext) => post<ApiTourismOwnerPackage>(`tourism/partner/packages/${id}/submit`, {}, ctx),
+    withdrawPackage: (id: string, ctx: CallContext) => post<ApiTourismOwnerPackage>(`tourism/partner/packages/${id}/withdraw`, {}, ctx),
+    deletePackage: (id: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`tourism/partner/packages/${id}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+    uploadPackagePhoto: (id: string, form: FormData, ctx: CallContext) =>
+      request<{ imageUrl: string }>(`tourism/partner/packages/${id}/photo`, {
+        method: "POST",
+        headers: contextHeaders(ctx),
+        body: form,
+        cache: "no-store",
+        signal: AbortSignal.timeout(60_000),
+      }),
+    removePackagePhoto: (id: string, ctx: CallContext) =>
+      request<{ imageUrl: null }>(`tourism/partner/packages/${id}/photo`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+
+    partnerBookings: (ctx: CallContext) => get<ApiTourismPartnerBooking[]>("tourism/partner/bookings", ctx),
+    acceptBooking: (id: string, note: string | undefined, ctx: CallContext) =>
+      post<{ success: boolean }>(`tourism/partner/bookings/${id}/accept`, note ? { note } : {}, ctx),
+    declineBooking: (id: string, reason: string, ctx: CallContext) => post<{ success: boolean }>(`tourism/partner/bookings/${id}/decline`, { reason }, ctx),
+    checkInBooking: (id: string, ctx: CallContext) => post<{ success: boolean }>(`tourism/partner/bookings/${id}/check-in`, {}, ctx),
+    noShowBooking: (id: string, ctx: CallContext) => post<{ success: boolean }>(`tourism/partner/bookings/${id}/no-show`, {}, ctx),
+    partnerCancelBooking: (id: string, reason: string, ctx: CallContext) =>
+      post<{ success: boolean }>(`tourism/partner/bookings/${id}/cancel`, { reason }, ctx),
+
+    adminPackages: (ctx: CallContext) => get<ApiTourismAdminPackage[]>("admin/tourism/packages", ctx),
+    reviewPackage: (id: string, decision: "approve" | "reject" | "hide", note: string | undefined, ctx: CallContext) =>
+      post<ApiTourismOwnerPackage>(`admin/tourism/packages/${id}/review`, { decision, ...(note ? { note } : {}) }, ctx),
+    featurePackage: (id: string, featured: boolean, ctx: CallContext) => post<ApiTourismOwnerPackage>(`admin/tourism/packages/${id}/feature`, { featured }, ctx),
+    adminDeletePackage: (id: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`admin/tourism/packages/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    adminBookings: (ctx: CallContext) => get<ApiTourismAdminBooking[]>("admin/tourism/bookings", ctx),
+    adminCancelBooking: (id: string, reason: string, ctx: CallContext) =>
+      post<{ success: boolean; refundDue: boolean }>(`admin/tourism/bookings/${id}/cancel`, { reason }, ctx),
+    markRefunded: (id: string, payload: { reference: string; note?: string }, ctx: CallContext) =>
+      post<{ success: boolean }>(`admin/tourism/bookings/${id}/refunded`, payload, ctx),
   },
 
   runners: {
@@ -2020,4 +2079,191 @@ export interface ApiAdminPressRelease extends ApiAdminPressSummary {
   body: string;
   attachmentUrl: string | null;
   createdAt: string;
+}
+
+// ---------------------------------------------------------------- tourism marketplace
+
+export type ApiTourismKind = "STAY" | "PACKAGE" | "TRANSPORT" | "TOUR";
+export type ApiTourismPackageStatus = "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "HIDDEN";
+export type ApiTourismBookingStatus =
+  | "REQUESTED"
+  | "AWAITING_PAYMENT"
+  | "CONFIRMED"
+  | "CHECKED_IN"
+  | "NO_SHOW"
+  | "DECLINED"
+  | "CANCELLED"
+  | "EXPIRED";
+
+export interface ApiTourismPartnerPublic {
+  id: string;
+  businessName: string;
+  serviceType: string;
+  location: string;
+  distanceFromStartLine: string | null;
+}
+
+/** A package as the public sees it. Dates are YYYY-MM-DD (India). */
+export interface ApiTourismPackage {
+  id: string;
+  kind: ApiTourismKind;
+  title: string;
+  summary: string;
+  includes: string[];
+  imageUrl: string | null;
+  priceInr: number;
+  unitLabel: string;
+  runnerDiscountPct: number;
+  maxGuestsPerUnit: number;
+  durationNights: number;
+  minNights: number;
+  maxNights: number;
+  availableFrom: string;
+  availableTo: string;
+  featured: boolean;
+  partner: ApiTourismPartnerPublic;
+}
+
+export interface ApiTourismPackageDetail extends ApiTourismPackage {
+  description: string;
+  cancellationPolicy: string;
+  availability: { date: string; remaining: number }[];
+}
+
+export interface ApiTourismPackageInput {
+  kind: ApiTourismKind;
+  title: string;
+  summary: string;
+  description: string;
+  includes: string[];
+  priceInr: number;
+  runnerDiscountPct: number;
+  capacityPerDay: number;
+  maxGuestsPerUnit: number;
+  durationNights: number;
+  minNights: number;
+  maxNights: number;
+  availableFrom: string;
+  availableTo: string;
+  cancellationPolicy: string;
+}
+
+export interface ApiTourismOwnerPackage extends ApiTourismPackageInput {
+  id: string;
+  imageUrl: string | null;
+  unitLabel: string;
+  status: ApiTourismPackageStatus;
+  adminNote: string | null;
+  featured: boolean;
+  submittedAt: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Bookings per status. */
+  bookingCounts: Partial<Record<ApiTourismBookingStatus, number>>;
+}
+
+export interface ApiTourismAdminPackage extends ApiTourismOwnerPackage {
+  partner: {
+    id: string;
+    businessName: string;
+    serviceType: string;
+    location: string;
+    status: string;
+    contactName: string | null;
+    contactEmail: string | null;
+    contactPhone: string | null;
+    accountSuspended: boolean;
+  };
+}
+
+export interface ApiTourismBookingRequest {
+  packageId: string;
+  startDate: string;
+  endDate?: string;
+  units: number;
+  guests?: number;
+  guestName: string;
+  guestPhone: string;
+  specialRequests?: string;
+}
+
+export interface ApiTourismPayment {
+  status: "PAID" | "REFUND_DUE" | "REFUNDED";
+  amountInr: number;
+  paidAt: string | null;
+  paymentId: string | null;
+  refundedAt: string | null;
+  refundReference: string | null;
+  note: string | null;
+}
+
+interface ApiTourismBookingCore {
+  id: string;
+  reference: string;
+  packageId: string | null;
+  kind: ApiTourismKind;
+  packageTitle: string;
+  partnerName: string;
+  startDate: string;
+  endDate: string;
+  nights: number;
+  units: number;
+  guests: number;
+  unitPriceInr: number;
+  discountPct: number;
+  totalInr: number;
+  status: ApiTourismBookingStatus;
+  respondBy: string | null;
+  acceptedAt: string | null;
+  payBy: string | null;
+  paidAt: string | null;
+  partnerNote: string | null;
+  cancelledAt: string | null;
+  cancelledBy: "GUEST" | "PARTNER" | "ADMIN" | "SYSTEM" | null;
+  cancelReason: string | null;
+  refundStatus: "DUE" | "REFUNDED" | null;
+  specialRequests: string | null;
+  createdAt: string;
+  payment: ApiTourismPayment | null;
+}
+
+export interface ApiTourismGuestBooking extends ApiTourismBookingCore {
+  imageUrl: string | null;
+  cancellationPolicy: string | null;
+  location: string | null;
+  /** Shared once the booking is paid. */
+  partnerContact: { name: string; phone: string | null; email: string | null } | null;
+}
+
+export interface ApiTourismPartnerBooking extends ApiTourismBookingCore {
+  guestName: string;
+  /** Shared once the partner has accepted the request. */
+  guestPhone: string | null;
+  guestEmail: string | null;
+}
+
+export interface ApiTourismAdminBooking extends ApiTourismBookingCore {
+  partnerId: string | null;
+  guestName: string;
+  guestPhone: string;
+  guestEmail: string;
+  guestAccountDeleted: boolean;
+}
+
+export interface ApiTourismOrder {
+  orderId: string;
+  amountPaise: number;
+  currency: string;
+  keyId: string;
+  bookingId: string;
+  reference: string;
+  payBy: string | null;
+  prefill: { name: string; email: string; contact: string };
+}
+
+export interface ApiTourismVerifyResult {
+  status: "CONFIRMED" | "REFUND_DUE";
+  reference: string;
+  message: string | null;
 }

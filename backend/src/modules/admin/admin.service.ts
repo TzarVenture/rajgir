@@ -16,6 +16,7 @@ import { ChatGateway } from '../chat/chat.gateway';
 import { registrationState } from '../runners/registration-window';
 import { BROADCAST_CHANNELS } from './dto/admin.dto';
 import { releaseVendorStall } from '../registrations/vendor-stalls.util';
+import { cancelTourismBookingsForDeletedAccount } from '../tourism/tourism.util';
 
 import { IDENTITY_SELECT, cleanNamePart, displayName, identityOf, normalizeEmail, normalizeMobile } from '../users/users.service';
 import type {
@@ -352,7 +353,10 @@ export class AdminService {
     }
 
     let refundsFlagged = 0;
+    let tourismRefunds = 0;
     await this.prisma.$transaction(async (tx) => {
+      // Open tourism bookings of this guest or partner are cancelled; paid ones are flagged for refund.
+      tourismRefunds = await cancelTourismBookingsForDeletedAccount(tx, userId);
       // Give a deleted vendor's stall back to the inventory and keep their paid stall orders (flagged for refund);
       // the orders survive the profile delete because their vendor link is ON DELETE SET NULL.
       const vendor = await tx.vendorProfile.findUnique({ where: { userId }, select: { id: true } });
@@ -391,6 +395,14 @@ export class AdminService {
         title: 'Refund needed: deleted vendor',
         message: `${refundsFlagged} stall payment(s) of a deleted vendor account must be refunded.`,
         href: '/admin/stall-payments',
+      });
+    }
+    if (tourismRefunds) {
+      await this.notifications?.notifyAdmins({
+        category: 'PAYMENT',
+        title: 'Refund needed: tourism bookings of a deleted account',
+        message: `${tourismRefunds} paid tourism booking(s) were cancelled when an account was deleted. Refund them.`,
+        href: '/admin/tourism',
       });
     }
     return { success: true };

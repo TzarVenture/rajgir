@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
-import { LuBed, LuCompass, LuLandmark, LuMountain, LuPhone, LuTrainFront, LuUtensils } from "react-icons/lu";
+import Link from "next/link";
+import { LuBed, LuBus, LuLandmark, LuMountain, LuPhone, LuTicket, LuTrainFront, LuUtensils } from "react-icons/lu";
 import type { IconType } from "react-icons";
 import SiteHeader from "@/components/layout/SiteHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
-import { Badge, Breadcrumb, Card, LinkButton, PageHero } from "@/components/ui";
-import { ADVENTURE, EMERGENCY, GETTING_HERE, HOTELS, PACKAGES, RESTAURANTS, TEMPLES_AND_SIGHTS } from "@/lib/tourism";
+import { Badge, Breadcrumb, Card, EmptyState, LinkButton, Notice, PageHero } from "@/components/ui";
+import { PackageCard } from "@/components/tourism/PackageCard";
+import { api, type ApiTourismPackage } from "@/lib/api";
+import { getCurrentUser } from "@/lib/auth/session";
+import { ADVENTURE, EMERGENCY, GETTING_HERE, RESTAURANTS, TEMPLES_AND_SIGHTS } from "@/lib/tourism";
 import type { Listing, Place } from "@/lib/tourism";
 
 export const metadata: Metadata = {
   title: "Tourism | Rajgir Marathon",
-  description: "Plan your Rajgir Marathon trip: hotels, travel, temples, food, adventure activities and emergency numbers.",
+  description: "Plan your Rajgir Marathon trip: book stays, packages, transfers and tours from local partners, plus temples, food and emergency numbers.",
 };
 
 function SectionTitle({ icon: Icon, title, id }: { icon: IconType; title: string; id: string }) {
@@ -49,7 +53,22 @@ function ListingGrid({ items }: { items: Listing[] }) {
   );
 }
 
-export default function TourismPage() {
+function PackageGrid({ items }: { items: ApiTourismPackage[] }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {items.map((p) => (
+        <PackageCard key={p.id} pkg={p} />
+      ))}
+    </div>
+  );
+}
+
+export default async function TourismPage() {
+  const [res, user] = await Promise.all([api.tourism.packages(), getCurrentUser()]);
+  const packages = res.success && res.data ? res.data : [];
+  const stays = packages.filter((p) => p.kind === "STAY" || p.kind === "PACKAGE");
+  const trips = packages.filter((p) => p.kind === "TRANSPORT" || p.kind === "TOUR");
+
   return (
     <div className="flex min-h-screen w-full flex-col bg-white font-manrope text-charcoal-900">
       <SiteHeader />
@@ -62,14 +81,61 @@ export default function TourismPage() {
             subtitle="Make race weekend a trip: ancient Buddhist sites, hot springs, hill views and Bihari food, all within a few kilometres of the start line."
           />
 
+          <nav aria-label="On this page" className="mt-6 flex flex-wrap gap-2 text-sm font-semibold">
+            {[
+              ["#stays", "Stays & packages"],
+              ["#transport", "Transfers & tours"],
+              ["#sights", "Sights"],
+              ["#travel", "Getting here"],
+              ["#emergency", "Emergency"],
+            ].map(([href, label]) => (
+              <a key={href} href={href} className="rounded-full border border-charcoal-200 bg-white px-3 py-1.5 text-charcoal-700 hover:border-brand-red hover:text-brand-red">
+                {label}
+              </a>
+            ))}
+            {user ? (
+              <Link href="/trips" className="inline-flex items-center gap-1.5 rounded-full bg-charcoal-900 px-3 py-1.5 text-white hover:bg-brand-red">
+                <LuTicket className="h-4 w-4" aria-hidden /> My trips
+              </Link>
+            ) : null}
+          </nav>
+
+          {!res.success ? (
+            <Notice tone="warning" title="Bookable stays could not be loaded" className="mt-6">
+              Please refresh the page in a moment.
+            </Notice>
+          ) : null}
+
+          {/* Older links (menus, journeys) point at #hotels and #packages; both now live in this section. */}
+          <span id="hotels" className="block scroll-mt-24" aria-hidden />
+          <span id="packages" className="block scroll-mt-24" aria-hidden />
+          <SectionTitle id="stays" icon={LuBed} title="Stays & packages" />
+          {stays.length ? (
+            <PackageGrid items={stays} />
+          ) : (
+            <EmptyState
+              icon={LuBed}
+              title="Partner stays are being added"
+              description="Verified hotels, homestays and race-weekend packages will appear here, bookable with your Rajgir Marathon account. Book early: race weekend is peak season."
+            />
+          )}
+          <p className="mt-3 text-xs text-charcoal-500">
+            Every partner is verified by the organisers. Send a request, the partner confirms, then you pay securely online. Runners with a paid race
+            registration get partner discounts automatically.
+          </p>
+
+          <SectionTitle id="transport" icon={LuBus} title="Transfers & guided tours" />
+          {trips.length ? (
+            <PackageGrid items={trips} />
+          ) : (
+            <EmptyState icon={LuBus} title="Transfers and tours coming soon" description="Airport and station shuttles, Nalanda day trips and guided heritage walks from local partners." />
+          )}
+
           <SectionTitle id="sights" icon={LuLandmark} title="Temples and heritage" />
           <PlaceGrid items={TEMPLES_AND_SIGHTS} />
 
           <SectionTitle id="adventure" icon={LuMountain} title="Adventure activities" />
           <PlaceGrid items={ADVENTURE} />
-
-          <SectionTitle id="hotels" icon={LuBed} title="Where to stay" />
-          <ListingGrid items={HOTELS} />
 
           <SectionTitle id="food" icon={LuUtensils} title="Restaurants and local food" />
           <ListingGrid items={RESTAURANTS} />
@@ -90,26 +156,6 @@ export default function TourismPage() {
             Flight, train and bus booking happen on partner sites for now. Official airport and station shuttles can be added when you register.
           </p>
 
-          <SectionTitle id="packages" icon={LuCompass} title="Travel packages" />
-          <div className="grid gap-4 sm:grid-cols-2">
-            {PACKAGES.map((p) => (
-              <Card key={p.name}>
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-base font-bold">{p.name}</h3>
-                  <Badge tone="neutral">{p.nights}</Badge>
-                </div>
-                <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-charcoal-600">
-                  {p.includes.map((i) => (
-                    <li key={i}>{i}</li>
-                  ))}
-                </ul>
-                <div className="mt-4">
-                  <Badge tone="warning">{p.status}</Badge>
-                </div>
-              </Card>
-            ))}
-          </div>
-
           <SectionTitle id="emergency" icon={LuPhone} title="Emergency services" />
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {EMERGENCY.map((e) => (
@@ -125,7 +171,7 @@ export default function TourismPage() {
           <Card className="mt-10 flex flex-col items-start justify-between gap-4 bg-surface-warm sm:flex-row sm:items-center">
             <div>
               <h3 className="text-lg font-bold">Run a hotel, taxi fleet or tour business in Rajgir?</h3>
-              <p className="mt-1 text-sm text-charcoal-600">List your services for visiting runners and offer them a discount.</p>
+              <p className="mt-1 text-sm text-charcoal-600">Publish your rooms, packages, transfers and tours here and take bookings from runners and their families.</p>
             </div>
             <LinkButton href="/register/tourism">Become a tourism partner</LinkButton>
           </Card>

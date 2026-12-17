@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import SiteHeader from "@/components/layout/SiteHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
 import PreviewBanner from "@/components/layout/PreviewBanner";
@@ -18,6 +19,8 @@ import { Newsletter } from "@/components/home/Newsletter";
 import { Partners } from "@/components/home/Partners";
 import { RaceCategories } from "@/components/home/RaceCategories";
 import { WhyRajgir } from "@/components/home/WhyRajgir";
+import { PackageCard } from "@/components/tourism/PackageCard";
+import type { ApiTourismPackage } from "@/lib/api";
 import type { RaceCategoryView } from "@/lib/raceCategory";
 
 /**
@@ -27,7 +30,15 @@ import type { RaceCategoryView } from "@/lib/raceCategory";
  * Motion (CSS keyframes, scroll reveal, count-up, countdown, route map) is documented in
  * (site)/site-theme.css and respects prefers-reduced-motion.
  */
-export function HomePage({ categories, categoriesAvailable }: { categories: RaceCategoryView[]; categoriesAvailable: boolean }) {
+export function HomePage({
+  categories,
+  categoriesAvailable,
+  tourismPackages = [],
+}: {
+  categories: RaceCategoryView[];
+  categoriesAvailable: boolean;
+  tourismPackages?: ApiTourismPackage[];
+}) {
   const isPreview = usePreviewMode();
 
   return (
@@ -50,6 +61,29 @@ export function HomePage({ categories, categoriesAvailable }: { categories: Race
         <PlatformFeatures />
         <CourseMap categories={categories} />
         <WhyRajgir />
+        {tourismPackages.length > 0 ? (
+          <section className="mx-auto w-full max-w-[1200px] px-4 py-14 sm:px-6 lg:px-8">
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-brand-red">Official Race Hospitality</p>
+                <h2 className="mt-1 font-barlow text-3xl font-bold uppercase text-charcoal-900 sm:text-4xl">
+                  Stays &amp; Travel Packages
+                </h2>
+                <p className="mt-1 text-sm text-charcoal-600">
+                  Verified hotels, shuttles, and guided heritage tours near the start line.
+                </p>
+              </div>
+              <Link href="/tourism" className="text-sm font-bold text-brand-red hover:underline">
+                View all stays &amp; packages →
+              </Link>
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {tourismPackages.map((pkg) => (
+                <PackageCard key={pkg.id} pkg={pkg} />
+              ))}
+            </div>
+          </section>
+        ) : null}
         <Amenities />
         <ClubsSpotlight />
         <Partners />

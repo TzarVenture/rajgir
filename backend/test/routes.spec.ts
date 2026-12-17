@@ -50,6 +50,9 @@ const EXPECTED_PUBLIC = [
   'GET /content/results/search',
   'GET /content/results/entry/:id',
   'GET /content/results/:distance',
+  // Approved tourism packages for the public Tourism page (read-only; booking needs a session).
+  'GET /tourism/packages',
+  'GET /tourism/packages/:id',
 ];
 
 /** Every controller class compiled under src/modules. Discovered from disk so new controllers are covered automatically. */

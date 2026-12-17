@@ -19,6 +19,7 @@ import { ChatModule } from './modules/chat/chat.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { CommunitiesModule } from './modules/communities/communities.module';
 import { ContentModule } from './modules/content/content.module';
+import { TourismModule } from './modules/tourism/tourism.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { ContentModule } from './modules/content/content.module';
     ChatModule,
     CommunitiesModule,
     ContentModule,
+    TourismModule,
   ],
   // Rate limit -> authentication (unless @Public) -> roles, for every route.
   providers: [...GLOBAL_GUARDS],

@@ -79,6 +79,7 @@ model User {
   sponsorProfile     SponsorProfile?
   vendorProfile      VendorProfile?
   tourismProfile     TourismProfile?
+  tourismBookings    TourismBooking[]
   adminProfile       AdminProfile?
   superAdminProfile  SuperAdminProfile?
   createdAdmins      AdminProfile[]      @relation("AdminCreatedBy")
@@ -577,10 +578,146 @@ model TourismProfile {
   distanceFromStartLine String? @map("distance_from_start_line") @db.VarChar(32)
   inventoryCapacity   String   @map("inventory_capacity") @db.VarChar(64)
   discountOffering    String?  @map("discount_offering") @db.VarChar(128)
-  status              String   @default("pending") @db.VarChar(24) // pending, approved, active_listing
+  status              String   @default("pending") @db.VarChar(24) // pending, approved, rejected
   submittedAt         DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
 
+  packages            TourismPackage[]
+  bookings            TourismBooking[]
+
   @@map("tourism_profiles")
+}
+
+/// A bookable offer published by a tourism partner: a room type, a stay package, transport or a guided tour.
+/// Shown on the public /tourism page only while APPROVED and while the partner itself is approved.
+model TourismPackage {
+  id                 String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  partnerId          String         @map("partner_id") @db.Uuid
+  partner            TourismProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  /// STAY (priced per room per night) | PACKAGE (per person, fixed nights) | TRANSPORT | TOUR (per seat, one date)
+  kind               String         @db.VarChar(16)
+  title              String         @db.VarChar(120)
+  summary            String         @db.VarChar(280)
+  description        String         @db.Text
+  includes           String[]       @default([])
+  imageKey           String?        @map("image_key") @db.VarChar(300)
+  priceInr           Int            @map("price_inr")
+  /// Discount for runners holding a paid race registration (0 = none).
+  runnerDiscountPct  Int            @default(0) @map("runner_discount_pct")
+  /// Rooms (STAY) or places (other kinds) that can be sold for each date.
+  capacityPerDay     Int            @map("capacity_per_day")
+  maxGuestsPerUnit   Int            @default(2) @map("max_guests_per_unit")
+  /// PACKAGE only: nights included (0 = a day package).
+  durationNights     Int            @default(0) @map("duration_nights")
+  /// STAY only: allowed length of stay.
+  minNights          Int            @default(1) @map("min_nights")
+  maxNights          Int            @default(7) @map("max_nights")
+  /// First and last date (inclusive) on which the service is provided.
+  availableFrom      DateTime       @map("available_from") @db.Date
+  availableTo        DateTime       @map("available_to") @db.Date
+  cancellationPolicy String         @map("cancellation_policy") @db.Text
+
+  /// DRAFT | PENDING | APPROVED | REJECTED | HIDDEN (unpublished by staff)
+  status             String         @default("DRAFT") @db.VarChar(16)
+  adminNote          String?        @map("admin_note") @db.Text
+  featured           Boolean        @default(false)
+  submittedAt        DateTime?      @map("submitted_at") @db.Timestamptz(6)
+  reviewedAt         DateTime?      @map("reviewed_at") @db.Timestamptz(6)
+  reviewedById       String?        @map("reviewed_by_id") @db.Uuid
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  bookings           TourismBooking[]
+
+  @@index([partnerId])
+  @@index([status])
+  @@map("tourism_packages")
+}
+
+/// A guest's booking of a tourism package: request -> partner accepts -> guest pays -> confirmed.
+/// Price, title, partner name and guest details are snapshots, so later edits or deletions never change a booking.
+model TourismBooking {
+  id                String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference         String          @unique @db.VarChar(16)
+  /// Nullable so the booking (and its payment history) survives a deleted package, partner or guest account.
+  packageId         String?         @map("package_id") @db.Uuid
+  package           TourismPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  partnerId         String?         @map("partner_id") @db.Uuid
+  partner           TourismProfile? @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+  userId            String?         @map("user_id") @db.Uuid
+  user              User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  kind              String          @db.VarChar(16)
+  packageTitle      String          @map("package_title") @db.VarChar(120)
+  partnerName       String          @map("partner_name") @db.VarChar(128)
+  /// First date of service, and the day after the last one (check-out day for stays).
+  startDate         DateTime        @map("start_date") @db.Date
+  endDate           DateTime        @map("end_date") @db.Date
+  nights            Int             @default(0)
+  /// Rooms (STAY) or places (other kinds).
+  units             Int
+  guests            Int
+  unitPriceInr      Int             @map("unit_price_inr")
+  discountPct       Int             @default(0) @map("discount_pct")
+  totalInr          Int             @map("total_inr")
+
+  guestName         String          @map("guest_name") @db.VarChar(120)
+  guestPhone        String          @map("guest_phone") @db.VarChar(16)
+  guestEmail        String          @map("guest_email") @db.VarChar(255)
+  specialRequests   String?         @map("special_requests") @db.VarChar(500)
+
+  /// REQUESTED | AWAITING_PAYMENT | CONFIRMED | CHECKED_IN | NO_SHOW | DECLINED | CANCELLED | EXPIRED
+  status            String          @default("REQUESTED") @db.VarChar(20)
+  /// The partner must accept or decline by respondBy; once accepted, the guest must pay by payBy.
+  respondBy         DateTime?       @map("respond_by") @db.Timestamptz(6)
+  acceptedAt        DateTime?       @map("accepted_at") @db.Timestamptz(6)
+  payBy             DateTime?       @map("pay_by") @db.Timestamptz(6)
+  paidAt            DateTime?       @map("paid_at") @db.Timestamptz(6)
+  partnerNote       String?         @map("partner_note") @db.VarChar(500)
+  cancelledAt       DateTime?       @map("cancelled_at") @db.Timestamptz(6)
+  /// GUEST | PARTNER | ADMIN | SYSTEM
+  cancelledBy       String?         @map("cancelled_by") @db.VarChar(16)
+  cancelReason      String?         @map("cancel_reason") @db.VarChar(500)
+  /// DUE (money to return) | REFUNDED
+  refundStatus      String?         @map("refund_status") @db.VarChar(16)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  orders            TourismBookingOrder[]
+
+  @@index([packageId, status])
+  @@index([partnerId, status])
+  @@index([userId])
+  @@index([status])
+  @@map("tourism_bookings")
+}
+
+/// Razorpay order for paying an accepted tourism booking (same lifecycle as vendor stall orders).
+model TourismBookingOrder {
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookingId         String         @map("booking_id") @db.Uuid
+  booking           TourismBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  provider          String         @default("RAZORPAY") @db.VarChar(16)
+  providerOrderId   String         @unique @map("provider_order_id") @db.VarChar(64)
+  receipt           String         @unique @db.VarChar(64)
+  amountPaise       Int            @map("amount_paise")
+  currency          String         @default("INR") @db.VarChar(3)
+  status            String         @default("CREATED") @db.VarChar(16) // CREATED, PAID, REFUND_DUE, REFUNDED
+  providerPaymentId String?        @unique @map("provider_payment_id") @db.VarChar(64)
+  method            String?        @db.VarChar(32)
+  paidAt            DateTime?      @map("paid_at") @db.Timestamptz(6)
+  /// Why a payment failed, or why a captured payment must be refunded.
+  failureReason     String?        @map("failure_reason") @db.VarChar(300)
+  refundedAt        DateTime?      @map("refunded_at") @db.Timestamptz(6)
+  refundReference   String?        @map("refund_reference") @db.VarChar(80)
+  refundNote        String?        @map("refund_note") @db.VarChar(300)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([bookingId])
+  @@index([status])
+  @@map("tourism_booking_orders")
 }
 
 // ---------------------------------------------------------------------------

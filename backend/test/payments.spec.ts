@@ -7,6 +7,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { PaymentGateway, type GatewayOrder } from '../src/modules/payments/payment.gateway';
 import { PaymentsController } from '../src/modules/payments/payments.controller';
 import { PaymentsService } from '../src/modules/payments/payments.service';
+import { TourismPaymentsService } from '../src/modules/payments/tourism-payments.service';
 import { RazorpayGateway } from '../src/modules/payments/razorpay.gateway';
 import { gstShareOfInclusive, isPaid } from '../src/common/constants/payments';
 import { call, startTestApp, type TestApp } from './support/app';
@@ -396,6 +397,10 @@ describe('payments HTTP layer', () => {
     verifyRunnerPayment: async (...args: unknown[]) => (seen.push({ method: 'verifyRunnerPayment', args }), { paymentStatus: 'CONFIRMED' }),
     handleWebhook: async (...args: unknown[]) => (seen.push({ method: 'handleWebhook', args }), { received: true }),
   };
+  const tourismRecorder = {
+    createOrder: async (...args: unknown[]) => (seen.push({ method: 'createTourismOrder', args }), { orderId: 'order_t1' }),
+    verify: async (...args: unknown[]) => (seen.push({ method: 'verifyTourism', args }), { status: 'CONFIRMED' }),
+  };
   let app: TestApp;
   const tokens: Record<string, string> = {};
 
@@ -408,7 +413,13 @@ describe('payments HTTP layer', () => {
   }
 
   before(async () => {
-    app = await startTestApp({ controllers: [PaymentsController], providers: [{ provide: PaymentsService, useValue: recorder }] });
+    app = await startTestApp({
+      controllers: [PaymentsController],
+      providers: [
+        { provide: PaymentsService, useValue: recorder },
+        { provide: TourismPaymentsService, useValue: tourismRecorder },
+      ],
+    });
     tokens.runner = await signIn('runner@example.com', 'RUNNER');
     tokens.volunteer = await signIn('vol@example.com', 'VOLUNTEER');
   });
@@ -431,6 +442,16 @@ describe('payments HTTP layer', () => {
     assert.equal(seen.length, 0);
     assert.equal((await call(app, 'POST', '/payments/runner/order', { token: tokens.runner })).status, 200);
     assert.equal(seen[0].method, 'createRunnerOrder');
+  });
+
+  it('tourism booking payments need a session (any role) and a valid booking id', async () => {
+    assert.equal((await call(app, 'POST', '/payments/tourism/order', { body: { bookingId: '00000000-0000-4000-8000-000000000001' } })).status, 401);
+    assert.equal((await call(app, 'POST', '/payments/tourism/order', { token: tokens.volunteer, body: { bookingId: 'not-a-uuid' } })).status, 400);
+    assert.equal(seen.length, 0);
+    const ok = await call(app, 'POST', '/payments/tourism/order', { token: tokens.volunteer, body: { bookingId: '00000000-0000-4000-8000-000000000001' } });
+    assert.equal(ok.status, 200);
+    assert.equal(seen[0].method, 'createTourismOrder');
+    assert.equal(seen[0].args[1], '00000000-0000-4000-8000-000000000001');
   });
 
   it('verify validates its body (missing or unknown fields are rejected)', async () => {
