@@ -1,5 +1,4 @@
-import { LuCreditCard } from "react-icons/lu";
-import { LinkButton, Notice } from "@/components/ui";
+import { PortalLinkButton, PortalNotice } from "@/components/portal/primitives";
 import { PAY_PAGE } from "@/lib/payments";
 
 /**
@@ -8,13 +7,15 @@ import { PAY_PAGE } from "@/lib/payments";
  */
 export function PaymentPending({ what }: { what: string }) {
   return (
-    <div className="mx-auto max-w-xl space-y-4">
-      <Notice tone="warning" title="Payment pending">
+    <div className="pt-stack" style={{ maxWidth: 560 }}>
+      <PortalNotice tone="warn" title="Payment pending">
         Your registration is saved, but it is not confirmed until the payment is complete. Your {what} will appear here as soon as the payment goes through.
-      </Notice>
-      <LinkButton href={PAY_PAGE} size="lg" icon={LuCreditCard}>
-        Complete payment
-      </LinkButton>
+      </PortalNotice>
+      <div>
+        <PortalLinkButton href={PAY_PAGE} variant="primary" icon="invoice">
+          Complete payment
+        </PortalLinkButton>
+      </div>
     </div>
   );
 }

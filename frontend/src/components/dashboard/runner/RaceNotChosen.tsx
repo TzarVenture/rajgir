@@ -1,11 +1,15 @@
-import Link from "next/link";
-import { LuArrowRight, LuCalendarClock, LuCircleCheck, LuHeartPulse, LuUserRound } from "react-icons/lu";
 import type { ApiRunnerRegistration } from "@/lib/api";
 import { formatDate } from "@/lib/event";
 import type { RaceCategoryView } from "@/lib/raceCategory";
 import { RUNNER_CHOOSE_RACE_PAGE } from "@/lib/payments";
-import { Badge, Card, LinkButton, Notice } from "@/components/ui";
-import { DetailList } from "@/components/dashboard/DashboardParts";
+import {
+  PageHeader,
+  Panel,
+  PanelLink,
+  PortalLinkButton,
+  StatePanel,
+  StatusBadge,
+} from "@/components/portal/primitives";
 
 /**
  * Runner portal screens for a runner who registered with "choose my race later": their details are
@@ -16,24 +20,27 @@ import { DetailList } from "@/components/dashboard/DashboardParts";
 /** Shown on race-specific pages (bib, splits, invoice, training) until a race is chosen. */
 export function ChooseRaceFirst({ feature }: { feature: string }) {
   return (
-    <Card className="mx-auto max-w-xl text-center">
-      <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-brand-red-light text-brand-red">
-        <LuCalendarClock className="h-7 w-7" aria-hidden />
-      </span>
-      <h1 className="font-barlow text-[28px] font-bold leading-tight text-charcoal-900">Choose your race first</h1>
-      <p className="mt-2 text-sm text-charcoal-600">
-        Your runner details are saved. Your {feature} appears here once you have chosen your race and completed the payment.
-      </p>
-      <div className="mt-6">
-        <LinkButton href={RUNNER_CHOOSE_RACE_PAGE} fullWidth iconRight={LuArrowRight}>
+    <StatePanel
+      icon="flag"
+      title="Choose your race first"
+      action={
+        <PortalLinkButton href={RUNNER_CHOOSE_RACE_PAGE} variant="primary">
           Choose my race
-        </LinkButton>
-      </div>
-    </Card>
+        </PortalLinkButton>
+      }
+    >
+      Your runner details are saved. Your {feature} appears here once you have chosen your race and completed the payment.
+    </StatePanel>
   );
 }
 
-/** Overview hub for a runner whose race is not chosen yet: the next step, the open races and their saved details. */
+const HOW_IT_WORKS = [
+  "Choose your race here whenever registration is open; add-ons and coupons are applied then.",
+  "Pay securely to confirm your place; your registration number is issued straight away.",
+  "Your bib, race-day details and results then appear in this portal.",
+];
+
+/** Overview for a runner whose race is not chosen yet: the next step, the open races and their saved details. */
 export function AwaitingRaceOverview({
   runner,
   categories,
@@ -46,107 +53,108 @@ export function AwaitingRaceOverview({
   const open = categories.filter((c) => c.bookable);
   const upcoming = categories.filter((c) => c.registrationState === "NOT_YET_OPEN");
 
-  return (
-    <div className="space-y-6 lg:space-y-8">
-      <div className="border-b border-charcoal-200 pb-5">
-        <Badge tone="heritage">Runner portal</Badge>
-        <h1 className="mt-2 font-barlow text-2xl font-bold text-charcoal-900 sm:text-3xl">Welcome, {runner.firstName || "runner"}</h1>
-        <p className="mt-1 text-sm text-charcoal-600">
-          You are registered as a runner. Choose your race to get your registration number, bib and race-day details.
-        </p>
-      </div>
+  const nextStepText = !categoriesLoaded
+    ? "We could not load the races just now. Please refresh in a moment."
+    : open.length > 0
+      ? `${open.length} race${open.length === 1 ? " is" : "s are"} open for registration. Places are given out when you choose, so popular races can fill up.`
+      : upcoming.length > 0
+        ? `Registration opens soon (first race opens ${upcoming[0].unavailableLabel?.replace(/^Opens /, "") ?? "soon"}). We will remind you.`
+        : "No race is open for registration right now. We will remind you as soon as one opens.";
 
-      <Card className="border-brand-red/30 bg-brand-red-light/40">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="flex items-center gap-2 text-lg font-bold text-charcoal-900">
-              <LuCalendarClock className="h-5 w-5 text-brand-red" aria-hidden /> Next step: choose your race
-            </h2>
-            <p className="mt-1 text-sm text-charcoal-700">
-              {!categoriesLoaded
-                ? "We could not load the races just now. Please refresh in a moment."
-                : open.length > 0
-                  ? `${open.length} race${open.length === 1 ? " is" : "s are"} open for registration. Places are given out when you choose, so popular races can fill up.`
-                  : upcoming.length > 0
-                    ? `Registration opens soon (first race opens ${upcoming[0].unavailableLabel?.replace(/^Opens /, "") ?? "soon"}). We will remind you.`
-                    : "No race is open for registration right now. We will remind you as soon as one opens."}
-            </p>
-          </div>
-          {open.length > 0 ? (
-            <LinkButton href={RUNNER_CHOOSE_RACE_PAGE} iconRight={LuArrowRight} className="shrink-0">
+  return (
+    <div className="pt-stack" style={{ gap: 32 }}>
+      <PageHeader
+        title={`Welcome, ${runner.firstName || "runner"}`}
+        subtitle="You are registered as a runner. Choose your race to get your registration number, bib and race-day details."
+        meta={<StatusBadge tone="info">Race not chosen yet</StatusBadge>}
+        actions={
+          open.length > 0 ? (
+            <PortalLinkButton href={RUNNER_CHOOSE_RACE_PAGE} variant="primary">
               Choose my race
-            </LinkButton>
-          ) : null}
-        </div>
+            </PortalLinkButton>
+          ) : undefined
+        }
+      />
+
+      <Panel title="Next step: choose your race">
+        <p style={{ margin: 0, maxWidth: "62ch" }}>{nextStepText}</p>
 
         {categories.length > 0 ? (
-          <ul className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="pt-ruled" style={{ marginTop: 16 }}>
             {categories.map((c) => (
-              <li key={c.id} className="rounded-card border border-charcoal-200 bg-white p-4">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-barlow text-2xl font-bold text-charcoal-900">{c.distance}</span>
-                  <span className="text-sm font-bold text-charcoal-900">₹{c.fee.toLocaleString("en-IN")}</span>
-                </div>
-                <p className="text-sm font-semibold text-charcoal-700">{c.title}</p>
-                <p className={`mt-2 text-xs font-semibold ${c.bookable ? "text-[#15803D]" : "text-charcoal-500"}`}>
-                  {c.unavailableLabel ?? (c.spotsLeft <= 25 ? `Open - only ${c.spotsLeft} places left` : "Open for registration")}
-                </p>
+              <li key={c.id}>
+                <span style={{ display: "grid", gap: 2 }}>
+                  <span style={{ fontSize: 18, fontWeight: 600, color: "var(--pt-ink)", fontVariantNumeric: "tabular-nums" }}>{c.distance}</span>
+                  <span style={{ fontSize: 13 }}>{c.title}</span>
+                </span>
+                <span style={{ display: "grid", gap: 6, justifyItems: "end" }}>
+                  <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>₹{c.fee.toLocaleString("en-IN")}</span>
+                  <StatusBadge tone={c.bookable ? "ok" : "neutral"}>
+                    {c.unavailableLabel ?? (c.spotsLeft <= 25 ? `Open - only ${c.spotsLeft} places left` : "Open for registration")}
+                  </StatusBadge>
+                </span>
               </li>
             ))}
           </ul>
         ) : null}
-      </Card>
+      </Panel>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
-          <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-charcoal-900">
-            <LuUserRound className="h-5 w-5 text-brand-red" aria-hidden /> Your saved runner details
-          </h2>
-          <DetailList
-            rows={[
-              { label: "Name", value: runner.fullName || `${runner.firstName} ${runner.lastName}`.trim() },
-              { label: "Date of birth", value: runner.dateOfBirth ? formatDate(runner.dateOfBirth.slice(0, 10)) : "-" },
-              { label: "Name on bib", value: <span className="font-mono">{runner.bibName}</span> },
-              { label: "T-shirt size", value: runner.tshirtSize },
-              { label: "City", value: [runner.city, runner.state].filter(Boolean).join(", ") },
-            ]}
-          />
-          <Link href="/dashboard/runner/profile" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-red hover:underline">
-            Update my details <LuArrowRight className="h-4 w-4" aria-hidden />
-          </Link>
-        </Card>
+      <div className="pt-grid pt-grid--main">
+        <Panel title="Your saved runner details" action={<PanelLink href="/dashboard/runner/profile">Update my details</PanelLink>}>
+          <ul className="pt-ruled">
+            <li>
+              <span>Name</span>
+              <span>{runner.fullName || `${runner.firstName} ${runner.lastName}`.trim()}</span>
+            </li>
+            <li>
+              <span>Date of birth</span>
+              <span>{runner.dateOfBirth ? formatDate(runner.dateOfBirth.slice(0, 10)) : "-"}</span>
+            </li>
+            <li>
+              <span>Name on bib</span>
+              <span style={{ fontFamily: "ui-monospace, monospace" }}>{runner.bibName}</span>
+            </li>
+            <li>
+              <span>T-shirt size</span>
+              <span>{runner.tshirtSize}</span>
+            </li>
+            <li>
+              <span>City</span>
+              <span>{[runner.city, runner.state].filter(Boolean).join(", ")}</span>
+            </li>
+          </ul>
+        </Panel>
 
-        <Card>
-          <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-charcoal-900">
-            <LuHeartPulse className="h-5 w-5 text-brand-red" aria-hidden /> Emergency and medical
-          </h2>
-          <DetailList
-            rows={[
-              { label: "Emergency contact", value: `${runner.emergencyName} (${runner.emergencyRelation})` },
-              { label: "Emergency mobile", value: runner.emergencyPhone ? `+91 ${runner.emergencyPhone}` : "-" },
-              { label: "Blood group", value: runner.bloodGroup },
-            ]}
-          />
-          <Link href="/dashboard/runner/medical" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-red hover:underline">
-            Update medical details <LuArrowRight className="h-4 w-4" aria-hidden />
-          </Link>
-        </Card>
+        <Panel title="Emergency and medical" action={<PanelLink href="/dashboard/runner/medical">Update medical details</PanelLink>}>
+          <ul className="pt-ruled">
+            <li>
+              <span>Emergency contact</span>
+              <span>
+                {runner.emergencyName} ({runner.emergencyRelation})
+              </span>
+            </li>
+            <li>
+              <span>Emergency mobile</span>
+              <span>{runner.emergencyPhone ? `+91 ${runner.emergencyPhone}` : "-"}</span>
+            </li>
+            <li>
+              <span>Blood group</span>
+              <span>{runner.bloodGroup}</span>
+            </li>
+          </ul>
+        </Panel>
       </div>
 
-      <Notice tone="info" title="How it works">
-        <span className="flex flex-col gap-1">
-          {[
-            "Choose your race here whenever registration is open; add-ons and coupons are applied then.",
-            "Pay securely to confirm your place; your registration number is issued straight away.",
-            "Your bib, race-day details and results then appear in this portal.",
-          ].map((line) => (
-            <span key={line} className="flex items-start gap-2">
-              <LuCircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" aria-hidden />
-              {line}
-            </span>
+      <section aria-labelledby="how-heading">
+        <h2 id="how-heading" className="pt-card__title" style={{ marginBottom: 8 }}>
+          How it works
+        </h2>
+        <ol style={{ margin: 0, paddingLeft: 22, display: "grid", gap: 6, maxWidth: "62ch" }}>
+          {HOW_IT_WORKS.map((line) => (
+            <li key={line}>{line}</li>
           ))}
-        </span>
-      </Notice>
+        </ol>
+      </section>
     </div>
   );
 }

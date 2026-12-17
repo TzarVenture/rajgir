@@ -1,22 +1,15 @@
 import React from "react";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { LuArrowLeft, LuCircleCheck, LuIdCard, LuPackage } from "react-icons/lu";
 import type { ApiRunnerRegistration } from "@/lib/api";
 import { loadRunnerDashboard } from "@/lib/dashboardData";
 import { ChooseRaceFirst } from "@/components/dashboard/runner/RaceNotChosen";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { authContext, requireUser } from "@/lib/auth/session";
-import {
-  EVENT,
-  formatClock,
-  formatDate,
-  formatDateTime,
-} from "@/lib/event";
+import { EVENT, formatClock, formatDate, formatDateTime } from "@/lib/event";
 import { runnerRaceDetails } from "@/lib/raceCategory";
 import { qrDataUrl, runnerQrPayload } from "@/lib/qr";
-import { Badge, Notice } from "@/components/ui";
-import { DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
+import { PortalIcon } from "@/components/icons/portal/PortalIcon";
+import { PageHeader, PortalNotice, PortalLinkButton, StatusBadge } from "@/components/portal/primitives";
 import { BibFlipCard } from "@/components/dashboard/runner/BibFlipCard";
 import { PrintSectionButton } from "@/components/dashboard/PrintSectionButton";
 import { PaymentPending } from "@/components/payments/PaymentPending";
@@ -39,10 +32,10 @@ export default async function RunnerBibPage() {
   if (load.kind === "awaiting-race") return <ChooseRaceFirst feature="digital bib pass" />;
   if (load.kind !== "ok") {
     return (
-      <Notice tone="error" title="We could not load your bib pass">
+      <PortalNotice tone="err" title="We could not load your bib pass">
         {load.kind === "error" ? load.message : "This account holds a different registration."} If this keeps happening, contact{" "}
         {EVENT.contacts.helpEmail}.
-      </Notice>
+      </PortalNotice>
     );
   }
 
@@ -64,39 +57,19 @@ export default async function RunnerBibPage() {
   ];
 
   return (
-    <div className="space-y-6 lg:space-y-8">
-      {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-charcoal-200 pb-5">
-        <div>
-          <Link
-            href="/dashboard/runner"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-charcoal-600 hover:text-brand-red transition-colors mb-2"
-          >
-            <LuArrowLeft className="h-3.5 w-3.5" aria-hidden />
-            <span>Back to Overview Hub</span>
-          </Link>
-          <h1 className="font-barlow text-2xl sm:text-3xl font-bold text-charcoal-900 flex items-center gap-2.5">
-            <LuIdCard className="h-7 w-7 text-brand-red" aria-hidden />
-            <span>Digital Bib Pass & Kit Pickup</span>
-          </h1>
-          <p className="mt-1 text-xs sm:text-sm text-charcoal-600">
-            Interactive 3D digital race pass with verified QR code, bib allotment telemetry, and expo kit collection instructions.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <PrintSectionButton targetId="bib-card-container" title={`Race Pass ${r.registrationNumber}`} label="Print Bib Pass" />
-        </div>
-      </div>
+    <div className="pt-stack" style={{ gap: 32 }}>
+      <PageHeader
+        title="Digital Bib Pass & Kit Pickup"
+        subtitle="Interactive digital race pass with a verified QR code, bib allotment and expo kit collection instructions."
+        meta={
+          r.kitCollectedAt ? <StatusBadge tone="ok">Kit collected</StatusBadge> : <StatusBadge tone="warn">Kit pickup pending</StatusBadge>
+        }
+        actions={<PrintSectionButton targetId="bib-card-container" title={`Race Pass ${r.registrationNumber}`} label="Print Bib Pass" />}
+      />
 
-      {/* Main Grid: Digital Bib Card & Kit Pickup Guide */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Left: 3D Flip Bib Pass */}
-        <SectionCard
-          title="Digital Interactive BIB Pass"
-          description="Click 'Flip Pass' to inspect front and back view with verified QR token for expo kit collection."
-          tag={<Badge tone="brand">{r.distance} {r.raceTitle}</Badge>}
-        >
-          <div id="bib-card-container" className="pt-2">
+      <div className="pt-bib-layout">
+        <section aria-label="Your bib pass">
+          <div id="bib-card-container">
             <BibFlipCard
               data={{
                 eventName: EVENT.name,
@@ -119,75 +92,73 @@ export default async function RunnerBibPage() {
               }}
             />
           </div>
-        </SectionCard>
+        </section>
 
-        {/* Right: Kit & Bib Pickup Guide */}
-        <SectionCard
-          title="Kit & Bib Pickup Guide"
-          tag={
-            r.kitCollectedAt ? (
-              <Badge tone="success">
-                <LuCircleCheck className="h-3 w-3" aria-hidden /> Collected
-              </Badge>
-            ) : (
-              <Badge tone="warning">Pickup Pending</Badge>
-            )
-          }
-        >
-          <div className="space-y-4 text-sm text-charcoal-700">
-            {r.kitCollectedAt ? (
-              <Notice tone="success" title="Kit collected">
-                Collected {formatDateTime(r.kitCollectedAt)}
-                {r.kitCollectedBy && r.kitCollectedBy !== "SELF" ? ` by ${r.kitCollectedBy} (authorised proxy)` : ""}.
-              </Notice>
-            ) : (
-              <Notice tone="info" title="Mandatory In-Person Pickup">
-                Collect your race kit at the Marathon Expo before race day. <strong>There is strictly no kit distribution on race morning.</strong>
-              </Notice>
-            )}
+        <div className="pt-stack" style={{ gap: 28 }}>
+          {r.kitCollectedAt ? (
+            <PortalNotice tone="ok" title="Kit collected">
+              Collected {formatDateTime(r.kitCollectedAt)}
+              {r.kitCollectedBy && r.kitCollectedBy !== "SELF" ? ` by ${r.kitCollectedBy} (authorised proxy)` : ""}.
+            </PortalNotice>
+          ) : (
+            <PortalNotice tone="info" title="Mandatory in-person pickup">
+              Collect your race kit at the Marathon Expo before race day. There is strictly no kit distribution on race morning.
+            </PortalNotice>
+          )}
 
-            <DetailList
-              rows={[
-                { label: "Expo Venue", value: EVENT.expo.venue },
-                ...EVENT.expo.days.map((d) => ({
-                  label: formatDate(d.date, { weekday: "short", day: "numeric", month: "short" }),
-                  value: d.hours,
-                })),
-                {
-                  label: "Bib Allotment",
-                  value: r.bibNumber ? (
-                    <span className="font-mono font-bold text-brand-red">#{r.bibNumber}</span>
-                  ) : (
-                    "Assigned before expo opens"
-                  ),
-                },
-              ]}
-            />
-
-            <div>
-              <p className="mb-2 font-semibold text-charcoal-900">Mandatory Documents to Bring</p>
-              <ul className="list-disc space-y-1.5 pl-5 text-charcoal-600">
-                <li>This Digital Bib Pass with QR code (on your phone screen or printed copy)</li>
-                <li>Original Government Photo ID (Aadhaar, Passport, Driving Licence, or Voter ID)</li>
-                <li>
-                  <span className="font-medium text-charcoal-800">Collecting on behalf of another runner:</span> Signed authorisation letter, copy of their photo ID, and your original photo ID.
+          <section aria-labelledby="expo-heading">
+            <h2 id="expo-heading" className="pt-card__title" style={{ marginBottom: 4 }}>
+              Expo
+            </h2>
+            <ul className="pt-ruled">
+              <li>
+                <span>Venue</span>
+                <span>{EVENT.expo.venue}</span>
+              </li>
+              {EVENT.expo.days.map((d) => (
+                <li key={d.date}>
+                  <span>{formatDate(d.date, { weekday: "short", day: "numeric", month: "short" })}</span>
+                  <span>{d.hours}</span>
                 </li>
-              </ul>
-            </div>
+              ))}
+              <li>
+                <span>Bib allotment</span>
+                <span className="pt-bib-number">{r.bibNumber ? `#${r.bibNumber}` : "Assigned before expo opens"}</span>
+              </li>
+            </ul>
+          </section>
 
-            <div>
-              <p className="mb-2 font-semibold text-charcoal-900">Your Race Kit Contains</p>
-              <ul className="space-y-1.5">
-                {kitItems.map((item) => (
-                  <li key={item} className="flex items-start gap-2 text-charcoal-700">
-                    <LuPackage className="mt-0.5 h-4 w-4 shrink-0 text-brand-red" aria-hidden />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+          <section aria-labelledby="docs-heading">
+            <h2 id="docs-heading" className="pt-card__title" style={{ marginBottom: 4 }}>
+              Documents to bring
+            </h2>
+            <ul style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 6 }}>
+              <li>This pass with its QR code, on your phone screen or printed</li>
+              <li>An original government photo ID (Aadhaar, passport, driving licence or voter ID)</li>
+              <li>
+                Collecting for another runner: a signed authorisation letter, a copy of their photo ID, and your original photo ID.
+              </li>
+            </ul>
+          </section>
+
+          <section aria-labelledby="kit-heading">
+            <h2 id="kit-heading" className="pt-card__title" style={{ marginBottom: 4 }}>
+              Your race kit contains
+            </h2>
+            <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 8 }}>
+              {kitItems.map((item) => (
+                <li key={item} style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+                  <PortalIcon name="check" size={18} style={{ marginTop: 3, color: "var(--pt-red)", flexShrink: 0 }} />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <div>
+            <PortalLinkButton href="/dashboard/runner">Back to overview</PortalLinkButton>
           </div>
-        </SectionCard>
+        </div>
       </div>
     </div>
   );

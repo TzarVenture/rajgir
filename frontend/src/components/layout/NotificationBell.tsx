@@ -11,6 +11,7 @@ import {
 import type { ApiNotification } from "@/lib/api";
 import { resolveNotificationHref } from "@/components/dashboard/notificationHref";
 import { useDismiss } from "./useDismiss";
+import { PortalIcon } from "@/components/icons/portal/PortalIcon";
 
 const TABS = ["All", "Race", "Payments", "System"] as const;
 
@@ -41,11 +42,14 @@ export function NotificationBell({
   role,
   align = "right",
   onDark = false,
+  portal = false,
 }: {
   role?: string | null;
   align?: "left" | "right";
   /** Light icon for dark bars (the top utility row). */
   onDark?: boolean;
+  /** Portal topbar styling: custom icon set and the portal icon button. */
+  portal?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<(typeof TABS)[number]>("All");
@@ -114,11 +118,15 @@ export function NotificationBell({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
-        className={`relative flex h-10 w-10 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red ${
-          onDark ? "text-white/85 hover:bg-white/10 hover:text-white" : "text-charcoal-600 hover:bg-charcoal-100 hover:text-charcoal-900"
-        }`}
+        className={
+          portal
+            ? "pt-iconbtn"
+            : `relative flex h-10 w-10 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red ${
+                onDark ? "text-white/85 hover:bg-white/10 hover:text-white" : "text-charcoal-600 hover:bg-charcoal-100 hover:text-charcoal-900"
+              }`
+        }
       >
-        <LuBell className="h-5 w-5" aria-hidden />
+        {portal ? <PortalIcon name="bell" size={20} /> : <LuBell className="h-5 w-5" aria-hidden />}
         {unreadCount > 0 ? (
           <span
             className={`absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-brand-red ring-2 ${onDark ? "ring-[#212121]" : "ring-white"}`}
