@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { LuArrowRight, LuCircleCheck, LuCircleDashed, LuHourglass, LuTriangleAlert } from "react-icons/lu";
-import { Badge, Card, LinkButton } from "@/components/ui";
+import { Badge, Card } from "@/components/ui";
+import { PortalLinkButton, StatePanel } from "@/components/portal/primitives";
 import { cn } from "@/components/ui";
 
 /**
@@ -83,20 +84,17 @@ export function ActionItems({ items, title = "Your to-do list" }: { items: Actio
 /** Shown on a role dashboard when the account has no registration of that type yet. */
 export function RegistrationMissing({ roleLabel, registerHref }: { roleLabel: string; registerHref: string }) {
   return (
-    <Card className="mx-auto max-w-xl text-center">
-      <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#FEF3C7] text-[#B45309]">
-        <LuTriangleAlert className="h-7 w-7" aria-hidden />
-      </span>
-      <h1 className="font-barlow text-[28px] font-bold leading-tight text-charcoal-900">Finish your {roleLabel.toLowerCase()} registration</h1>
-      <p className="mt-2 text-sm text-charcoal-600">
-        Your account is set up as a {roleLabel.toLowerCase()}, but we have not received your registration form yet. Complete it to unlock your
-        dashboard.
-      </p>
-      <div className="mt-6">
-        <LinkButton href={registerHref} fullWidth iconRight={LuArrowRight}>
+    <StatePanel
+      icon="registration"
+      title={`Finish your ${roleLabel.toLowerCase()} registration`}
+      action={
+        <PortalLinkButton href={registerHref} variant="primary">
           Complete registration
-        </LinkButton>
-      </div>
-    </Card>
+        </PortalLinkButton>
+      }
+    >
+      Your account is set up as a {roleLabel.toLowerCase()}, but we have not received your registration form yet. Complete it to unlock your
+      dashboard.
+    </StatePanel>
   );
 }

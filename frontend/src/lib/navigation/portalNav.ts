@@ -1,0 +1,238 @@
+import { registerPathForRole } from "@/lib/auth/roles";
+
+export interface PortalNavItem {
+  href: string;
+  label: string;
+  /** Key of the custom portal icon set (components/icons/portal/PortalIcon). */
+  icon: string;
+}
+
+export interface PortalNavGroup {
+  label: string;
+  items: PortalNavItem[];
+}
+
+export interface PortalNav {
+  /** Short label shown under the user name, for example "Runner". */
+  roleLabel: string;
+  /** Sidebar: what the person does in the portal. */
+  groups: PortalNavGroup[];
+  /** Account menu in the top bar: notifications, profile, support, marathon home. */
+  menu: PortalNavItem[];
+  helpdeskHref: string;
+}
+
+const NOTIFICATIONS: PortalNavItem = { href: "/dashboard/notifications", label: "Notifications", icon: "bell" };
+const COMMUNITIES: PortalNavItem = { href: "/dashboard/communities", label: "Communities", icon: "community" };
+const NEW_COMMUNITY: PortalNavItem = { href: "/dashboard/communities/new", label: "Create community", icon: "userplus" };
+const HOME: PortalNavItem = { href: "/", label: "Marathon home", icon: "home" };
+
+function accountMenu(base: string, profileLabel: string, helpLabel: string, ...before: PortalNavItem[]): PortalNavItem[] {
+  return [
+    NOTIFICATIONS,
+    ...before,
+    { href: `${base}/profile`, label: profileLabel, icon: "profile" },
+    { href: `${base}/support`, label: helpLabel, icon: "help" },
+    HOME,
+  ];
+}
+
+/** Role navigation for the member portal, grouped. Pure data: the layout picks one by role. */
+export function portalNavForRole(role: string): PortalNav {
+  switch (role) {
+    case "RUNNER":
+      return {
+        roleLabel: "Runner",
+        helpdeskHref: "/dashboard/runner/support",
+        groups: [
+          {
+            label: "Race",
+            items: [
+              { href: "/dashboard/runner", label: "Overview", icon: "overview" },
+              { href: "/dashboard/runner/bib", label: "Bib pass", icon: "bib" },
+              { href: "/dashboard/runner/splits", label: "Results and splits", icon: "splits" },
+              { href: "/dashboard/runner/race", label: "Races", icon: "flag" },
+            ],
+          },
+          {
+            label: "Prepare",
+            items: [
+              { href: "/dashboard/runner/training", label: "Training plan", icon: "training" },
+              { href: "/dashboard/runner/medical", label: "Medical profile", icon: "medical" },
+              { href: "/dashboard/runner/invoice", label: "Invoice and certificate", icon: "invoice" },
+              COMMUNITIES,
+            ],
+          },
+        ],
+        menu: accountMenu("/dashboard/runner", "Profile and account", "Support"),
+      };
+    case "VOLUNTEER":
+      return {
+        roleLabel: "Volunteer",
+        helpdeskHref: "/dashboard/volunteer/support",
+        groups: [
+          {
+            label: "Duty",
+            items: [
+              { href: "/dashboard/volunteer", label: "Overview", icon: "overview" },
+              { href: "/dashboard/volunteer/shift", label: "Shift control", icon: "shift" },
+              { href: "/dashboard/volunteer/badge", label: "Accreditation badge", icon: "badge" },
+              { href: "/dashboard/volunteer/checklist", label: "Station checklist", icon: "checklist" },
+              { href: "/dashboard/volunteer/incidents", label: "Incident desk", icon: "incidents" },
+              { href: "/dashboard/volunteer/sop", label: "Field manual", icon: "sop" },
+            ],
+          },
+        ],
+        menu: accountMenu("/dashboard/volunteer", "Profile and account", "Support", {
+          href: "/dashboard/volunteer/application",
+          label: "My application",
+          icon: "registration",
+        }),
+      };
+    case "INFLUENCER":
+      return {
+        roleLabel: "Media creator",
+        helpdeskHref: "/dashboard/influencer/support",
+        groups: [
+          {
+            label: "Campaign",
+            items: [
+              { href: "/dashboard/influencer", label: "Overview", icon: "overview" },
+              { href: "/dashboard/influencer/pass", label: "Media pass", icon: "pass" },
+              { href: "/dashboard/influencer/deliverables", label: "Deliverables", icon: "deliverables" },
+              { href: "/dashboard/influencer/brand-kit", label: "Brand kit and promo code", icon: "brand" },
+            ],
+          },
+        ],
+        menu: accountMenu("/dashboard/influencer", "Profile and account", "PR and media desk", {
+          href: "/dashboard/influencer/application",
+          label: "My application",
+          icon: "registration",
+        }),
+      };
+    case "TEAM_CAPTAIN":
+      return {
+        roleLabel: "Team captain",
+        helpdeskHref: "/dashboard/runner/support",
+        groups: [
+          {
+            label: "Team",
+            items: [
+              { href: "/dashboard/team", label: "Overview", icon: "overview" },
+              { href: "/dashboard/team/roster", label: "Squad roster", icon: "users" },
+              COMMUNITIES,
+              NEW_COMMUNITY,
+            ],
+          },
+        ],
+        menu: accountMenu("/dashboard/team", "Club profile", "Organizer desk"),
+      };
+    case "CORPORATE_MANAGER":
+      return {
+        roleLabel: "Corporate manager",
+        helpdeskHref: "/dashboard/runner/support",
+        groups: [
+          {
+            label: "Company",
+            items: [
+              { href: "/dashboard/corporate", label: "Overview", icon: "overview" },
+              { href: "/dashboard/corporate/roster", label: "Employee roster", icon: "users" },
+              { href: "/dashboard/corporate/billing", label: "GST and billing", icon: "invoice" },
+              COMMUNITIES,
+              NEW_COMMUNITY,
+            ],
+          },
+        ],
+        menu: accountMenu("/dashboard/corporate", "Company profile", "Corporate desk"),
+      };
+    case "SCHOOL_COORDINATOR":
+      return {
+        roleLabel: "School coordinator",
+        helpdeskHref: "/dashboard/runner/support",
+        groups: [
+          {
+            label: "School",
+            items: [
+              { href: "/dashboard/school", label: "Overview", icon: "overview" },
+              { href: "/dashboard/school/roster", label: "Student roster", icon: "users" },
+              { href: "/dashboard/school/compliance", label: "Consent and compliance", icon: "checklist" },
+              COMMUNITIES,
+              NEW_COMMUNITY,
+            ],
+          },
+        ],
+        menu: accountMenu("/dashboard/school", "School profile", "School desk"),
+      };
+    case "SPONSOR":
+      return {
+        roleLabel: "Sponsor",
+        helpdeskHref: "/dashboard/sponsor/support",
+        groups: [
+          {
+            label: "Partnership",
+            items: [
+              { href: "/dashboard/sponsor", label: "Overview", icon: "overview" },
+              { href: "/dashboard/sponsor/deliverables", label: "Deliverables and passes", icon: "brand" },
+            ],
+          },
+        ],
+        menu: accountMenu("/dashboard/sponsor", "Brand profile", "Sponsorship desk"),
+      };
+    case "VENDOR":
+      return {
+        roleLabel: "Expo vendor",
+        helpdeskHref: "/dashboard/vendor/support",
+        groups: [
+          {
+            label: "Expo",
+            items: [
+              { href: "/dashboard/vendor", label: "Overview", icon: "overview" },
+              { href: "/dashboard/vendor/stalls", label: "Book a stall", icon: "stall" },
+              { href: "/dashboard/vendor/stall", label: "My stall and move-in", icon: "stall" },
+              { href: "/dashboard/vendor/compliance", label: "Food-safety compliance", icon: "checklist" },
+              { href: "/dashboard/vendor/payments", label: "Payments and receipts", icon: "invoice" },
+            ],
+          },
+        ],
+        menu: accountMenu("/dashboard/vendor", "Business profile", "Expo desk"),
+      };
+    case "TOURISM_PARTNER":
+      return {
+        roleLabel: "Tourism partner",
+        helpdeskHref: "/dashboard/tourism/support",
+        groups: [
+          {
+            label: "Listings",
+            items: [
+              { href: "/dashboard/tourism", label: "Overview", icon: "overview" },
+              { href: "/dashboard/tourism/offers", label: "Listing and runner offers", icon: "hotel" },
+            ],
+          },
+        ],
+        menu: accountMenu("/dashboard/tourism", "Partner profile", "Hospitality desk"),
+      };
+    default:
+      return {
+        roleLabel: "Member",
+        helpdeskHref: "/contact",
+        groups: [
+          {
+            label: "Account",
+            items: [
+              { href: "/dashboard", label: "Overview", icon: "overview" },
+              { href: registerPathForRole(role), label: "My registration", icon: "registration" },
+            ],
+          },
+        ],
+        menu: [{ href: "/contact", label: "Contact and help", icon: "help" }, HOME],
+      };
+  }
+}
+
+/** Overview routes match exactly; everything else also matches nested paths. */
+export function isPortalActive(pathname: string, href: string): boolean {
+  if (href === "/") return pathname === "/";
+  const roots = /^\/dashboard(\/(runner|volunteer|influencer|team|corporate|school|sponsor|vendor|tourism))?$/;
+  if (roots.test(href)) return pathname === href;
+  return pathname === href || pathname.startsWith(`${href}/`);
+}

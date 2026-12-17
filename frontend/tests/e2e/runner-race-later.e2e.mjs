@@ -335,4 +335,19 @@ describe("a runner chooses their race later, from the portal", () => {
     assert.match(text(picker.html), /Register for another race/);
     assert.equal((await browser.visit("/register/runner")).chain.at(-1), "/register/runner/pay", "unpaid entry: registration form leads to payment");
   });
+
+  it("the overview of an unpaid entry leads with payment and shows only what a runner needs", async () => {
+    const { status, html, chain } = await browser.visit("/dashboard/runner");
+    assert.equal(status, 200, chain.join(" -> "));
+    const body = text(html);
+    assert.match(body, /Complete your payment/);
+    assert.match(body, /Pay now/);
+    assert.match(body, /Number not allotted yet/);
+    assert.match(body, /Race day/);
+    assert.match(body, /Training plan/);
+    assert.doesNotMatch(body, /Original registration record|Your checklist|Shortcuts|Chip timed/);
+    // The account menu is in the top bar, and the sidebar holds no separate user block.
+    assert.match(html, /aria-label="Account menu for /);
+    assert.doesNotMatch(html, /class="pt-user"/);
+  });
 });
