@@ -132,11 +132,7 @@ export function RevenueSection({ overview, runners }: { overview: ApiAdminOvervi
         <StatCard label="Coupon discounts given" value={formatINR(discounts)} hint="Already deducted from net revenue" />
       </div>
       <p className="text-xs text-charcoal-500">
-        Revenue is the net amount of registrations. Manually recorded payments and refunds are on the{" "}
-        <Link href="/admin/payments" className="font-semibold text-brand-red hover:underline">
-          Payments
-        </Link>{" "}
-        page.
+        Revenue is the net amount of registrations. Manually recorded payments and refunds are tracked in the Payments tab.
       </p>
     </div>
   );

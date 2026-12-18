@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { LuArrowLeft, LuLifeBuoy, LuMail, LuPhoneCall } from "react-icons/lu";
+import { LuLifeBuoy, LuMail, LuPhoneCall } from "react-icons/lu";
 import { Badge } from "@/components/ui";
 import { SectionCard } from "@/components/dashboard/DashboardParts";
 import { SupportFaqAccordion } from "@/components/dashboard/support/SupportFaqAccordion";
@@ -23,13 +22,6 @@ export function PortalSupportView({
   return (
     <div className="space-y-6 lg:space-y-8">
       <div className="border-b border-charcoal-200 pb-5">
-        <Link
-          href={config.backHref}
-          className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-charcoal-600 transition-colors hover:text-brand-red"
-        >
-          <LuArrowLeft className="h-3.5 w-3.5" aria-hidden />
-          <span>Back to Overview Hub</span>
-        </Link>
         <div className="flex flex-wrap items-center gap-2 mb-1">
           <Badge tone="brand">{config.badge}</Badge>
           <Badge tone="neutral">{organizationName}</Badge>

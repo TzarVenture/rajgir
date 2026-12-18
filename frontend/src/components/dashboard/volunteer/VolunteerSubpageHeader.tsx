@@ -1,18 +1,5 @@
 import React from "react";
-import Link from "next/link";
-import {
-  LuArrowLeft,
-  LuBookOpen,
-  LuCircleCheck,
-  LuClipboardCheck,
-  LuClipboardList,
-  LuClock,
-  LuIdCard,
-  LuLayoutDashboard,
-  LuLifeBuoy,
-  LuShieldAlert,
-  LuUserRound,
-} from "react-icons/lu";
+import { LuCircleCheck } from "react-icons/lu";
 import { Badge, cn } from "@/components/ui";
 import { DUTY_LABELS } from "@/lib/volunteerDashboard";
 
@@ -28,18 +15,6 @@ interface VolunteerSubpageHeaderProps {
   activeHref?: string;
 }
 
-const NAV_TABS = [
-  { href: "/dashboard/volunteer", label: "Overview", icon: LuLayoutDashboard },
-  { href: "/dashboard/volunteer/shift", label: "Duty & Shift", icon: LuClock },
-  { href: "/dashboard/volunteer/badge", label: "Accreditation Pass", icon: LuIdCard },
-  { href: "/dashboard/volunteer/checklist", label: "Station Checklist", icon: LuClipboardCheck },
-  { href: "/dashboard/volunteer/incidents", label: "Incident Desk", icon: LuShieldAlert },
-  { href: "/dashboard/volunteer/sop", label: "Field SOPs", icon: LuBookOpen },
-  { href: "/dashboard/volunteer/application", label: "My Application", icon: LuClipboardList },
-  { href: "/dashboard/volunteer/profile", label: "Profile & Account", icon: LuUserRound },
-  { href: "/dashboard/volunteer/support", label: "Helpdesk", icon: LuLifeBuoy },
-];
-
 export function VolunteerSubpageHeader({
   title,
   description,
@@ -49,20 +24,11 @@ export function VolunteerSubpageHeader({
   sectorColor,
   duty,
   approved,
-  activeHref,
 }: VolunteerSubpageHeaderProps) {
   return (
     <div className="space-y-4 rounded-card border border-charcoal-200 bg-white p-5 sm:p-6 shadow-2xs">
-      {/* Breadcrumb & Navigation */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-charcoal-100 pb-3">
-        <Link
-          href="/dashboard/volunteer"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-charcoal-600 hover:text-brand-red transition-colors"
-        >
-          <LuArrowLeft className="h-4 w-4" />
-          <span>Back to Volunteer Hub</span>
-        </Link>
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Status & Duty Badges */}
+      <div className="flex flex-wrap items-center justify-end gap-2 border-b border-charcoal-100 pb-3">
           {approved ? (
             <Badge tone="success">
               <LuCircleCheck className="h-3 w-3" aria-hidden /> Approved
@@ -93,7 +59,6 @@ export function VolunteerSubpageHeader({
             />
             {DUTY_LABELS[duty] ?? duty}
           </span>
-        </div>
       </div>
 
       {/* Main Title Area */}
@@ -112,29 +77,6 @@ export function VolunteerSubpageHeader({
             {sector ? <span>Sector <strong>{sector}</strong></span> : null}
           </div>
         ) : null}
-      </div>
-
-      {/* Section Quick Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pt-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-        {NAV_TABS.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeHref === tab.href;
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 rounded-btn px-3 py-1.5 text-xs font-semibold transition-colors",
-                isActive
-                  ? "bg-brand-red text-white shadow-2xs"
-                  : "text-charcoal-600 hover:bg-charcoal-100 hover:text-charcoal-900"
-              )}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              <span>{tab.label}</span>
-            </Link>
-          );
-        })}
       </div>
     </div>
   );
