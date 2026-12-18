@@ -61,6 +61,7 @@ const TARGETS: Target[] = [
   { dto: ResolveChatReportDto, models: ['ChatReport'] },
   { dto: communityDto.CreateCommunityDto, models: ['Community'] },
   { dto: communityDto.UpdateCommunityDto, models: ['Community'] },
+  { dto: communityDto.CommunityGroundDto, models: ['CommunityGround'] },
   { dto: communityDto.JoinRequestDto, models: ['CommunityJoinRequest'] },
   { dto: communityDto.LimitAppealDto, models: ['Community'], alias: { reason: 'limitAppealReason' } },
   { dto: communityDto.ModerateCommunityDto, models: ['Community'], alias: { reason: 'frozenReason' } },

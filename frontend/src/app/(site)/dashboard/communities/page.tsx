@@ -130,9 +130,15 @@ export default async function DashboardCommunitiesPage() {
                         {c.description ? <span className="text-charcoal-500"> · {c.description}</span> : null}
                       </p>
                       <p className="mt-1 flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-xs text-charcoal-500">
-                        <span className="inline-flex items-center gap-1">
-                          <LuMapPin className="h-3.5 w-3.5" aria-hidden /> {c.city}
+                        <span className="inline-flex min-w-0 items-center gap-1">
+                          <LuMapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                          <span className="truncate">{c.ground ? `${c.ground.name}, ${c.city}` : c.city}</span>
                         </span>
+                        {isManager && c.ground === null ? (
+                          <Link href={`/dashboard/communities/${c.id}?tab=settings#ground`} className="relative z-10 font-semibold text-brand-red hover:underline">
+                            Add where you run
+                          </Link>
+                        ) : null}
                         <span className="inline-flex items-center gap-1">
                           <LuUsers className="h-3.5 w-3.5" aria-hidden /> {c.memberCount} / {c.maxMembers} members
                         </span>

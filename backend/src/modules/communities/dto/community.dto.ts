@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -13,6 +13,52 @@ export const MAX_COMMUNITY_LIMIT = 1000;
 export const DEFAULT_COMMUNITIES_PER_OWNER = 5;
 export const MAX_COMMUNITIES_PER_OWNER = 50;
 const VISIBILITY_MESSAGE = 'Choose Public or Private.';
+/**
+ * A Google Maps link: google.<tld>/maps..., maps.google.<tld>/..., maps.app.goo.gl/... or goo.gl/maps/...
+ * https only and no spaces, so it can be shown as a plain directions link.
+ */
+export const GOOGLE_MAPS_URL = /^https:\/\/(?:(?:www\.)?google\.[a-z]{2,3}(?:\.[a-z]{2})?\/maps|maps\.google\.[a-z]{2,3}(?:\.[a-z]{2})?\/|maps\.app\.goo\.gl\/|goo\.gl\/maps\/)[^\s]*$/i;
+const GROUND_MESSAGE = 'Add the ground where your group runs.';
+/** Empty strings from the form mean "not given". */
+const trimOrNull = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value);
+
+/** The place where the community runs (one per community). Only the name is required. */
+export class CommunityGroundDto {
+  @ApiProperty({ example: 'Rajgir Sports Complex', maxLength: 80 })
+  @Transform(trim)
+  @IsString()
+  @Length(2, 80, { message: 'Ground name must be 2 to 80 characters.' })
+  name: string;
+
+  @ApiPropertyOptional({ example: 'Near Venu Van gate', maxLength: 120 })
+  @IsOptional()
+  @Transform(trimOrNull)
+  @IsString()
+  @MaxLength(120, { message: 'Area or landmark can be at most 120 characters.' })
+  area?: string | null;
+
+  @ApiPropertyOptional({ example: 'https://maps.app.goo.gl/abc123', maxLength: 500 })
+  @IsOptional()
+  @Transform(trimOrNull)
+  @IsString()
+  @MaxLength(500, { message: 'The map link can be at most 500 characters.' })
+  @Matches(GOOGLE_MAPS_URL, { message: 'Paste a Google Maps link (starts with https://maps.app.goo.gl/ or https://www.google.com/maps).' })
+  mapUrl?: string | null;
+
+  @ApiPropertyOptional({ example: 'Sun 6:00 AM, Wed 6:30 AM', maxLength: 80 })
+  @IsOptional()
+  @Transform(trimOrNull)
+  @IsString()
+  @MaxLength(80, { message: 'Run days and time can be at most 80 characters.' })
+  schedule?: string | null;
+
+  @ApiPropertyOptional({ example: 'Meet at the main gate, near the parking.', maxLength: 200 })
+  @IsOptional()
+  @Transform(trimOrNull)
+  @IsString()
+  @MaxLength(200, { message: 'The meeting point note can be at most 200 characters.' })
+  meetingNote?: string | null;
+}
 
 export class CreateCommunityDto {
   @ApiProperty({ example: 'Rajgir Road Runners', maxLength: 80 })
@@ -59,6 +105,13 @@ export class CreateCommunityDto {
   @ArrayMaxSize(DEFAULT_COMMUNITY_LIMIT - 1, { message: `A new community holds ${DEFAULT_COMMUNITY_LIMIT} members, you included: select at most ${DEFAULT_COMMUNITY_LIMIT - 1} runners.` })
   @IsUUID('4', { each: true, message: 'Select runners from your roster.' })
   memberIds?: string[];
+
+  @ApiProperty({ type: CommunityGroundDto, description: 'Where the group runs. Every new community has one ground.' })
+  @IsDefined({ message: GROUND_MESSAGE })
+  @IsObject({ message: GROUND_MESSAGE })
+  @ValidateNested()
+  @Type(() => CommunityGroundDto)
+  ground: CommunityGroundDto;
 }
 
 /** Owner edit: every field optional, same limits as create. An empty focus clears it. */
@@ -100,6 +153,13 @@ export class UpdateCommunityDto {
   @IsOptional()
   @IsBoolean({ message: 'Choose who can send messages.' })
   adminsOnlyPost?: boolean;
+
+  @ApiPropertyOptional({ type: CommunityGroundDto, description: 'Replaces the ground where the group runs.' })
+  @IsOptional()
+  @IsObject({ message: GROUND_MESSAGE })
+  @ValidateNested()
+  @Type(() => CommunityGroundDto)
+  ground?: CommunityGroundDto;
 }
 
 export class JoinRequestDto {

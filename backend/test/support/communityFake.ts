@@ -3,7 +3,7 @@ import { FakeChatPrisma } from './chatFake';
 
 /**
  * A tiny Prisma `where` evaluator for the community tables: equality, null, { not }, { in }, { contains, mode },
- * AND / OR, and `members: { some: { userId } }`. Enough for every query CommunitiesService makes.
+ * AND / OR, `members: { some: { userId } }` and `ground: { is: {...} }`. Enough for every query CommunitiesService makes.
  */
 function matches(row: any, where: any, ctx: FakeCommunityPrisma): boolean {
   if (!where) return true;
@@ -11,6 +11,7 @@ function matches(row: any, where: any, ctx: FakeCommunityPrisma): boolean {
     if (key === 'AND') return (cond as any[]).every((w) => matches(row, w, ctx));
     if (key === 'OR') return (cond as any[]).some((w) => matches(row, w, ctx));
     if (key === 'members') return ctx.cMembers.some((m) => m.communityId === row.id && m.userId === cond.some.userId);
+    if (key === 'ground') return ctx.grounds.some((g) => g.communityId === row.id && matches(g, cond.is, ctx));
     const value = row[key] ?? null;
     if (cond === null) return value === null;
     if (cond instanceof Date || typeof cond !== 'object') return value === cond;
@@ -28,6 +29,7 @@ export class FakeCommunityPrisma extends FakeChatPrisma {
   cMembers: { communityId: string; userId: string; role: string; joinedAt: Date }[] = [];
   requests: any[] = [];
   audits: any[] = [];
+  grounds: any[] = [];
 
   addCaptain(firstName: string, teamName = 'Rajgir Road Runners') {
     const u = this.addUser(firstName, 'TEAM_CAPTAIN');
@@ -81,6 +83,7 @@ export class FakeCommunityPrisma extends FakeChatPrisma {
     return {
       ...c,
       channel: this.channelOf(c.id),
+      ground: this.groundOf(c.id),
       _count: { members: this.cMembers.filter((m) => m.communityId === c.id).length },
       owner: this.userWithExtra(this.users.find((u) => u.id === c.ownerId)),
     };
@@ -119,6 +122,26 @@ export class FakeCommunityPrisma extends FakeChatPrisma {
         .slice(skip, take === undefined ? undefined : skip + take)
         .map((c) => this.card(c)),
   };
+  private groundOf(communityId: string) {
+    const g = this.grounds.find((x) => x.communityId === communityId);
+    return g ? { id: g.id, name: g.name, area: g.area, mapUrl: g.mapUrl, schedule: g.schedule, meetingNote: g.meetingNote } : null;
+  }
+
+  /** One ground per community (community_id is unique), as in the database. */
+  communityGround = {
+    create: async ({ data }: any) => {
+      if (this.grounds.some((g) => g.communityId === data.communityId)) throw new Error('Unique constraint failed on community_id');
+      const g = { id: randomUUID(), createdAt: new Date(), ...data };
+      this.grounds.push(g);
+      return g;
+    },
+    upsert: async ({ where, create, update }: any) => {
+      const g = this.grounds.find((x) => x.communityId === where.communityId);
+      if (g) return Object.assign(g, update);
+      return this.communityGround.create({ data: create });
+    },
+  };
+
   private channelOf(communityId: string) {
     const ch = this.channels.find((c) => c.communityId === communityId);
     return ch ? { id: ch.id } : null;

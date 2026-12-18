@@ -11,6 +11,7 @@ import {
   MAX_COMMUNITIES_PER_OWNER,
   MAX_COMMUNITY_LIMIT,
   type AdminCommunitiesQueryDto,
+  type CommunityGroundDto,
   type CommunityVisibilityValue,
   type CreateCommunityDto,
   type UpdateCommunityDto,
@@ -57,6 +58,16 @@ export interface LimitAppealView {
   decidedAt: string | null;
 }
 
+/** The place where the community runs. */
+export interface CommunityGroundView {
+  id: string;
+  name: string;
+  area: string | null;
+  mapUrl: string | null;
+  schedule: string | null;
+  meetingNote: string | null;
+}
+
 export interface CommunityView {
   id: string;
   name: string;
@@ -64,6 +75,8 @@ export interface CommunityView {
   city: string;
   focus: string | null;
   clubName: string;
+  /** Where the group runs. Null for communities created before grounds existed, until the owner adds one. */
+  ground: CommunityGroundView | null;
   visibility: CommunityVisibilityValue;
   memberCount: number;
   maxMembers: number;
@@ -136,6 +149,8 @@ export interface AdminCommunityView {
   name: string;
   clubName: string;
   city: string;
+  /** Name of the ground where it runs, if one was added. */
+  groundName: string | null;
   visibility: CommunityVisibilityValue;
   memberCount: number;
   maxMembers: number;
@@ -168,11 +183,31 @@ const fullMessage = (max: number) => `This community is full (${max} members). T
 /** Live = not deleted. Every lookup below goes through this, so a deleted community behaves as gone. */
 const LIVE = { deletedAt: null } as const;
 
+/** The columns of a community's ground, blanks saved as null. */
+const groundData = (g: CommunityGroundDto) => ({
+  name: g.name,
+  area: g.area || null,
+  mapUrl: g.mapUrl || null,
+  schedule: g.schedule || null,
+  meetingNote: g.meetingNote || null,
+});
+
+/** Search matches a community by its name, club, city, or its ground's name or area. */
+const searchWhere = (term: string): Prisma.CommunityWhereInput => ({
+  OR: [
+    { name: { contains: term, mode: 'insensitive' } },
+    { clubName: { contains: term, mode: 'insensitive' } },
+    { city: { contains: term, mode: 'insensitive' } },
+    { ground: { is: { OR: [{ name: { contains: term, mode: 'insensitive' } }, { area: { contains: term, mode: 'insensitive' } }] } } },
+  ],
+});
+
 const cardSelect = {
   id: true, name: true, description: true, city: true, focus: true, clubName: true, ownerId: true,
   visibility: true, maxMembers: true, adminsOnlyPost: true, frozenAt: true, frozenReason: true, createdAt: true,
   limitAppealStatus: true, limitAppealRequested: true, limitAppealReason: true, limitAppealSubmittedAt: true, limitAppealDecidedAt: true,
   channel: { select: { id: true } },
+  ground: { select: { id: true, name: true, area: true, mapUrl: true, schedule: true, meetingNote: true } },
   _count: { select: { members: true } },
 } satisfies Prisma.CommunitySelect;
 
@@ -354,6 +389,7 @@ export class CommunitiesService {
         },
         select: { id: true },
       });
+      if (dto.ground) await tx.communityGround.create({ data: { communityId: community.id, ...groundData(dto.ground) } });
       await tx.communityMember.createMany({
         data: [{ communityId: community.id, userId, role: 'OWNER' as const }, ...memberIds.map((id) => ({ communityId: community.id, userId: id, role: 'MEMBER' as const }))],
       });
@@ -413,6 +449,7 @@ export class CommunitiesService {
       const owner = myStatus === 'OWNER';
       return {
         id: r.id, name: r.name, description: r.description, city: r.city, focus: r.focus, clubName: r.clubName,
+        ground: r.ground,
         visibility: r.visibility,
         myRole: role ?? null,
         adminsOnlyPost: r.adminsOnlyPost,
@@ -439,7 +476,7 @@ export class CommunitiesService {
     const where: Prisma.CommunityWhereInput = {
       AND: [
         { OR: [{ visibility: 'PUBLIC', frozenAt: null }, { members: { some: { userId } } }] },
-        ...(term ? [{ OR: [{ name: { contains: term, mode: 'insensitive' as const } }, { clubName: { contains: term, mode: 'insensitive' as const } }, { city: { contains: term, mode: 'insensitive' as const } }] }] : []),
+        ...(term ? [searchWhere(term)] : []),
       ],
     };
     const current = Math.max(page, 1);
@@ -722,7 +759,7 @@ export class CommunitiesService {
   }
 
   /**
-   * Owner or admin edits the group info (name, description, city, focus); the group chat follows. Who can find and
+   * Owner or admin edits the group info (name, description, city, focus, ground); the group chat follows. Who can find and
    * join (visibility) and who can send messages are the owner's alone.
    */
   async update(userId: string, communityId: string, dto: UpdateCommunityDto): Promise<CommunityView> {
@@ -738,7 +775,7 @@ export class CommunitiesService {
     if (dto.focus !== undefined) data.focus = dto.focus || null;
     if (dto.visibility !== undefined && dto.visibility !== community.visibility) data.visibility = dto.visibility;
     if (dto.adminsOnlyPost !== undefined && dto.adminsOnlyPost !== community.adminsOnlyPost) data.adminsOnlyPost = dto.adminsOnlyPost;
-    if (Object.keys(data).length === 0) throw new BadRequestException('Nothing to change.');
+    if (Object.keys(data).length === 0 && dto.ground === undefined) throw new BadRequestException('Nothing to change.');
 
     // Going private closes the door to outsiders: open requests are declined.
     const declined = data.visibility === 'PRIVATE'
@@ -746,7 +783,11 @@ export class CommunitiesService {
       : [];
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.community.update({ where: { id: communityId }, data });
+      if (Object.keys(data).length) await tx.community.update({ where: { id: communityId }, data });
+      if (dto.ground) {
+        const ground = groundData(dto.ground);
+        await tx.communityGround.upsert({ where: { communityId }, create: { communityId, ...ground }, update: ground });
+      }
       const channelData: Prisma.ChatChannelUpdateInput = {};
       if (dto.name !== undefined) channelData.name = dto.name;
       if (dto.description !== undefined) channelData.description = channelDescription(dto.description);
@@ -1006,7 +1047,7 @@ export class CommunitiesService {
       ...(filter === 'appeals' ? { limitAppealStatus: 'PENDING' } : {}),
       ...(filter === 'appeal-history' ? { limitAppealStatus: { not: 'NONE' } } : {}),
       ...(filter === 'frozen' ? { frozenAt: { not: null } } : {}),
-      ...(term ? { OR: [{ name: { contains: term, mode: 'insensitive' } }, { clubName: { contains: term, mode: 'insensitive' } }, { city: { contains: term, mode: 'insensitive' } }] } : {}),
+      ...(term ? searchWhere(term) : {}),
     };
     const page = Math.max(query.page ?? 1, 1);
     const [total, rows, pendingAppeals] = await Promise.all([
@@ -1020,6 +1061,7 @@ export class CommunitiesService {
           id: true, name: true, clubName: true, city: true, visibility: true, maxMembers: true, frozenAt: true, frozenReason: true, deletedAt: true, createdAt: true,
           limitAppealStatus: true, limitAppealRequested: true, limitAppealReason: true, limitAppealSubmittedAt: true, limitAppealDecidedAt: true,
           owner: { select: { id: true, firstName: true, lastName: true, email: true, role: true } },
+          ground: { select: { name: true } },
           _count: { select: { members: true } },
         },
       }),
@@ -1032,6 +1074,7 @@ export class CommunitiesService {
       pendingAppeals,
       communities: rows.map((r) => ({
         id: r.id, name: r.name, clubName: r.clubName, city: r.city, visibility: r.visibility,
+        groundName: r.ground?.name ?? null,
         memberCount: r._count.members, maxMembers: r.maxMembers,
         owner: { id: r.owner.id, name: fullName(r.owner), email: r.owner.email, role: r.owner.role },
         frozenAt: r.frozenAt?.toISOString() ?? null, frozenReason: r.frozenReason, deletedAt: r.deletedAt?.toISOString() ?? null,

@@ -31,6 +31,7 @@ export function resetCommunities() {
     list: [
       {
         id: OWNED, name: "Rajgir Road Runners", clubName: "Rajgir Road Runners Club", city: "Rajgir", focus: "Weekend long runs",
+        ground: { name: "Rajgir Sports Complex", area: "Near Venu Van gate", mapUrl: "https://maps.app.goo.gl/rajgir", schedule: "Sun 6:00 AM", meetingNote: "Main gate" },
         description: "Weekend long runs on the Rajgir hills, race-day pacing and support for everyone in our club.\nNew runners welcome!",
         visibility: "PUBLIC", adminsOnlyPost: false, maxMembers: 100, frozen: false, createdAt: day(0), ownerName: "Kiran Captain", ownerId: "u-captain",
         members, requests: new Map([["r-1", { userId: "u-asker", name: "Tara Outsider", role: "RUNNER", note: "I run 10K every weekend in Patna and would love to join the long runs.", createdAt: day(20) }], ["r-2", { userId: "u-asker2", name: "Vikram Nair", role: "RUNNER", note: null, createdAt: day(21) }]]),
@@ -60,6 +61,7 @@ function view(c, userId) {
   const manager = myRole === "OWNER" || myRole === "ADMIN";
   return {
     id: c.id, name: c.name, description: c.description, city: c.city, focus: c.focus, clubName: c.clubName,
+    ground: c.ground ? { id: `gr-${c.id}`, name: c.ground.name, area: c.ground.area ?? null, mapUrl: c.ground.mapUrl ?? null, schedule: c.ground.schedule ?? null, meetingNote: c.ground.meetingNote ?? null } : null,
     visibility: c.visibility, memberCount: count(c), maxMembers: c.maxMembers, isFull: count(c) >= c.maxMembers, frozen: c.frozen,
     myStatus: myRole === "OWNER" ? "OWNER" : myRole ? "MEMBER" : req ? "PENDING" : "NONE",
     myRole, adminsOnlyPost: c.adminsOnlyPost, createdAt: c.createdAt,

@@ -75,7 +75,7 @@ export function CommunitiesAdminView({ data, error, filter, query }: { data: Api
           {filter !== "all" ? <input type="hidden" name="filter" value={filter} /> : null}
           <label>
             <span className="sr-only">Search communities</span>
-            <input name="q" type="search" defaultValue={query} maxLength={60} placeholder="Search name, organisation or city" className="h-10 w-full rounded-lg border border-charcoal-300 px-3 text-sm" />
+            <input name="q" type="search" defaultValue={query} maxLength={60} placeholder="Search name, organisation, city or ground" className="h-10 w-full rounded-lg border border-charcoal-300 px-3 text-sm" />
           </label>
         </form>
       </div>
@@ -90,6 +90,9 @@ export function CommunitiesAdminView({ data, error, filter, query }: { data: Api
               <p className="font-semibold text-charcoal-900">{c.name}</p>
               <p className="truncate text-xs text-charcoal-500">
                 {c.clubName} · {c.city}
+              </p>
+              <p className="truncate text-xs text-charcoal-500" title={c.groundName ?? undefined}>
+                {c.groundName ? `Runs at: ${c.groundName}` : "No ground added yet"}
               </p>
             </td>
             <td className={td}>

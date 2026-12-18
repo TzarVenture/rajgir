@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { LuCalendar, LuCrown, LuLock, LuMapPin, LuMegaphone, LuShieldCheck, LuTarget, LuUserPlus, LuUsers } from "react-icons/lu";
 import { Alert, Avatar, Chip, SeatBar, formatDate, primary, roleLabel, secondary } from "@/components/community/ui";
+import { GroundCard } from "@/components/community/Grounds";
 import type { ApiCommunityDetail } from "@/lib/api";
 
 /**
@@ -140,9 +141,11 @@ export function JoinAction({ community: c, onRequest }: { community: ApiCommunit
 // ---------- About ----------
 
 export function AboutPanel({ community: c }: { community: ApiCommunityDetail }) {
+  const manager = c.myRole === "OWNER" || c.myRole === "ADMIN";
   const rows: Array<{ icon: React.ReactNode; label: string; value: string }> = [
     { icon: <LuCrown className="h-4 w-4" aria-hidden />, label: "Owner", value: c.ownerName || c.clubName },
     { icon: <LuMapPin className="h-4 w-4" aria-hidden />, label: "City", value: c.city },
+    ...(c.ground ? [{ icon: <LuMapPin className="h-4 w-4" aria-hidden />, label: "Ground", value: c.ground.name }] : []),
     ...(c.focus ? [{ icon: <LuTarget className="h-4 w-4" aria-hidden />, label: "Focus", value: c.focus }] : []),
     {
       icon: <LuLock className="h-4 w-4" aria-hidden />,
@@ -154,10 +157,29 @@ export function AboutPanel({ community: c }: { community: ApiCommunityDetail }) 
   ];
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6">
-      <section className="rounded-xl border border-[var(--rd-line)] bg-white p-4 sm:p-6">
-        <h2 className="text-[15px] font-semibold">Description</h2>
-        <p className="mt-2 whitespace-pre-wrap break-words text-[14px] leading-6 text-[var(--rd-text)]">{c.description}</p>
-      </section>
+      <div className="min-w-0 space-y-4 lg:space-y-6">
+        <section className="rounded-xl border border-[var(--rd-line)] bg-white p-4 sm:p-6">
+          <h2 className="text-[15px] font-semibold">Description</h2>
+          <p className="mt-2 whitespace-pre-wrap break-words text-[14px] leading-6 text-[var(--rd-text)]">{c.description}</p>
+        </section>
+        <section aria-labelledby="where-we-run" className="rounded-xl border border-[var(--rd-line)] bg-white p-4 sm:p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="where-we-run" className="text-[15px] font-semibold">Where we run</h2>
+            {manager ? (
+              <Link href={`${manageHref(c.id, "settings")}#ground`} className="text-[13px] font-medium text-[var(--rd-accent)] hover:underline">
+                {c.ground ? "Edit ground" : "Add the ground"}
+              </Link>
+            ) : null}
+          </div>
+          <div className="mt-3">
+            {c.ground ? (
+              <GroundCard ground={c.ground} />
+            ) : (
+              <p className="text-[13px] text-[var(--rd-mute)]">{manager ? "You have not added where the group runs yet." : "The organisers have not added where the group runs yet."}</p>
+            )}
+          </div>
+        </section>
+      </div>
       <section className="rounded-xl border border-[var(--rd-line)] bg-white p-4 sm:p-6">
         <h2 className="text-[15px] font-semibold">Details</h2>
         <dl className="mt-3 space-y-3">
