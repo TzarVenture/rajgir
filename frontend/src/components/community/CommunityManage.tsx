@@ -17,6 +17,7 @@ import {
 import ConfirmDialog from "@/components/chat/ConfirmDialog";
 import { InfoFields, infoError, type InfoValues } from "@/components/community/CommunityForm";
 import { CommunityHeader, CommunityTabs, MAX_LIMIT, accountRole, manageHref, plural, profileHref } from "@/components/community/CommunityParts";
+import { GroundFields, fromDraft, groundError, sameGround, toDraft, type GroundDraft } from "@/components/community/Grounds";
 import RunnerPicker from "@/components/community/RunnerPicker";
 import { useCommunityLive } from "@/components/community/useCommunityLive";
 import {
@@ -436,6 +437,7 @@ function SettingsPanel({ community: c }: { community: ApiCommunityDetail }) {
         <ul className="sticky top-24 space-y-1 text-[14px]">
           {[
             ["group-info", "Group info"],
+            ["ground", "Where you run"],
             ...(isOwner ? [["privacy", "Privacy & permissions"], ["limit", "Member limit"], ["danger", "Delete community"]] : []),
           ].map(([id, label]) => (
             <li key={id}>
@@ -451,6 +453,9 @@ function SettingsPanel({ community: c }: { community: ApiCommunityDetail }) {
         <div id="group-info" className="scroll-mt-24">
           <GroupInfoSettings community={c} />
         </div>
+        <div id="ground" className="scroll-mt-24">
+          <GroundSettings community={c} />
+        </div>
         {isOwner ? (
           <>
             <div id="privacy" className="scroll-mt-24">
@@ -464,10 +469,61 @@ function SettingsPanel({ community: c }: { community: ApiCommunityDetail }) {
             </div>
           </>
         ) : (
-          <Alert tone="info">As an admin you can edit the group info. Only the owner changes privacy, who can send messages, the member limit, or deletes the community.</Alert>
+          <Alert tone="info">As an admin you can edit the group info and the ground where the group runs. Only the owner changes privacy, who can send messages, the member limit, or deletes the community.</Alert>
         )}
       </div>
     </div>
+  );
+}
+
+/** The ground where the group runs (one per community); owner and admins. */
+function GroundSettings({ community: c }: { community: ApiCommunityDetail }) {
+  const router = useRouter();
+  const [initial, setInitial] = useState<GroundDraft>(() => toDraft(c.ground));
+  const [ground, setGround] = useState<GroundDraft>(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, startTransition] = useTransition();
+  const dirty = !sameGround(ground, initial);
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const problem = groundError(ground);
+    if (problem) return setError(problem);
+    setError(null);
+    setSaved(false);
+    startTransition(async () => {
+      const res = await updateCommunityAction(c.id, { ground: fromDraft(ground) });
+      if (!res.success) return setError(res.error ?? "Could not save the ground.");
+      setInitial(ground);
+      setSaved(true);
+      router.refresh();
+    });
+  }
+
+  return (
+    <SettingsCard title="Where you run" description="The ground where the group runs. It is shown on the community page and in Discover.">
+      <form onSubmit={submit} noValidate>
+        {c.ground === null ? (
+          <div className="mb-3">
+            <Alert tone="warn">This community does not show where it runs yet. Add the ground so members know where to meet.</Alert>
+          </div>
+        ) : null}
+        <GroundFields
+          value={ground}
+          onChange={(v) => {
+            setGround(v);
+            setSaved(false);
+          }}
+          disabled={busy || c.frozen}
+        />
+        <div className="mt-3 space-y-2">
+          {error ? <Alert tone="bad">{error}</Alert> : null}
+          {saved && !dirty ? <Alert tone="good">Saved.</Alert> : null}
+        </div>
+        <SaveBar dirty={dirty && !c.frozen} busy={busy} onReset={() => setGround(initial)} label="Save ground" />
+      </form>
+    </SettingsCard>
   );
 }
 

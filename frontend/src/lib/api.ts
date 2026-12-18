@@ -1421,6 +1421,27 @@ export type ApiCommunityVisibility = "PUBLIC" | "PRIVATE";
 /** My role inside a community. */
 export type ApiCommunityRole = "OWNER" | "ADMIN" | "MEMBER";
 
+/** The place where a community runs, as the owner or an admin enters it. Only the name is required. */
+export interface ApiCommunityGroundInput {
+  name: string;
+  area?: string | null;
+  /** A Google Maps link (https). */
+  mapUrl?: string | null;
+  /** Usual run days and time. */
+  schedule?: string | null;
+  meetingNote?: string | null;
+}
+
+/** A community's saved ground. */
+export interface ApiCommunityGround {
+  id: string;
+  name: string;
+  area: string | null;
+  mapUrl: string | null;
+  schedule: string | null;
+  meetingNote: string | null;
+}
+
 /** What an owner (or admin, for the info fields) can set. */
 export interface ApiCommunityInput {
   name: string;
@@ -1432,6 +1453,8 @@ export interface ApiCommunityInput {
   adminsOnlyPost?: boolean;
   /** Create only: runners from my own roster to add (at least one for a private community). */
   memberIds?: string[];
+  /** Where the group runs: one ground (required when creating; on edit it replaces the ground). */
+  ground?: ApiCommunityGroundInput;
 }
 
 export interface ApiQuotaAppealView {
@@ -1491,6 +1514,8 @@ export interface ApiCommunity {
   city: string;
   focus: string | null;
   clubName: string;
+  /** Where the group runs. Null for older communities that have not added one yet. */
+  ground: ApiCommunityGround | null;
   visibility: ApiCommunityVisibility;
   memberCount: number;
   /** Seats, the owner included (100 unless an admin raised it). */
@@ -1523,6 +1548,8 @@ export interface ApiAdminCommunity {
   name: string;
   clubName: string;
   city: string;
+  /** Name of the ground where it runs, if one was added. */
+  groundName: string | null;
   visibility: ApiCommunityVisibility;
   memberCount: number;
   maxMembers: number;

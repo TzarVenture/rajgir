@@ -293,6 +293,25 @@ describe("community page (member-facing)", () => {
     assert.doesNotMatch(t, /Settings/);
   });
 
+  it("shows where the group runs: the ground on the community page, Discover and the owner's settings", async () => {
+    const { html } = await outsider.visit(OWNED);
+    const t = text(html);
+    assert.match(t, /Where we run/);
+    assert.match(t, /Rajgir Sports Complex/);
+    assert.match(t, /Near Venu Van gate/);
+    assert.match(t, /Sun 6:00 AM/);
+    assert.match(html, /href="https:\/\/maps\.app\.goo\.gl\/rajgir"[^>]*rel="noopener noreferrer nofollow"|rel="noopener noreferrer nofollow"[^>]*href="https:\/\/maps\.app\.goo\.gl\/rajgir"/);
+    assert.doesNotMatch(t, /Edit ground/); // only the owner and admins get the edit link
+    assert.match(text((await outsider.visit("/community")).html), /Rajgir Sports Complex, Rajgir/);
+    const settings = text((await owner.visit(`/dashboard/communities/${COMMUNITY_IDS.owned}?tab=settings`)).html);
+    assert.match(settings, /Where you run/);
+    assert.match(settings, /Save ground/);
+    assert.doesNotMatch(settings, /Add another ground/); // one ground per community
+    const create = text((await owner.visit("/dashboard/communities/new")).html);
+    assert.match(create, /Where you run/);
+    assert.doesNotMatch(create, /Add another ground/);
+  });
+
   it("an outsider can view a public community and ask to join, but a private one is not found", async () => {
     const t = text((await outsider.visit(OWNED)).html);
     assert.match(t, /Request to join/);

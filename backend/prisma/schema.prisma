@@ -1182,6 +1182,8 @@ model Community {
   members      CommunityMember[]
   joinRequests CommunityJoinRequest[]
   channel      ChatChannel?
+  /// Where the group runs: one ground, shown on the community page and in Discover.
+  ground       CommunityGround?
 
   @@index([ownerId])
   @@index([limitAppealStatus])
@@ -1206,6 +1208,27 @@ model CommunityOwnerQuota {
 
   @@index([appealStatus])
   @@map("community_owner_quotas")
+}
+
+/// The ground or place where a community runs (training ground, park, track). One per community; the owner and group admins edit it.
+model CommunityGround {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  communityId String    @unique @map("community_id") @db.Uuid
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  /// e.g. "Rajgir Sports Complex"
+  name        String    @db.VarChar(80)
+  /// Area or landmark, e.g. "Near Venu Van gate".
+  area        String?   @db.VarChar(120)
+  /// A Google Maps link (https only, checked by the API).
+  mapUrl      String?   @map("map_url") @db.VarChar(500)
+  /// Usual run days and time, e.g. "Sun 6:00 AM, Wed 6:30 AM".
+  schedule    String?   @db.VarChar(80)
+  /// Where exactly to meet, e.g. "Main gate, near the parking".
+  meetingNote String?   @map("meeting_note") @db.VarChar(200)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("community_grounds")
 }
 
 model CommunityMember {

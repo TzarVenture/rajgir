@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { LuInfo } from "react-icons/lu";
 import { createCommunityAction } from "@/app/actions/community";
 import type { ApiCommunityVisibility, ApiEligibleCommunityRunner } from "@/lib/api";
+import { GroundFields, emptyGround, fromDraft, groundError, type GroundDraft } from "@/components/community/Grounds";
 import RunnerPicker from "@/components/community/RunnerPicker";
 import { Alert, ChoiceCards, Field, POSTING_OPTIONS, VISIBILITY_OPTIONS, field, primary, secondary, textarea } from "@/components/community/ui";
 
@@ -62,10 +63,11 @@ function Section({ title, description, children }: { title: string; description?
 /** A new community's seats, the owner included. */
 const NEW_COMMUNITY_SEATS = 100;
 
-/** Create a community: group info, who can join, who is in it (picked from the roster), who can send messages. */
+/** Create a community: group info, where it runs, who can join, who is in it (picked from the roster), who can send messages. */
 export default function CreateCommunityForm({ orgLabel, runners }: { orgLabel: string; runners: ApiEligibleCommunityRunner[] }) {
   const router = useRouter();
   const [info, setInfo] = useState<InfoValues>({ name: "", city: "", focus: "", description: "" });
+  const [ground, setGround] = useState<GroundDraft>(emptyGround);
   const [visibility, setVisibility] = useState<ApiCommunityVisibility>("PUBLIC");
   const [adminsOnlyPost, setAdminsOnlyPost] = useState(false);
   const [members, setMembers] = useState<Set<string>>(new Set());
@@ -78,6 +80,8 @@ export default function CreateCommunityForm({ orgLabel, runners }: { orgLabel: s
     e.preventDefault();
     const problem = infoError(info);
     if (problem) return setError(problem);
+    const groundProblem = groundError(ground);
+    if (groundProblem) return setError(groundProblem);
     if (needsMembers) return setError("A private community needs at least one of your registered runners. Pick them under Members.");
     if (members.size > seats) return setError(`A new community holds ${NEW_COMMUNITY_SEATS} members, you included: select at most ${seats} runners.`);
     setError(null);
@@ -90,6 +94,7 @@ export default function CreateCommunityForm({ orgLabel, runners }: { orgLabel: s
         visibility,
         adminsOnlyPost,
         memberIds: [...members],
+        ground: fromDraft(ground),
       });
       if (!res.success || !res.data) return setError(res.error ?? "Could not create the community.");
       router.push(`/dashboard/communities/${res.data.id}?created=1&added=${res.data.added}`);
@@ -107,6 +112,10 @@ export default function CreateCommunityForm({ orgLabel, runners }: { orgLabel: s
 
       <Section title="Group info" description="Members and people browsing Discover see this.">
         <InfoFields value={info} onChange={setInfo} disabled={busy} />
+      </Section>
+
+      <Section title="Where you run" description="The ground where your group runs. Members and people browsing Discover see it; add a Google Maps link so they can get directions.">
+        <GroundFields value={ground} onChange={setGround} disabled={busy} />
       </Section>
 
       <Section title="Privacy" description="You can change this later in Settings.">

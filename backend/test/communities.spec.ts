@@ -22,7 +22,7 @@ const setup = () => {
   const communities = new CommunitiesService(db as unknown as PrismaService, gateway, bell.asService());
   const chat = new ChatService(db as unknown as PrismaService, new FakeNotifications().asService());
   const captain = db.addCaptain('Chitra');
-  const input = { name: 'Rajgir Road Runners', description: 'Weekend long runs and race-day support.', city: 'Patna', focus: 'Marathon' };
+  const input = { name: 'Rajgir Road Runners', description: 'Weekend long runs and race-day support.', city: 'Patna', focus: 'Marathon', ground: { name: 'Gandhi Maidan', area: 'North gate', schedule: 'Sun 6 AM' } };
   return { db, communities, chat, captain, input, subscribed, unsubscribed, notified, bell };
 };
 
@@ -602,5 +602,57 @@ describe('communities: member limit request changes', () => {
     assert.equal((await communities.withdrawLimitAppeal(captain.id, made.id)).limitAppeal?.status, 'NONE');
     await assert.rejects(communities.withdrawLimitAppeal(captain.id, made.id), NotFoundException);
     assert.equal((await communities.adminList({ filter: 'appeals' })).pendingAppeals, 0);
+  });
+});
+
+describe('communities: where the group runs (ground)', () => {
+  it('saves the ground at creation and shows it to visitors, in Discover and to admins', async () => {
+    const { db, communities, captain, input } = setup();
+    const made = await communities.create(captain.id, {
+      ...input,
+      ground: { name: 'Patliputra Stadium', area: 'North gate', mapUrl: 'https://maps.app.goo.gl/abc123', schedule: 'Sun 6 AM', meetingNote: 'Near the statue' },
+    });
+    assert.deepEqual(made.ground && { ...made.ground, id: 'x' }, { id: 'x', name: 'Patliputra Stadium', area: 'North gate', mapUrl: 'https://maps.app.goo.gl/abc123', schedule: 'Sun 6 AM', meetingNote: 'Near the statue' });
+
+    const visitor = db.addUser('Dev');
+    assert.equal((await communities.detail(visitor.id, made.id)).ground?.name, 'Patliputra Stadium');
+    // Discover search finds the community by its ground's name or area.
+    assert.deepEqual((await communities.list(visitor.id, 'patliputra')).communities.map((c) => c.id), [made.id]);
+    assert.deepEqual((await communities.list(visitor.id, 'north gate')).communities.map((c) => c.id), [made.id]);
+    assert.equal((await communities.list(visitor.id, 'nowhere stadium')).communities.length, 0);
+    assert.equal((await communities.adminList({ q: 'patliputra' })).communities[0].groundName, 'Patliputra Stadium');
+  });
+
+  it('the owner and group admins change the ground (still one); a plain member cannot; other info is untouched', async () => {
+    const { db, communities, captain, input } = setup();
+    const a = db.addManaged('Asha', captain.id);
+    const b = db.addManaged('Bina', captain.id);
+    const made = await communities.create(captain.id, { ...input, memberIds: [a.id, b.id] });
+    await communities.setMemberRole(captain.id, made.id, a.id, 'ADMIN');
+
+    const byAdmin = await communities.update(a.id, made.id, { ground: { name: 'Rajgir Sports Complex', schedule: 'Wed 6:30 AM' } });
+    assert.deepEqual([byAdmin.ground?.name, byAdmin.ground?.schedule, byAdmin.ground?.area], ['Rajgir Sports Complex', 'Wed 6:30 AM', null]);
+    assert.equal(byAdmin.name, input.name);
+    assert.equal(db.grounds.filter((g) => g.communityId === made.id).length, 1); // replaced, not added
+
+    assert.equal((await communities.update(captain.id, made.id, { ground: { name: 'Venu Van' } })).ground?.name, 'Venu Van');
+    await assert.rejects(communities.update(b.id, made.id, { ground: { name: 'My park' } }), NotFoundException);
+    // Renaming alone keeps the ground.
+    assert.equal((await communities.update(captain.id, made.id, { name: 'Renamed Runners' })).ground?.name, 'Venu Van');
+  });
+
+  it('an older community without a ground gets its first one through Settings', async () => {
+    const { db, communities, captain, input } = setup();
+    const made = await communities.create(captain.id, input);
+    db.grounds = []; // as if created before grounds existed
+    assert.equal((await communities.detail(captain.id, made.id)).ground, null);
+    assert.equal((await communities.update(captain.id, made.id, { ground: { name: 'Gandhi Maidan' } })).ground?.name, 'Gandhi Maidan');
+  });
+
+  it('the ground cannot be changed while the community is frozen', async () => {
+    const { communities, captain, input } = setup();
+    const made = await communities.create(captain.id, input);
+    await communities.setFrozen(made.id, true, 'Spam', staff);
+    await assert.rejects(communities.update(captain.id, made.id, { ground: { name: 'Elsewhere' } }), ForbiddenException);
   });
 });

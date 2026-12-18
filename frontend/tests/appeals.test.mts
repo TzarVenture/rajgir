@@ -41,7 +41,7 @@ describe("admin appeals", () => {
 
     const rows = memberLimitRows([
       {
-        id: "k1", name: "Night Runners", clubName: "Road Runners", city: "Patna", visibility: "PRIVATE", memberCount: 100, maxMembers: 100,
+        id: "k1", name: "Night Runners", clubName: "Road Runners", city: "Patna", groundName: null, visibility: "PRIVATE", memberCount: 100, maxMembers: 100,
         owner: { id: "u1", name: "Chitra", email: "c@example.com", role: "TEAM_CAPTAIN" }, frozenAt: null, frozenReason: null, deletedAt: null, createdAt: "2026-12-01T00:00:00Z",
         limitAppeal: { status: "NONE", requested: null, reason: null, submittedAt: null, decidedAt: null },
       },

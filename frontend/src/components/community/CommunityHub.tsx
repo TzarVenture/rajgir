@@ -132,7 +132,7 @@ export default function CommunityHub({ communities, mine, canCreate, error, quer
                 type="search"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                placeholder="Search by name, organization or city"
+                placeholder="Search by name, organization, city or ground"
                 maxLength={60}
                 className={`${field} !rounded-full !pl-10 ${searchText ? "!pr-9" : ""}`}
               />
@@ -227,8 +227,9 @@ function CommunityRow({ community: c, children }: { community: ApiCommunity; chi
             {c.description ? <span className="text-[var(--rd-mute)]"> · {c.description}</span> : null}
           </p>
           <p className="mt-1 flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[12px] text-[var(--rd-mute)]">
-            <span className="inline-flex items-center gap-1">
-              <LuMapPin className="h-3.5 w-3.5" aria-hidden /> {c.city}
+            <span className="inline-flex min-w-0 items-center gap-1" title={c.ground ? `Runs at: ${c.ground.name}` : undefined}>
+              <LuMapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span className="truncate">{c.ground ? `${c.ground.name}, ${c.city}` : c.city}</span>
             </span>
             <span className="inline-flex items-center gap-1" title="Members / member limit">
               <LuUsers className="h-3.5 w-3.5" aria-hidden /> {c.memberCount} / {c.maxMembers} members
