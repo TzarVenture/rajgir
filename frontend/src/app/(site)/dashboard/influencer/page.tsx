@@ -141,33 +141,6 @@ export default async function InfluencerDashboard() {
                 </p>
               </div>
             </div>
-
-            {/* Quick Actions Bar */}
-            <div className="flex flex-wrap items-center gap-2 border-t border-charcoal-100 pt-4 lg:border-t-0 lg:pt-0">
-              <Link
-                href="/dashboard/influencer/pass"
-                className="inline-flex min-h-11 items-center gap-2 rounded-btn bg-brand-red px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-2xs hover:bg-brand-red-dark transition-colors"
-              >
-                <LuIdCard className="h-4 w-4" />
-                <span>Media Pass</span>
-              </Link>
-
-              <Link
-                href="/dashboard/influencer/brand-kit"
-                className="inline-flex min-h-11 items-center gap-2 rounded-btn border border-charcoal-300 bg-white px-4 py-2.5 text-xs sm:text-sm font-semibold text-charcoal-700 hover:bg-charcoal-100 transition-colors"
-              >
-                <LuSparkles className="h-4 w-4 text-brand-red" />
-                <span>Brand Kit & Promo</span>
-              </Link>
-
-              <Link
-                href="/dashboard/influencer/deliverables"
-                className="inline-flex min-h-11 items-center gap-2 rounded-btn border border-charcoal-300 bg-white px-4 py-2.5 text-xs sm:text-sm font-semibold text-charcoal-700 hover:bg-charcoal-100 transition-colors"
-              >
-                <LuClipboardCheck className="h-4 w-4" />
-                <span>Deliverables</span>
-              </Link>
-            </div>
           </div>
         </div>
       </Card>
@@ -240,15 +213,6 @@ export default async function InfluencerDashboard() {
           <SectionCard
             title="Agreed Campaign Deliverables"
             description="Track your video and reel submissions for the Rajgir Marathon 2027 campaign."
-            tag={
-              <Link
-                href="/dashboard/influencer/deliverables"
-                className="text-xs font-semibold text-brand-red hover:underline flex items-center gap-1"
-              >
-                <span>Full Deliverables Hub</span>
-                <LuArrowUpRight className="h-3.5 w-3.5" />
-              </Link>
-            }
           >
             <div className="space-y-3">
               {deliverablesList.map((item, idx) => (

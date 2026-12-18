@@ -48,102 +48,44 @@ const live = (href: string, label: string, icon: NavIconKey, groupName: string, 
 });
 
 function runner(): DashNavItem[] {
-  const g = (n: string) => group("runner", n);
   return [
     live("/dashboard/runner", "Overview", "overview", "Overview"),
-    ...g("My Race")([["registrations", "My Registrations", "registration", "All your registrations and their status."]]),
+    live("/dashboard/runner/race", "My Races & Payments", "registration", "My Race"),
     live("/dashboard/runner/bib", "Digital Bib Pass", "bib", "My Race"),
     live("/dashboard/runner/splits", "Race Status & Results", "splits", "My Race"),
-    ...g("My Race")([
-      ["leaderboard", "Leaderboard", "trophy", "Overall, category and friends leaderboards."],
-      ["past-events", "Past Events", "history", "Events you have run before."],
-      ["photos", "Race Photos", "photos", "Photos found by your bib number."],
-    ]),
     live("/dashboard/runner/invoice", "Certificates & Invoice", "invoice", "My Race", "partial"),
-    ...g("Training & Health")([["calendar", "Training Calendar", "calendar", "Weekly workouts and race countdown plan."]]),
     live("/dashboard/runner/training", "Training Plan", "training", "Training & Health", "partial"),
     live("/dashboard/runner/medical", "Medical Profile", "medical", "Training & Health"),
-    ...g("Training & Health")([["emergency-contacts", "Emergency Contacts", "sos", "People we call in an emergency."]]),
     live("/dashboard/communities", "My Communities", "community", "Community"),
-    ...g("Community")([
-      ["events", "Events", "calendar", "Community and club events near you.", "planned", "Phase 2"],
-      ["teams", "My Teams", "users", "Teams you captain or belong to.", "planned", "Phase 2"],
-      ["clubs", "Running Clubs", "community", "Clubs you belong to.", "planned", "Phase 2"],
-      ["friends", "Connections", "heart", "People you follow and who follow you.", "planned", "Phase 2"],
-      ["community", "Community Feed", "news", "Posts and updates from runners you follow.", "planned", "Phase 2"],
-      ["messages", "Messages", "messages", "Direct messages with other runners.", "planned", "Phase 2"],
-      ["achievements", "Achievements & Badges", "star", "Milestones and badges earned.", "planned", "Phase 2"],
-    ]),
-    ...g("Orders & Rewards")([
-      ["orders", "Orders", "orders", "Merchandise and add-on orders."],
-      ["bookings", "Bookings", "bookings", "Hotel and transport bookings."],
-      ["wallet", "Wallet", "wallet", "Credits, refunds and gift cards.", "planned", "Phase 2"],
-      ["rewards", "Rewards", "gift", "Loyalty points and rewards.", "planned", "Phase 2"],
-      ["wishlist", "Wishlist", "heart", "Saved products and packages.", "planned", "Phase 2"],
-    ]),
-    ...g("Account")([
-      ["notifications", "Notifications", "bell", "Alerts about your race, payments and bookings."],
-      ["downloads", "Downloads", "download", "Invoices, receipts, certificates and bib pass."],
-      ["settings", "Settings", "settings", "Language, notifications and privacy."],
-    ]),
+    live("/dashboard/notifications", "Notifications", "bell", "Account"),
     live("/dashboard/runner/profile", "My Running Profile", "profile", "Account"),
     live("/dashboard/runner/support", "Support Tickets", "help", "Account"),
   ];
 }
 
 function volunteer(): DashNavItem[] {
-  const g = (n: string) => group("volunteer", n);
   return [
     live("/dashboard/volunteer", "Overview", "overview", "Overview"),
     live("/dashboard/volunteer/application", "My Application", "registration", "Apply & Prepare"),
-    ...g("Apply & Prepare")([
-      ["opportunities", "Available Opportunities", "search", "Open roles and stations you can apply for."],
-      ["training", "Volunteer Training", "training", "Briefings and required modules."],
-    ]),
     live("/dashboard/volunteer/sop", "Field SOP Manual", "sop", "Apply & Prepare"),
-    ...g("Race-day Duty")([
-      ["tasks", "Assigned Duties", "checklist", "Your assigned station and tasks."],
-      ["schedule", "Event Schedule", "calendar", "Briefing, shifts and reporting times."],
-    ]),
     live("/dashboard/volunteer/shift", "Duty & Shift Control", "shift", "Race-day Duty"),
     live("/dashboard/volunteer/checklist", "Station Checklist", "checklist", "Race-day Duty"),
-    ...g("Race-day Duty")([
-      ["attendance", "Attendance", "check", "Check-in history and hours served."],
-      ["chat", "Live Chat", "chat", "Team chat with your zone lead."],
-    ]),
     live("/dashboard/volunteer/incidents", "Incident Desk", "incidents", "Safety"),
-    ...g("Safety")([["alerts", "Emergency Alerts", "sos", "Broadcast alerts from race control."]]),
-    ...g("Recognition")([
-      ["certificates", "Certificates", "certificate", "Volunteer certificate after verified hours."],
-      ["ratings", "Ratings & Feedback", "star", "Feedback from zone leads.", "planned", "Phase 2"],
-    ]),
     live("/dashboard/volunteer/badge", "Accreditation Badge", "badge", "Account"),
-    ...g("Account")([["notifications", "Notifications", "bell", "Announcements and assignment changes."]]),
+    live("/dashboard/notifications", "Notifications", "bell", "Account"),
     live("/dashboard/volunteer/profile", "Profile & Account", "profile", "Account"),
     live("/dashboard/volunteer/support", "Support & Helpdesk", "help", "Account"),
   ];
 }
 
 function influencer(): DashNavItem[] {
-  const g = (n: string) => group("influencer", n);
   return [
     live("/dashboard/influencer", "Overview", "overview", "Overview"),
     live("/dashboard/influencer/application", "My Application", "registration", "Campaigns"),
-    ...g("Campaigns")([
-      ["campaigns", "Campaign Requests", "media", "Brand and organizer campaign invitations."],
-      ["social-posts", "Social Posts", "link", "Track your published posts."],
-    ]),
     live("/dashboard/influencer/deliverables", "Campaign Deliverables", "deliverables", "Campaigns"),
     live("/dashboard/influencer/pass", "Media Accreditation Pass", "pass", "Campaigns"),
     live("/dashboard/influencer/brand-kit", "Brand Kit & Promo Code", "brand", "Assets"),
-    ...g("Assets")([["media-library", "Media Library", "photos", "Photos, videos and brand assets to use."]]),
-    ...g("Performance")([
-      ["referrals", "Referral Links", "link", "Your tracked links and codes."],
-      ["analytics", "Analytics", "chart", "Clicks, signups and engagement."],
-      ["reports", "Performance Reports", "spreadsheet", "Campaign reports for brands."],
-      ["payments", "Payments", "payment", "Earnings and payouts."],
-    ]),
-    ...g("Account")([["notifications", "Notifications", "bell", "Campaign and payment alerts."]]),
+    live("/dashboard/notifications", "Notifications", "bell", "Account"),
     live("/dashboard/influencer/profile", "Profile & Account", "profile", "Account"),
     live("/dashboard/influencer/support", "PR & Media Helpdesk", "help", "Account"),
   ];

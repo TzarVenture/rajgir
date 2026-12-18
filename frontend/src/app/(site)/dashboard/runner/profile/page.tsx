@@ -44,13 +44,6 @@ export default async function RunnerProfilePage() {
       {/* Page Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-charcoal-200 pb-5">
         <div>
-          <Link
-            href="/dashboard/runner"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-charcoal-600 hover:text-brand-red transition-colors mb-2"
-          >
-            <LuArrowLeft className="h-3.5 w-3.5" aria-hidden />
-            <span>Back to Overview Hub</span>
-          </Link>
           <h1 className="font-barlow text-2xl sm:text-3xl font-bold text-charcoal-900 flex items-center gap-2.5">
             <LuUserRound className="h-7 w-7 text-brand-red" aria-hidden />
             <span>Runner Profile & Account Settings</span>

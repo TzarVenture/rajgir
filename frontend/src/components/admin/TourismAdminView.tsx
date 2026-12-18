@@ -87,11 +87,7 @@ export function TourismAdminView({
       <div>
         <h1 className="font-barlow text-2xl font-bold text-charcoal-900 sm:text-3xl">Tourism</h1>
         <p className="mt-1 text-sm text-charcoal-600">
-          Approve partner packages before they appear on the public Tourism page, and oversee guest bookings and refunds. Partner accounts themselves are approved under{" "}
-          <Link href="/admin/partners" className="font-semibold text-brand-red hover:underline">
-            Partners &amp; Groups
-          </Link>
-          .
+          Approve partner packages before they appear on the public Tourism page, and oversee guest bookings and refunds.
         </p>
       </div>
 

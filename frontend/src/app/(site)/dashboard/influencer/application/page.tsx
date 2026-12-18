@@ -46,16 +46,8 @@ export default async function InfluencerApplicationPage() {
 
   return (
     <div className="space-y-6 max-w-6xl">
-      {/* ---------- Clean Breadcrumbs & Header ---------- */}
+      {/* ---------- Clean Header ---------- */}
       <div>
-        <nav className="mb-2 flex items-center gap-2 text-xs font-semibold text-charcoal-500">
-          <Link href="/dashboard/influencer" className="flex items-center gap-1 hover:text-brand-red transition-colors">
-            <LuArrowLeft className="h-3.5 w-3.5" />
-            <span>Influencer Hub</span>
-          </Link>
-          <span>/</span>
-          <span className="text-charcoal-900">My Proposal</span>
-        </nav>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h1 className="font-barlow text-2xl sm:text-3xl font-bold text-charcoal-900 tracking-tight">
