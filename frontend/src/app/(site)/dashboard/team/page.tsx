@@ -1,8 +1,12 @@
-import Link from "next/link";
 import { LuHash, LuMapPin, LuShieldCheck, LuUsers } from "react-icons/lu";
 import { requireGroupDashboard } from "@/lib/groupPartnerData";
 import { DashboardHeading, DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
-import { Badge, StatCard, buttonClasses } from "@/components/ui";
+import {
+  MiniDonutChart,
+  ProgressBarCard,
+  QuickActionsCard,
+} from "@/components/dashboard/overview/OverviewWidgets";
+import { Badge, StatCard } from "@/components/ui";
 
 export const metadata = {
   title: "Team & Running Club Dashboard | Rajgir Marathon 2027",
@@ -11,6 +15,7 @@ export const metadata = {
 export default async function TeamOverviewPage() {
   const data = await requireGroupDashboard("TEAM_CAPTAIN");
   const p = data.profile;
+  const est = Number(p.estimatedMembers) || 0;
 
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -23,17 +28,11 @@ export default async function TeamOverviewPage() {
         }
         title={String(p.teamName ?? "Your Running Club")}
         subtitle={`Captain: ${data.identity.fullName} • ${data.identity.email} • ${data.identity.phone || "No phone"}`}
-        actions={
-          <Link href="/dashboard/team/roster" className={buttonClasses({ variant: "primary", size: "md" })}>
-            <LuUsers className="h-4 w-4" aria-hidden />
-            Manage Squad &amp; Add Runners
-          </Link>
-        }
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Team Join Code" value={String(p.teamJoinCode ?? "—")} hint="Share with self-registering runners" icon={LuHash} />
-        <StatCard label="Runners Registered" value={`${data.quota.used} / ${data.quota.maxRunnerQuota}`} hint={`${data.quota.remaining} slots remaining`} icon={LuUsers} />
+        <StatCard label="Runners Registered" value={`${data.quota.used}`} hint={`${data.quota.remaining} slots left`} icon={LuUsers} />
         <StatCard label="City" value={String(p.city ?? "Rajgir")} hint="Home club base" icon={LuMapPin} />
         <StatCard
           label="Quota Appeal"
@@ -43,14 +42,35 @@ export default async function TeamOverviewPage() {
         />
       </div>
 
-      <SectionCard
-        title="Club Details"
-        tag={
-          <Link href="/dashboard/team/profile" className={buttonClasses({ variant: "secondary", size: "sm" })}>
-            Edit Club Profile
-          </Link>
-        }
-      >
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <ProgressBarCard
+          title="Squad Quota Utilization"
+          value={data.quota.used}
+          max={data.quota.maxRunnerQuota}
+          color="#e31b23"
+          subtitle={est > 0 ? `Target contingent size: ${est} members` : "Add runners from the Squad Roster tab"}
+        />
+
+        <MiniDonutChart
+          title="Quota Breakdown"
+          centerLabel="Slots"
+          data={[
+            { label: "Registered runners", value: data.quota.used, color: "#e31b23" },
+            { label: "Remaining slots", value: data.quota.remaining, color: "#e6e6eb" },
+          ]}
+        />
+      </div>
+
+      <QuickActionsCard
+        actions={[
+          { label: "Manage Squad Roster", description: "Add or track runners in your club", href: "/dashboard/team/roster" },
+          { label: "Club Communities", description: "Coordinate runs & chats", href: "/dashboard/communities" },
+          { label: "Club Profile", description: "Update club details & photo", href: "/dashboard/team/profile" },
+          { label: "Notifications", description: "View alerts & broadcasts", href: "/dashboard/notifications" },
+        ]}
+      />
+
+      <SectionCard title="Club Details">
         <DetailList
           rows={[
             { label: "Team / Club Name", value: String(p.teamName ?? "—") },

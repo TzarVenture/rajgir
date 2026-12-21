@@ -58,7 +58,7 @@ export function AdminSectionView({
 function Section({ slug, data, currentUserId }: { slug: string; data: AdminSectionData; currentUserId: string }) {
   switch (slug) {
     case "dashboard":
-      return <DashboardSection overview={data.overview} runners={data.runners} />;
+      return <DashboardSection overview={data.overview} runners={data.runners} auditLogs={data.auditLogs} stalls={data.stalls} />;
     case "revenue":
       return <RevenueSection overview={data.overview} runners={data.runners} />;
     case "analytics":

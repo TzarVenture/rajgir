@@ -20,8 +20,9 @@ import {
 import { getInfluencerDashboardContext } from "@/lib/influencerDashboard";
 import { ActionItems, RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { Avatar } from "@/components/profile/Avatar";
-import { Badge, Card, Notice } from "@/components/ui";
+import { Badge, Card, Notice, StatCard } from "@/components/ui";
 import { DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
+import { ProgressBarCard, QuickActionsCard } from "@/components/dashboard/overview/OverviewWidgets";
 import { EVENT, formatDate, formatDateTime } from "@/lib/event";
 
 export const metadata = {
@@ -147,55 +148,49 @@ export default async function InfluencerDashboard() {
 
       {/* ---------- 4-Tile Creator Metrics Grid ---------- */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <ProfileTile
+        <StatCard
           label="Primary Channel"
           value={inf.primaryPlatform}
           icon={LuMegaphone}
-          hint={
-            <span className="font-mono text-xs text-charcoal-700 truncate block">
-              {inf.profileUrl.replace(/^https?:\/\/(www\.)?/, "")}
-            </span>
-          }
+          hint={inf.profileUrl.replace(/^https?:\/\/(www\.)?/, "")}
         />
-        <ProfileTile
+        <StatCard
           label="Audience Reach"
           value={inf.followerCount}
           icon={LuEye}
-          hint={
-            <span>
-              Engagement Rate: <strong>{inf.engagementRate || "4.5%"}</strong>
-            </span>
-          }
+          hint={`Engagement: ${inf.engagementRate || "4.5%"}`}
         />
-        <ProfileTile
+        <StatCard
           label="Media Pass Number"
-          value={
-            <span className="font-mono text-lg sm:text-xl text-brand-red">
-              {mediaPassNumber}
-            </span>
-          }
+          value={mediaPassNumber}
           icon={LuIdCard}
-          hint={
-            <span>
-              Status: <strong>{approved ? "VIP All-Access" : "Pending Clearance"}</strong>
-            </span>
-          }
+          hint={approved ? "VIP All-Access" : "Pending Clearance"}
         />
-        <ProfileTile
+        <StatCard
           label="Promo Discount Code"
-          value={
-            <span className="font-mono text-lg sm:text-xl text-brand-red">
-              {promoCode}
-            </span>
-          }
+          value={promoCode}
           icon={LuShare2}
-          hint={
-            <span>
-              Offers <strong>10% OFF</strong> for your community
-            </span>
-          }
+          hint="Offers 10% OFF for your community"
         />
       </div>
+
+      {/* ---------- Progress & Quick Actions ---------- */}
+      <ProgressBarCard
+        title="Deliverables Progress"
+        value={deliverablesList.filter((d) => d.status === "COMPLETED").length}
+        max={Math.max(1, deliverablesList.length)}
+        color="#e31b23"
+        subtitle="Completed campaign reels, shorts & recap posts"
+      />
+
+      <QuickActionsCard
+        actions={[
+          { label: "Submit Deliverables", description: "Post links for PR review", href: "/dashboard/influencer/deliverables" },
+          { label: "Brand Kit & Promo Code", description: "Copy referral link & assets", href: "/dashboard/influencer/brand-kit" },
+          { label: "Media Pass", description: "Access your QR press badge", href: "/dashboard/influencer/pass" },
+          { label: "PR Helpdesk", description: "Reach the media liaison team", href: "/dashboard/influencer/support" },
+        ]}
+      />
 
       {/* ---------- Two Column Section: Action Items + Campaign Snapshot ---------- */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

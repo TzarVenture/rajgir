@@ -1,8 +1,12 @@
-import Link from "next/link";
 import { LuGraduationCap, LuMapPin, LuShieldCheck, LuUsers } from "react-icons/lu";
 import { requireGroupDashboard } from "@/lib/groupPartnerData";
 import { DashboardHeading, DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
-import { Badge, StatCard, buttonClasses } from "@/components/ui";
+import {
+  MiniDonutChart,
+  ProgressBarCard,
+  QuickActionsCard,
+} from "@/components/dashboard/overview/OverviewWidgets";
+import { Badge, Notice, StatCard } from "@/components/ui";
 
 export const metadata = {
   title: "School & College Dashboard | Rajgir Marathon 2027",
@@ -23,29 +27,50 @@ export default async function SchoolOverviewPage() {
         }
         title={String(p.schoolName ?? "School Contingent")}
         subtitle={`Coordinator: ${data.identity.fullName} • ${data.identity.email}`}
-        actions={
-          <Link href="/dashboard/school/roster" className={buttonClasses({ variant: "primary", size: "md" })}>
-            <LuUsers className="h-4 w-4" aria-hidden />
-            Add Students (Manual / Excel)
-          </Link>
-        }
       />
 
+      {!p.parentalConsentAgreed ? (
+        <Notice tone="warning" title="Parental consent pending">
+          Complete the Consent &amp; Compliance verification for minor student runners before race day.
+        </Notice>
+      ) : null}
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Students Registered" value={`${data.quota.used} / ${data.quota.maxRunnerQuota}`} hint={`${data.quota.remaining} slots remaining`} icon={LuUsers} />
+        <StatCard label="Students Registered" value={String(data.quota.used)} hint={`${data.quota.remaining} slots remaining`} icon={LuUsers} />
         <StatCard label="Planned Contingent" value={String(p.estimatedStudents ?? "—")} hint={String(p.boardAffiliation ?? "CBSE / ICSE / State")} icon={LuGraduationCap} />
         <StatCard label="City" value={String(p.city ?? "Rajgir")} hint="Institution location" icon={LuMapPin} />
         <StatCard label="Parental Consent" value={p.parentalConsentAgreed ? "Verified" : "Pending"} hint="Required for minor runners" icon={LuShieldCheck} />
       </div>
 
-      <SectionCard
-        title="Institution Details"
-        tag={
-          <Link href="/dashboard/school/profile" className={buttonClasses({ variant: "secondary", size: "sm" })}>
-            Edit School Profile
-          </Link>
-        }
-      >
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <ProgressBarCard
+          title="Student Quota Utilization"
+          value={data.quota.used}
+          max={data.quota.maxRunnerQuota}
+          color="#137a45"
+          subtitle="Track registered students against your approved quota"
+        />
+
+        <MiniDonutChart
+          title="Contingent Quota Split"
+          centerLabel="Slots"
+          data={[
+            { label: "Registered students", value: data.quota.used, color: "#137a45" },
+            { label: "Available slots", value: data.quota.remaining, color: "#e6e6eb" },
+          ]}
+        />
+      </div>
+
+      <QuickActionsCard
+        actions={[
+          { label: "Student Roster", description: "Add students manually or via Excel", href: "/dashboard/school/roster" },
+          { label: "Consent & Compliance", description: "Review minor runner consents", href: "/dashboard/school/compliance" },
+          { label: "School Communities", description: "Manage student run groups", href: "/dashboard/communities" },
+          { label: "School Profile", description: "Update institution details", href: "/dashboard/school/profile" },
+        ]}
+      />
+
+      <SectionCard title="Institution Details">
         <DetailList
           rows={[
             { label: "School / College Name", value: String(p.schoolName ?? "—") },

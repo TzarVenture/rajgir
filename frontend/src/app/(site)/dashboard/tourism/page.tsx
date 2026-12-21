@@ -2,7 +2,8 @@ import Link from "next/link";
 import { LuCalendarCheck, LuHotel, LuInbox, LuMapPin, LuPackage } from "react-icons/lu";
 import { requirePartnerDashboard } from "@/lib/groupPartnerData";
 import { DashboardHeading, DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
-import { Badge, Notice, StatCard, buttonClasses } from "@/components/ui";
+import { MiniBarChart, MiniDonutChart, QuickActionsCard } from "@/components/dashboard/overview/OverviewWidgets";
+import { Badge, Notice, StatCard } from "@/components/ui";
 import type { BadgeTone } from "@/components/ui/Badge";
 import { api } from "@/lib/api";
 import { authContext } from "@/lib/auth/session";
@@ -42,18 +43,6 @@ export default async function TourismOverviewPage() {
         }
         title={String(p.businessName ?? "Hospitality Partner")}
         subtitle={`Manager: ${data.identity.fullName} • ${data.identity.email}`}
-        actions={
-          <>
-            <Link href="/dashboard/tourism/packages" className={buttonClasses({ variant: "primary", size: "md" })}>
-              <LuPackage className="h-4 w-4" aria-hidden />
-              Manage packages
-            </Link>
-            <Link href="/dashboard/tourism/bookings" className={buttonClasses({ variant: "secondary", size: "md" })}>
-              <LuInbox className="h-4 w-4" aria-hidden />
-              Booking requests{waiting ? ` (${waiting})` : ""}
-            </Link>
-          </>
-        }
       />
 
       {status.label !== "Approved" ? (
@@ -74,14 +63,38 @@ export default async function TourismOverviewPage() {
         <StatCard label="Location" value={String(p.location ?? "Rajgir")} hint={String(p.distanceFromStartLine || String(p.serviceType ?? ""))} icon={LuMapPin} />
       </div>
 
-      <SectionCard
-        title="Partner Profile"
-        tag={
-          <Link href="/dashboard/tourism/profile" className={buttonClasses({ variant: "secondary", size: "sm" })}>
-            Edit profile
-          </Link>
-        }
-      >
+      <div className="grid gap-6 lg:grid-cols-2">
+        <MiniBarChart
+          title="Package Status"
+          emptyText="No packages added yet."
+          data={[
+            { label: "Live packages", value: live, color: "#137a45" },
+            { label: "In review", value: inReview, color: "#c78a12" },
+            { label: "Other / draft", value: Math.max(0, (packages?.length ?? 0) - live - inReview), color: "#767684" },
+          ]}
+        />
+        <MiniDonutChart
+          title="Booking Pipeline"
+          centerLabel="Bookings"
+          emptyText="No booking requests yet."
+          data={[
+            { label: "Confirmed", value: confirmed, color: "#137a45" },
+            { label: "Awaiting reply", value: waiting, color: "#c78a12" },
+            { label: "Other", value: Math.max(0, (bookings?.length ?? 0) - confirmed - waiting), color: "#1f4fb5" },
+          ]}
+        />
+      </div>
+
+      <QuickActionsCard
+        actions={[
+          { label: "Manage Packages", description: "Create or update stays, tours & transfers", href: "/dashboard/tourism/packages" },
+          { label: "Booking Requests", description: waiting ? `${waiting} awaiting reply (48h window)` : "View guest reservations", href: "/dashboard/tourism/bookings" },
+          { label: "Partner Profile", description: "Update property details & photo", href: "/dashboard/tourism/profile" },
+          { label: "Partner Support", description: "Reach the hospitality desk", href: "/dashboard/tourism/support" },
+        ]}
+      />
+
+      <SectionCard title="Partner Profile">
         <DetailList
           rows={[
             { label: "Business / Property Name", value: String(p.businessName ?? "—") },

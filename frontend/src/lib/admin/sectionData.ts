@@ -139,7 +139,7 @@ const LABELS: Record<AdminDataKey, string> = {
 
 /** Which data each console section needs. Keys are the slugs in ADMIN_NAV. */
 export const SECTION_DATA: Record<string, AdminDataKey[]> = {
-  dashboard: ["overview", "runners"],
+  dashboard: ["overview", "runners", "auditLogs", "stalls"],
   "todays-registrations": ["runners"],
   revenue: ["overview", "runners"],
   "check-ins": ["runners"],

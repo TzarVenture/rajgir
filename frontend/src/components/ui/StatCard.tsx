@@ -1,8 +1,13 @@
 import type { ReactNode } from "react";
 import type { IconType } from "react-icons";
-import { Card } from "./Card";
+import { cn } from "./cn";
 
-/** Dashboard statistic: large Barlow Condensed value, supporting label, small icon. */
+/**
+ * Clean, responsive dashboard KPI / stat card.
+ * Automatically scales typography so short numbers feel bold and tabular
+ * while longer text values (tier names, industries, bands) wrap cleanly
+ * without overflowing or colliding with the icon.
+ */
 export function StatCard({
   label,
   value,
@@ -14,18 +19,38 @@ export function StatCard({
   icon?: IconType;
   hint?: string;
 }) {
+  const text = typeof value === "string" ? value.trim() : "";
+  const isNumericValue =
+    typeof value === "number" ||
+    (text.length > 0 && text.length <= 12 && /^[\d₹$,.\s/%+-]+$/.test(text));
+  const isLongText = typeof value === "string" && !isNumericValue;
+
   return (
-    <Card className="flex items-start justify-between gap-3">
-      <div className="min-w-0">
-        <p className="text-sm font-semibold text-charcoal-500">{label}</p>
-        <p className="mt-1 font-barlow text-4xl font-bold leading-none text-charcoal-900">{value}</p>
-        {hint ? <p className="mt-2 text-xs text-charcoal-500">{hint}</p> : null}
+    <div className="flex h-full min-w-0 flex-col justify-between rounded-xl border border-[#e6e6eb] bg-white p-4 shadow-[0_1px_2px_rgba(20,20,26,0.04)] transition-colors hover:border-[#d3d3dc] sm:p-5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 truncate text-[11px] font-semibold uppercase leading-4 tracking-[0.06em] text-[#6b7280]">
+          {label}
+        </p>
+        {Icon ? (
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#eeeef2] bg-[#f6f6f8] text-[#454552]">
+            <Icon className="h-4 w-4" aria-hidden />
+          </span>
+        ) : null}
       </div>
-      {Icon ? (
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-charcoal-100 text-charcoal-700">
-          <Icon className="h-5 w-5" aria-hidden />
-        </span>
-      ) : null}
-    </Card>
+
+      <div className="mt-3 min-w-0">
+        <p
+          className={cn(
+            "min-w-0 break-words text-[#14141a]",
+            isLongText
+              ? "text-[15px] font-semibold leading-snug sm:text-base"
+              : "text-2xl font-bold leading-tight tracking-tight tabular-nums sm:text-[28px]",
+          )}
+        >
+          {value}
+        </p>
+        {hint ? <p className="mt-1.5 text-xs leading-4 text-[#767684]">{hint}</p> : null}
+      </div>
+    </div>
   );
 }

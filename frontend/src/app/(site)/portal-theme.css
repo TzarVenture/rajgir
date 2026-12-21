@@ -124,13 +124,13 @@
   height: var(--pt-top-h);
   align-items: center;
   gap: 10px;
-  padding: 0 14px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--pt-rail-line);
 }
 .pt-rail__burger {
   display: inline-flex;
-  height: 36px;
-  width: 36px;
+  height: 40px;
+  width: 40px;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
@@ -189,7 +189,7 @@
   margin-top: 18px;
 }
 .pt-rail__label {
-  margin: 0 10px 6px;
+  margin: 0 12px 6px;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -200,7 +200,7 @@
 .pt-nav {
   position: relative;
   display: flex;
-  height: 38px;
+  height: 40px;
   align-items: center;
   gap: 12px;
   padding: 0 10px;
@@ -211,6 +211,9 @@
   text-decoration: none;
   white-space: nowrap;
   transition: background 0.15s, color 0.15s;
+}
+.pt-nav svg {
+  flex-shrink: 0;
 }
 .pt-nav:hover {
   background: var(--pt-rail-2);
@@ -225,8 +228,8 @@
   content: "";
   position: absolute;
   left: -12px;
-  top: 9px;
-  bottom: 9px;
+  top: 10px;
+  bottom: 10px;
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--pt-red);
@@ -606,26 +609,39 @@
     display: none;
   }
   .pt-app[data-desktop-open="false"] .pt-rail__foot {
-    padding: 12px 10px;
+    display: flex;
+    justify-content: center;
+    padding: 12px 0;
   }
   .pt-app[data-desktop-open="false"] .pt-rail__signout {
+    width: 44px;
+    height: 40px;
     justify-content: center;
     padding: 0;
+    margin: 0 auto;
   }
   .pt-app[data-desktop-open="false"] .pt-rail__scroll {
-    padding: 14px 10px;
+    padding: 14px 0;
+    scrollbar-width: none;
+  }
+  .pt-app[data-desktop-open="false"] .pt-rail__scroll::-webkit-scrollbar {
+    display: none;
   }
   .pt-app[data-desktop-open="false"] .pt-rail__group + .pt-rail__group {
-    margin-top: 10px;
-    padding-top: 10px;
+    margin: 12px 14px 0;
+    padding-top: 12px;
     border-top: 1px solid var(--pt-rail-line);
   }
   .pt-app[data-desktop-open="false"] .pt-nav {
+    width: 44px;
+    height: 40px;
+    margin: 0 auto;
     justify-content: center;
+    gap: 0;
     padding: 0;
   }
   .pt-app[data-desktop-open="false"] .pt-nav[aria-current="page"]::before {
-    left: -10px;
+    left: -14px;
   }
   .pt-mobile-only {
     display: none !important;
