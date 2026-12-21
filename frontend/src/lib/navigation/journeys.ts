@@ -144,7 +144,7 @@ export const JOURNEYS: Record<AudienceId, Journey> = {
       s("Register as a sponsor", "Brand and contact details.", "registration", "/register/sponsor", "live", "registered"),
       s("Approval", "Organizers review and confirm.", "check", "/dashboard", "live", "approved"),
       s("Contract & payment", "Invoice and payment.", "payment", "/dashboard/sponsor", "planned"),
-      s("Brand deliverables & passes", "Banners, passes and agreed deliverables.", "brand", "/dashboard/sponsor/deliverables", "live"),
+      s("Offers & giveaways", "Submit offers and runner giveaways for approval, and see your proposal.", "brand", "/dashboard/sponsor/deliverables", "live"),
       s("Visibility & analytics reports", "Impressions, leads and post-event report.", "chart", "/dashboard/sponsor", "planned"),
     ],
   },

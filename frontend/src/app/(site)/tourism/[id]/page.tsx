@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { LuCheck, LuMapPin, LuShieldCheck } from "react-icons/lu";
+import { LuArrowRight, LuCheck, LuMapPin } from "react-icons/lu";
 import SiteHeader from "@/components/layout/SiteHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
 import { Badge, Breadcrumb, Card, Notice } from "@/components/ui";
 import { BookingPanel } from "@/components/tourism/BookingPanel";
+import { TourismMap } from "@/components/tourism/TourismMap";
+import { AmenityList, RatingSummary, ReviewList, TrustBadge } from "@/components/tourism/TourismExtras";
 import { api } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth/session";
 import { formatDay, kindLabel, priceLine } from "@/lib/tourismPackages";
@@ -61,18 +64,26 @@ export default async function TourismPackagePage({ params }: { params: Promise<{
                   <div className="flex flex-wrap gap-1.5">
                     <Badge tone="heritage">{kindLabel(pkg.kind)}</Badge>
                     {pkg.runnerDiscountPct > 0 ? <Badge tone="success">{pkg.runnerDiscountPct}% off for runners</Badge> : null}
-                    <Badge tone="info">
-                      <LuShieldCheck className="h-3 w-3" aria-hidden /> Verified partner
-                    </Badge>
+                    <TrustBadge verified={pkg.partner.verified} />
                   </div>
                   <h1 className="mt-3 font-barlow text-3xl font-bold uppercase leading-tight text-charcoal-900 sm:text-4xl">{pkg.title}</h1>
                   <p className="mt-2 flex items-start gap-1.5 text-sm font-semibold text-charcoal-600">
                     <LuMapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-red" aria-hidden />
                     <span>
-                      {pkg.partner.businessName} · {pkg.partner.location}
-                      {pkg.partner.distanceFromStartLine ? ` · ${pkg.partner.distanceFromStartLine} from the start line` : ""}
+                      <Link href={`/tourism/hotel/${pkg.partner.id}`} className="underline-offset-2 hover:text-brand-red hover:underline">
+                        {pkg.partner.businessName}
+                      </Link>{" "}
+                      · {pkg.partner.location}
+                      {pkg.partner.distanceKm != null
+                        ? ` · about ${pkg.partner.distanceKm} km from the start line (straight line)`
+                        : pkg.partner.distanceFromStartLine
+                          ? ` · ${pkg.partner.distanceFromStartLine} from the start line`
+                          : ""}
                     </span>
                   </p>
+                  <div className="mt-2">
+                    <RatingSummary rating={pkg.rating} />
+                  </div>
                   <p className="mt-4 text-base font-medium text-charcoal-700">{pkg.summary}</p>
                   <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-charcoal-600">{pkg.description}</p>
                 </div>
@@ -90,6 +101,8 @@ export default async function TourismPackagePage({ params }: { params: Promise<{
                   </ul>
                 </Card>
               ) : null}
+
+              <AmenityList amenities={[...new Set([...(pkg.amenities ?? []), ...(pkg.partner.amenities ?? [])])]} />
 
               <Card>
                 <h2 className="text-base font-bold">Good to know</h2>
@@ -128,6 +141,29 @@ export default async function TourismPackagePage({ params }: { params: Promise<{
                 <h3 className="mt-5 text-sm font-bold">Cancellation policy</h3>
                 <p className="mt-1 whitespace-pre-line text-sm text-charcoal-600">{pkg.cancellationPolicy}</p>
               </Card>
+
+              {pkg.partner.latitude != null && pkg.partner.longitude != null ? (
+                <div>
+                  <TourismMap
+                    title={`Where ${pkg.partner.businessName} is`}
+                    height={300}
+                    pins={[
+                      { id: "start", latitude: pkg.startLine.latitude, longitude: pkg.startLine.longitude, label: `${pkg.startLine.name} (start / finish, approximate)`, kind: "start" },
+                      { id: pkg.partner.id, latitude: pkg.partner.latitude, longitude: pkg.partner.longitude, label: pkg.partner.businessName },
+                    ]}
+                  />
+                </div>
+              ) : null}
+
+              <ReviewList reviews={pkg.reviews ?? []} rating={pkg.rating} />
+
+              <Link
+                href={`/tourism/hotel/${pkg.partner.id}`}
+                className="flex items-center justify-between rounded-card border border-charcoal-200 bg-white p-4 text-sm font-semibold text-charcoal-800 hover:border-brand-red hover:text-brand-red"
+              >
+                <span>See all rooms and offers from {pkg.partner.businessName}</span>
+                <LuArrowRight className="h-4 w-4" aria-hidden />
+              </Link>
             </div>
 
             <div className="lg:sticky lg:top-24 lg:self-start">

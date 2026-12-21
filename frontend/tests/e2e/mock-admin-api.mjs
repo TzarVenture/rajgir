@@ -57,6 +57,52 @@ export function adminFixtures() {
       { id: "u-runner", firstName: "Meera", lastName: "Runner", email: "meera@example.com", phone: "9000000001", role: "RUNNER", status: "ACTIVE", registrationSource: "SELF_REGISTERED", createdAt: today },
     ],
     events: [{ id: "e1", distance: "21.1 KM", title: "Half Marathon", fee: 1400, minAge: 18, startTime: "05:30", cutoffMinutes: 210, capacity: 2500, isTimed: true, isActive: true }],
+    // Shape of GET /admin/payments/analytics (AdminService.getPaymentAnalytics), for the 12-month default range.
+    paymentAnalytics: {
+      range: { key: "12m", from: "2025-12-23", to: "2026-12-22", days: 365, timeZone: "Asia/Kolkata", previous: { from: "2024-12-23", to: "2025-12-22" } },
+      totals: { collected: 14200, captured: 12800, capturedCount: 9, gst: 1540, capturedExGst: 11260, organiserRevenue: 9800, organiserRevenueExGst: 8260, partnerPassThrough: 3000, refunded: 1400, refundedCount: 1, refundRatePct: 9.9, pending: 600, pendingCount: 1, transactions: 11 },
+      previous: { captured: 6400, capturedCount: 5, refunded: 0 },
+      change: { captured: 100, capturedCount: 80, refunded: null },
+      stats: { count: 9, mean: 1422.22, median: 900, modes: [900], modeCount: 5, min: 600, max: 5000, p25: 900, p75: 1400, p90: 2120, stdDev: 1301.4 },
+      series: {
+        daily: null,
+        weekly: [
+          { start: "2026-11-30", label: "W49 · 30 Nov", revenue: 5400, count: 5, refunded: 0 },
+          { start: "2026-12-07", label: "W50 · 7 Dec", revenue: 0, count: 0, refunded: 0 },
+          { start: "2026-12-14", label: "W51 · 14 Dec", revenue: 7400, count: 4, refunded: 1400 },
+        ],
+        monthly: [
+          { start: "2026-11-01", label: "Nov 2026", revenue: 3600, count: 3, refunded: 0 },
+          { start: "2026-12-01", label: "Dec 2026", revenue: 9200, count: 6, refunded: 1400 },
+        ],
+      },
+      bySource: [
+        { key: "EXPO_STALLS", label: "Expo stalls", amount: 5000, count: 1, share: 39.1 },
+        { key: "RACE_ENTRIES", label: "Race entries", amount: 4800, count: 6, share: 37.5 },
+        { key: "TOURISM", label: "Tourism (collected for partners)", amount: 3000, count: 2, share: 23.4 },
+      ],
+      byMethod: [
+        { label: "UPI", amount: 7800, count: 7, share: 60.9 },
+        { label: "Card", amount: 5000, count: 2, share: 39.1 },
+      ],
+      byCategory: [
+        { label: "10 KM", amount: 3600, count: 4, share: 28.1 },
+        { label: "21.1 KM", amount: 1200, count: 2, share: 9.4 },
+      ],
+      byStatus: [
+        { status: "CAPTURED", amount: 12800, count: 9 },
+        { status: "REFUNDED", amount: 1400, count: 1 },
+        { status: "PENDING", amount: 600, count: 1 },
+      ],
+      registrations: {
+        count: 6, net: 4800, gross: 5300, baseFees: 4900, addOns: 400, discounts: 500, averageNet: 800,
+        byCategory: [
+          { label: "10 KM", title: "10K Timed Run", count: 4, net: 3600, share: 75 },
+          { label: "21.1 KM", title: "Half Marathon", count: 2, net: 1200, share: 25 },
+        ],
+      },
+      generatedAt: "2026-12-21T12:00:00.000Z",
+    },
     payments: [{ id: "p1", registrationNumber: "RJG-2027-10K-1002", payerName: "Arjun Runner", payerEmail: "arjun@example.com", distance: "10 KM", amount: 1400, gstAmount: 0, method: "UPI", referenceCode: "UTR123", status: "CAPTURED", notes: null, createdAt: lastWeek }],
     media: [{ id: "m1", title: "Course map", category: "PHOTO", url: "https://example.com/map.jpg", caption: null, isPublished: true, createdAt: lastWeek }],
     cms: [{ id: "cb1", slug: "hero-announcement", title: "Homepage hero", section: "HOMEPAGE", content: "Registrations open", isPublished: true, updatedByEmail: "staff@example.com", updatedAt: lastWeek }],
@@ -90,6 +136,7 @@ const READS = {
   "/admin/users": "users",
   "/admin/events": "events",
   "/admin/payments": "payments",
+  "/admin/payments/analytics": "paymentAnalytics",
   "/admin/media": "media",
   "/admin/cms": "cms",
   "/admin/notifications": "notifications",
@@ -100,14 +147,16 @@ const READS = {
   "/admin/settings": "settings",
   "/admin/communities": () => ({ communities: [], total: 0, page: 1, totalPages: 1, pendingAppeals: 0 }),
   "/admin/communities/quota-appeals": (f) => ({ appeals: f.communityQuotaAppeals, pending: f.communityQuotaAppeals.filter((a) => a.appeal.status === "PENDING").length }),
-  "/admin/appeals/summary": () => ({ profiles: 2, runnerLimit: 2, communityLimit: 1, memberLimit: 0, lateEntry: 0, total: 5 }),
+  "/admin/sponsor-submissions": () => ({ offers: [], giveaways: [] }),
+  "/admin/appeals/summary": () => ({ profiles: 2, runnerLimit: 2, communityLimit: 1, memberLimit: 0, lateEntry: 0, volunteer: 0, sponsorOffers: 0, total: 5 }),
+  "/admin/volunteer-appeals": () => [],
 };
 
 export const ADMIN_READ_PATHS = Object.keys(READS);
 
 /**
  * Route handler for startMockApi({ routes }). `control.failing` is a Set of paths that answer 500,
- * `control.reads` records every admin GET path served.
+ * `control.reads` records every admin GET path served; `control.urls`, when given, the full URLs (with query).
  */
 export function adminRoutes(fixtures, control) {
   return ({ req, path, user, send }) => {
@@ -118,6 +167,7 @@ export function adminRoutes(fixtures, control) {
     }
     if (req.method !== "GET") return false;
     control.reads.push(path);
+    control.urls?.push(req.url);
     if (control.failing.has(path)) {
       send(500, { statusCode: 500, message: "Internal server error" });
       return true;

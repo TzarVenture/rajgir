@@ -123,7 +123,7 @@ const school = (): DashNavItem[] => [
 
 const sponsor = (): DashNavItem[] => [
   live(dashboardPathForRole("SPONSOR"), "Overview Hub", "overview", "Overview"),
-  live("/dashboard/sponsor/deliverables", "Brand Deliverables & Passes", "brand", "Sponsorship"),
+  live("/dashboard/sponsor/deliverables", "Offers & Giveaways", "brand", "Sponsorship"),
   live("/dashboard/sponsor/profile", "Brand Profile & Settings", "profile", "Sponsorship"),
 ];
 
@@ -141,6 +141,7 @@ const tourism = (): DashNavItem[] => [
   live(dashboardPathForRole("TOURISM_PARTNER"), "Overview Hub", "overview", "Overview"),
   live("/dashboard/tourism/packages", "Packages & Listings", "hotel", "Listings"),
   live("/dashboard/tourism/bookings", "Booking Requests", "bookings", "Listings"),
+  live("/dashboard/tourism/reviews", "Guest Reviews", "star", "Listings"),
   live("/dashboard/tourism/profile", "Partner Profile & Settings", "profile", "Listings"),
 ];
 
@@ -182,7 +183,7 @@ export const QUICK_ACTIONS: Record<DashRoleKey, Shortcut[]> = {
   team: [sc("Squad roster", "users", "/dashboard/team/roster"), sc("Club profile", "profile", "/dashboard/team/profile")],
   corporate: [sc("Employee roster", "users", "/dashboard/corporate/roster"), sc("GST & billing", "invoice", "/dashboard/corporate/billing"), sc("Company profile", "building", "/dashboard/corporate/profile")],
   school: [sc("Student roster", "users", "/dashboard/school/roster"), sc("Consent & compliance", "checklist", "/dashboard/school/compliance"), sc("School profile", "school", "/dashboard/school/profile")],
-  sponsor: [sc("Brand deliverables", "brand", "/dashboard/sponsor/deliverables"), sc("Brand profile", "profile", "/dashboard/sponsor/profile")],
+  sponsor: [sc("Offers & giveaways", "brand", "/dashboard/sponsor/deliverables"), sc("Brand profile", "profile", "/dashboard/sponsor/profile")],
   vendor: [sc("Stall & compliance", "store", "/dashboard/vendor/stall"), sc("Business profile", "profile", "/dashboard/vendor/profile")],
   tourism: [sc("Packages", "hotel", "/dashboard/tourism/packages"), sc("Booking requests", "bookings", "/dashboard/tourism/bookings"), sc("Partner profile", "profile", "/dashboard/tourism/profile")],
 };

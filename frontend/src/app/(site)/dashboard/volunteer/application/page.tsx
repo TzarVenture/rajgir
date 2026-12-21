@@ -112,7 +112,7 @@ export default async function VolunteerApplicationPage() {
               <p className="text-xs sm:text-sm text-red-900 leading-relaxed">
                 Your volunteer application was not accepted for <strong>{v.rolePreference}</strong>. Volunteer check-in, attendance, and station tools remain disabled. You can submit a re-appeal below for the organizing committee to review your application again.
               </p>
-              <VolunteerReappealButton className="pt-2" />
+              <VolunteerReappealButton className="pt-2" rejectionNote={v.rejectionNote} />
             </div>
           </div>
         </div>

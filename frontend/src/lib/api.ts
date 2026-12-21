@@ -302,6 +302,13 @@ export interface ApiVolunteer {
   dutyStatus: "OFF_DUTY" | "ON_DUTY" | "ON_BREAK";
   dutyStatusAt: string | null;
   checklist: Record<string, string> | null;
+  /** Latest rejection, and the reason the organisers gave (shown to the volunteer). */
+  rejectedAt?: string | null;
+  rejectionNote?: string | null;
+  /** Re-appeals after a rejection: how many, when the latest was sent, and why. */
+  reappealCount?: number;
+  reappealedAt?: string | null;
+  reappealReason?: string | null;
 }
 
 export interface ApiAttendance {
@@ -684,9 +691,33 @@ export const api = {
     packages: () => publicGet<ApiTourismPackage[]>("tourism/packages"),
     /** One package with places left per date (always fresh, it drives booking). */
     package: (id: string) => request<ApiTourismPackageDetail>(`tourism/packages/${encodeURIComponent(id)}`, { cache: "no-store" }),
+    /** A hotel / operator page: partner, its live offers (room types first) and reviews. */
+    partner: (id: string) => request<ApiTourismPartnerPage>(`tourism/partners/${encodeURIComponent(id)}`, { cache: "no-store" }),
+    /** Amenity list, document types and the (approximate) start line. */
+    meta: () => publicGet<ApiTourismMeta>("tourism/meta"),
 
     createBooking: (payload: ApiTourismBookingRequest, ctx: CallContext) => post<ApiTourismGuestBooking>("tourism/bookings", payload, ctx),
     myBookings: (ctx: CallContext) => get<ApiTourismGuestBooking[]>("tourism/bookings/me", ctx),
+    myBooking: (id: string, ctx: CallContext) => get<ApiTourismGuestBooking>(`tourism/bookings/${encodeURIComponent(id)}`, ctx),
+    reviewBooking: (id: string, payload: { rating: number; comment?: string }, ctx: CallContext) =>
+      post<ApiTourismOwnReview>(`tourism/bookings/${id}/review`, payload, ctx),
+
+    partnerDetails: (ctx: CallContext) => get<ApiTourismPartnerDetails>("tourism/partner/details", ctx),
+    updatePartnerDetails: (payload: { amenities?: string[]; latitude?: number | null; longitude?: number | null }, ctx: CallContext) =>
+      send<ApiTourismPartnerDetails>("PATCH", "tourism/partner/details", payload, ctx),
+    uploadPartnerDocument: (docType: string, form: FormData, ctx: CallContext) =>
+      request<ApiTourismPartnerDetails>(`tourism/partner/documents?type=${encodeURIComponent(docType)}`, {
+        method: "POST",
+        headers: contextHeaders(ctx),
+        body: form,
+        cache: "no-store",
+        signal: AbortSignal.timeout(60_000),
+      }),
+    removePartnerDocument: (docId: string, ctx: CallContext) =>
+      request<ApiTourismPartnerDetails>(`tourism/partner/documents/${docId}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+    requestVerification: (ctx: CallContext) => post<ApiTourismPartnerDetails>("tourism/partner/verification/request", {}, ctx),
+    partnerReviews: (ctx: CallContext) => get<{ average: number | null; count: number; reviews: ApiTourismManagedReview[] }>("tourism/partner/reviews", ctx),
+    replyToReview: (id: string, reply: string, ctx: CallContext) => post<ApiTourismOwnReview>(`tourism/partner/reviews/${id}/reply`, { reply }, ctx),
     cancelMyBooking: (id: string, note: string | undefined, ctx: CallContext) =>
       post<{ success: boolean; refundDue: boolean }>(`tourism/bookings/${id}/cancel`, note ? { note } : {}, ctx),
 
@@ -724,7 +755,17 @@ export const api = {
     featurePackage: (id: string, featured: boolean, ctx: CallContext) => post<ApiTourismOwnerPackage>(`admin/tourism/packages/${id}/feature`, { featured }, ctx),
     adminDeletePackage: (id: string, ctx: CallContext) =>
       request<{ success: boolean }>(`admin/tourism/packages/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    adminUpdatePackage: (id: string, payload: Partial<ApiTourismPackageInput> & { reason: string }, ctx: CallContext) =>
+      send<ApiTourismOwnerPackage>("PATCH", `admin/tourism/packages/${id}`, payload, ctx),
     adminBookings: (ctx: CallContext) => get<ApiTourismAdminBooking[]>("admin/tourism/bookings", ctx),
+    adminEditBooking: (id: string, payload: ApiTourismBookingEdit, ctx: CallContext) =>
+      send<ApiTourismAdminBooking>("PATCH", `admin/tourism/bookings/${id}`, payload, ctx),
+    adminPartners: (ctx: CallContext) => get<ApiTourismAdminPartner[]>("admin/tourism/partners", ctx),
+    adminVerifyPartner: (id: string, payload: { verified: boolean; note?: string }, ctx: CallContext) =>
+      post<{ success: boolean; state: string }>(`admin/tourism/partners/${id}/verification`, payload, ctx),
+    adminReviews: (ctx: CallContext) => get<ApiTourismManagedReview[]>("admin/tourism/reviews", ctx),
+    adminSetReviewHidden: (id: string, hidden: boolean, reason: string | undefined, ctx: CallContext) =>
+      post<{ success: boolean }>(`admin/tourism/reviews/${id}/visibility`, { hidden, ...(reason ? { reason } : {}) }, ctx),
     adminCancelBooking: (id: string, reason: string, ctx: CallContext) =>
       post<{ success: boolean; refundDue: boolean }>(`admin/tourism/bookings/${id}/cancel`, { reason }, ctx),
     markRefunded: (id: string, payload: { reference: string; note?: string }, ctx: CallContext) =>
@@ -828,7 +869,7 @@ export const api = {
       },
       ctx: CallContext
     ) => post<ApiIncident>("volunteers/me/incidents", payload, ctx),
-    reappeal: (ctx: CallContext) => post<ApiVolunteer>("volunteers/me/reappeal", {}, ctx),
+    reappeal: (reason: string, ctx: CallContext) => post<ApiVolunteer>("volunteers/me/reappeal", { reason }, ctx),
   },
 
   influencers: {
@@ -1014,8 +1055,11 @@ export const api = {
       get<{ total: number; count: number; volunteers: ApiVolunteer[] }>(`volunteers?limit=${limit}`, ctx),
     approveVolunteer: (id: string, ctx: CallContext) =>
       post<ApiVolunteer>(`volunteers/${id}/approve`, {}, ctx),
-    rejectVolunteer: (id: string, ctx: CallContext) =>
-      post<ApiVolunteer>(`volunteers/${id}/reject`, {}, ctx),
+    rejectVolunteer: (id: string, ctx: CallContext, note?: string) =>
+      post<ApiVolunteer>(`volunteers/${id}/reject`, note ? { note } : {}, ctx),
+    volunteerAppeals: (ctx: CallContext) => get<ApiAdminVolunteerAppeal[]>("admin/volunteer-appeals", ctx),
+    reviewVolunteerAppeal: (id: string, payload: { decision: "approve" | "reject"; note?: string }, ctx: CallContext) =>
+      post(`admin/volunteer-appeals/${id}/review`, payload, ctx),
     assignVolunteer: (
       id: string,
       payload: { assignedRole?: string; assignedStation?: string; assignedSector?: string; supervisorName?: string; supervisorPhone?: string },
@@ -1098,6 +1142,13 @@ export const api = {
     deleteEvent: (id: string, ctx: CallContext) =>
       request<{ success: boolean; id: string; distance: string }>(`admin/events/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
     payments: (ctx: CallContext, limit = 100) => get<ApiPaymentTransaction[]>(`admin/payments?limit=${limit}`, ctx),
+    /** Aggregated payment analytics for a preset range or a from/to pair (see lib/admin/analyticsRange). */
+    paymentAnalytics: (ctx: CallContext, query: AnalyticsRangeQuery = {}) => {
+      const qs = new URLSearchParams(
+        Object.entries(query).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+      ).toString();
+      return get<ApiPaymentAnalytics>(`admin/payments/analytics${qs ? `?${qs}` : ""}`, ctx);
+    },
     createPayment: (payload: Record<string, unknown>, ctx: CallContext) =>
       post<ApiPaymentTransaction>("admin/payments", payload, ctx),
     updatePaymentStatus: (id: string, status: "CAPTURED" | "PENDING" | "REFUNDED", ctx: CallContext) =>
@@ -1277,6 +1328,90 @@ export interface ApiPaymentTransaction {
   status: string;
   notes: string | null;
   createdAt: string;
+}
+
+/** Query of GET admin/payments/analytics: a preset, or a custom from/to pair (YYYY-MM-DD, India time). */
+export type AnalyticsRangePreset = "7d" | "30d" | "90d" | "12m" | "all";
+export interface AnalyticsRangeQuery {
+  range?: AnalyticsRangePreset;
+  from?: string;
+  to?: string;
+}
+
+export interface ApiAnalyticsPoint {
+  /** First day of the bucket (YYYY-MM-DD, India time). */
+  start: string;
+  label: string;
+  revenue: number;
+  count: number;
+  refunded: number;
+}
+
+export interface ApiAnalyticsSlice {
+  label: string;
+  amount: number;
+  count: number;
+  /** Share of captured revenue, in percent. */
+  share: number;
+}
+
+/** Response of GET admin/payments/analytics (backend: AdminService.getPaymentAnalytics). */
+export interface ApiPaymentAnalytics {
+  range: {
+    key: AnalyticsRangePreset | "custom";
+    from: string;
+    to: string;
+    days: number;
+    timeZone: string;
+    previous: { from: string; to: string } | null;
+  };
+  totals: {
+    collected: number;
+    captured: number;
+    capturedCount: number;
+    gst: number;
+    capturedExGst: number;
+    organiserRevenue: number;
+    organiserRevenueExGst: number;
+    partnerPassThrough: number;
+    refunded: number;
+    refundedCount: number;
+    refundRatePct: number;
+    pending: number;
+    pendingCount: number;
+    transactions: number;
+  };
+  previous: { captured: number; capturedCount: number; refunded: number } | null;
+  change: { captured: number | null; capturedCount: number | null; refunded: number | null };
+  stats: {
+    count: number;
+    mean: number;
+    median: number;
+    modes: number[];
+    modeCount: number;
+    min: number;
+    max: number;
+    p25: number;
+    p75: number;
+    p90: number;
+    stdDev: number;
+  };
+  series: { daily: ApiAnalyticsPoint[] | null; weekly: ApiAnalyticsPoint[]; monthly: ApiAnalyticsPoint[] };
+  bySource: Array<ApiAnalyticsSlice & { key: "RACE_ENTRIES" | "EXPO_STALLS" | "TOURISM" }>;
+  byMethod: ApiAnalyticsSlice[];
+  byCategory: ApiAnalyticsSlice[];
+  byStatus: Array<{ status: string; amount: number; count: number }>;
+  registrations: {
+    count: number;
+    net: number;
+    gross: number;
+    baseFees: number;
+    addOns: number;
+    discounts: number;
+    averageNet: number;
+    byCategory: Array<{ label: string; title: string | null; count: number; net: number; share: number }>;
+  };
+  generatedAt: string;
 }
 
 export interface ApiCmsBlock {
@@ -1496,6 +1631,8 @@ export interface ApiAppealsSummary {
   communityLimit: number;
   memberLimit: number;
   lateEntry: number;
+  volunteer: number;
+  sponsorOffers: number;
   total: number;
 }
 
@@ -1778,12 +1915,31 @@ export interface ApiAdminRunnerAppeal {
   usedAt: string | null;
 }
 
+/** A volunteer application re-appealed after a rejection (admin Appeals section). */
+export interface ApiAdminVolunteerAppeal {
+  id: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  rolePreference: string;
+  /** pending = waiting for a decision; approved / rejected = the latest decision. */
+  status: string;
+  reappealCount: number;
+  reappealReason: string | null;
+  reappealedAt: string | null;
+  rejectedAt: string | null;
+  rejectionNote: string | null;
+  firstSubmittedAt: string;
+}
+
 export interface ApiAdminApplications {
   corporates: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
   schools: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
   sponsors: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
   vendors: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
   tourism: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
+  teams?: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
 }
 
 export type SponsorSubmissionStatus = "PENDING" | "IN_DISCUSSION" | "APPROVED" | "REJECTED";
@@ -2110,7 +2266,7 @@ export interface ApiAdminPressRelease extends ApiAdminPressSummary {
 
 // ---------------------------------------------------------------- tourism marketplace
 
-export type ApiTourismKind = "STAY" | "PACKAGE" | "TRANSPORT" | "TOUR";
+export type ApiTourismKind = "STAY" | "PACKAGE" | "TRANSPORT" | "TOUR" | "OTHER";
 export type ApiTourismPackageStatus = "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "HIDDEN";
 export type ApiTourismBookingStatus =
   | "REQUESTED"
@@ -2122,12 +2278,108 @@ export type ApiTourismBookingStatus =
   | "CANCELLED"
   | "EXPIRED";
 
+export interface ApiTourismRating {
+  average: number | null;
+  count: number;
+}
+
 export interface ApiTourismPartnerPublic {
   id: string;
   businessName: string;
   serviceType: string;
   location: string;
   distanceFromStartLine: string | null;
+  amenities: string[];
+  latitude: number | null;
+  longitude: number | null;
+  /** Approximate straight-line km to the start line (from the partner's map pin). */
+  distanceKm: number | null;
+  verified: boolean;
+  rating: ApiTourismRating;
+}
+
+export interface ApiTourismStartLine {
+  name: string;
+  latitude: number;
+  longitude: number;
+  approximate: boolean;
+}
+
+export interface ApiTourismMeta {
+  startLine: ApiTourismStartLine;
+  amenities: string[];
+  documentTypes: string[];
+}
+
+export interface ApiTourismReview {
+  id: string;
+  authorName: string;
+  rating: number;
+  comment: string | null;
+  partnerReply: string | null;
+  partnerRepliedAt: string | null;
+  createdAt: string;
+}
+
+export interface ApiTourismOwnReview extends ApiTourismReview {
+  hidden: boolean;
+  hiddenReason: string | null;
+  updatedAt: string;
+}
+
+export interface ApiTourismManagedReview extends ApiTourismOwnReview {
+  packageId: string | null;
+  partnerId: string | null;
+  bookingReference: string | null;
+  packageTitle: string | null;
+  partnerName: string | null;
+  stayDate: string | null;
+}
+
+export interface ApiTourismDocument {
+  id: string;
+  docType: string;
+  contentType: string;
+  uploadedAt: string;
+}
+
+export interface ApiTourismVerification {
+  state: "VERIFIED" | "REQUESTED" | "NEEDS_CHANGES" | "NOT_REQUESTED";
+  verifiedAt: string | null;
+  requestedAt: string | null;
+  note: string | null;
+  documents: ApiTourismDocument[];
+}
+
+export interface ApiTourismPartnerDetails {
+  id: string;
+  businessName: string;
+  status: string;
+  amenities: string[];
+  latitude: number | null;
+  longitude: number | null;
+  distanceKm: number | null;
+  verification: ApiTourismVerification;
+}
+
+export interface ApiTourismAdminPartner {
+  id: string;
+  businessName: string;
+  serviceType: string;
+  location: string;
+  status: string;
+  submittedAt: string;
+  amenities: string[];
+  latitude: number | null;
+  longitude: number | null;
+  distanceKm: number | null;
+  contactName: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  accountSuspended: boolean;
+  packageCount: number;
+  bookingCount: number;
+  verification: ApiTourismVerification;
 }
 
 /** A package as the public sees it. Dates are YYYY-MM-DD (India). */
@@ -2148,6 +2400,8 @@ export interface ApiTourismPackage {
   availableFrom: string;
   availableTo: string;
   featured: boolean;
+  amenities: string[];
+  rating: ApiTourismRating;
   partner: ApiTourismPartnerPublic;
 }
 
@@ -2155,6 +2409,15 @@ export interface ApiTourismPackageDetail extends ApiTourismPackage {
   description: string;
   cancellationPolicy: string;
   availability: { date: string; remaining: number }[];
+  reviews: ApiTourismReview[];
+  startLine: ApiTourismStartLine;
+}
+
+export interface ApiTourismPartnerPage {
+  partner: ApiTourismPartnerPublic;
+  startLine: ApiTourismStartLine;
+  packages: ApiTourismPackage[];
+  reviews: ApiTourismReview[];
 }
 
 export interface ApiTourismPackageInput {
@@ -2163,6 +2426,7 @@ export interface ApiTourismPackageInput {
   summary: string;
   description: string;
   includes: string[];
+  amenities?: string[];
   priceInr: number;
   runnerDiscountPct: number;
   capacityPerDay: number;
@@ -2220,6 +2484,9 @@ export interface ApiTourismPayment {
   amountInr: number;
   paidAt: string | null;
   paymentId: string | null;
+  method?: string | null;
+  receipt?: string | null;
+  orderId?: string | null;
   refundedAt: string | null;
   refundReference: string | null;
   note: string | null;
@@ -2261,6 +2528,27 @@ export interface ApiTourismGuestBooking extends ApiTourismBookingCore {
   location: string | null;
   /** Shared once the booking is paid. */
   partnerContact: { name: string; phone: string | null; email: string | null } | null;
+  guestName?: string;
+  guestPhone?: string;
+  guestEmail?: string;
+  partnerId?: string | null;
+  mapPin?: { latitude: number; longitude: number } | null;
+  hasVoucher?: boolean;
+  canReview?: boolean;
+  review?: ApiTourismOwnReview | null;
+}
+
+export interface ApiTourismBookingEdit {
+  startDate?: string;
+  endDate?: string;
+  units?: number;
+  guests?: number;
+  unitPriceInr?: number;
+  discountPct?: number;
+  guestName?: string;
+  guestPhone?: string;
+  specialRequests?: string;
+  reason: string;
 }
 
 export interface ApiTourismPartnerBooking extends ApiTourismBookingCore {

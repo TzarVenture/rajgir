@@ -19,39 +19,47 @@ const group =
 
 export const ADMIN_NAV: DashNavItem[] = [
   ...group("Overview")([
-    ["dashboard", "Dashboard", "overview", "Key figures and everything that needs attention today."],
-    ["approvals", "Approvals", "check", "Group and partner applications and 50+ runner quota appeals waiting for a decision."],
-    ["todays-registrations", "Today's Registrations", "registration", "Registrations received today with category and payment status.", true],
-    ["revenue", "Revenue", "banknote", "Revenue by category, add-on and channel."],
-    ["check-ins", "Check-ins", "check", "Kit collection and race-day check-ins.", true],
+    ["dashboard", "Dashboard", "overview", "Key figures, quick actions, charts and everything needing attention."],
+    ["revenue", "Revenue", "banknote", "Captured revenue, refunds and trends by month, week or day; by source, method and race category."],
+    ["analytics", "Analytics", "chart", "Payment statistics (mean, median, mode, spread), volume trends and the registration mix."],
     ["live-race", "Live Race", "radio", "Live race control: timing, incidents and alerts."],
-    ["analytics", "Analytics", "chart", "Registration breakdown, sizing and conversion summary."],
+    // Retired from sidebar (kept accessible so existing links/bookmarks never 404).
+    ["approvals", "Approvals", "check", "Combined applications and appeals inbox.", true],
+    ["todays-registrations", "Today's Registrations", "registration", "Registrations received today with category and payment status.", true],
+    ["check-ins", "Check-ins", "check", "Kit collection and race-day check-ins.", true],
   ]),
+  // One inbox for every request that waits on the organisers, each labelled with the portal it came from.
   ...group("Appeals")([
-    ["appeals", "All Appeals", "checklist", "Every appeal waiting for a decision, by type, with counts."],
+    ["appeals", "All Appeals", "checklist", "Every appeal waiting for a decision, from every portal, oldest first."],
     ["appeals/profiles", "Profile Approvals", "check", "School and company profiles waiting for approval."],
     ["appeals/runner-limit", "Runner Limit (50+)", "users", "Teams, schools and companies asking to register more than 50 runners."],
     ["appeals/community-limit", "Community Limit (5+)", "community", "Teams, schools and companies asking to run more than 5 communities."],
     ["appeals/member-limit", "Member Limit (100+)", "userplus", "Communities asking for more than 100 members."],
     ["appeals/late-entry", "Late Entry", "flag", "Runners asking to register after a race closed."],
+    ["appeals/volunteer", "Volunteer Re-appeals", "heart", "Rejected volunteers asking to be reconsidered."],
+    ["appeals/sponsor-offer", "Sponsor Offers", "handshake", "Sponsorship offers and appeals waiting for a decision."],
   ]),
-  ...group("Event Operations")([
-    ["events", "Events", "flag", "Edit races, categories, fees, capacity and dates."],
-    ["registrations", "Registrations", "registration", "Search, verify, edit and export registrations; filter today's sign-ups, allot bibs and track kit check-ins."],
+  ...group("Participants")([
+    ["registrations", "Runners", "registration", "Registrations, edits, bibs, kit check-ins and late-entry appeals."],
     ["volunteers", "Volunteers", "heart", "Approve volunteers, assign stations and track attendance."],
+    ["influencers", "Influencers", "camera", "Creator applications, campaigns, promo codes and payouts."],
+  ]),
+  ...group("Groups")([
+    ["teams", "Teams", "users", "Running club accounts and 50+ runner quota appeals."],
+    ["schools", "Schools", "school", "School accounts, student uploads and quota appeals."],
+    ["corporates", "Corporates", "building", "Corporate accounts, employee registrations and quota appeals."],
   ]),
   ...group("Partners & Commerce")([
-    ["payments", "Payments", "payment", "Transactions, refunds, reconciliation and GST invoices."],
-    ["partners", "Partners & Groups", "handshake", "All sponsor, vendor, hotel, tourism, school and corporate applications."],
-    ["sponsors", "Sponsors", "handshake", "Sponsor proposals, packages and deliverables.", true],
+    ["sponsors", "Sponsors", "handshake", "Sponsor accounts, offers, giveaways and deliverables."],
     ["vendors", "Vendors", "store", "Approve vendors, check FSSAI compliance and allocate stalls."],
-    ["expo-stalls", "Expo Stalls", "boxes", "Release stall numbers, set prices and categories, and see who booked each stall."],
-    ["stall-payments", "Stall Payments & Refunds", "payment", "Every stall payment; record refunds for payments that could not be used."],
-    ["hotels", "Hotels", "hotel", "Hotel partners, rates and availability.", true],
     ["tourism", "Tourism", "compass", "Review partner packages before they go live; oversee guest bookings and refunds."],
-    ["schools", "Schools", "school", "School accounts and student uploads.", true],
-    ["corporates", "Corporates", "building", "Corporate accounts and employee registrations.", true],
-    ["influencers", "Influencers", "camera", "Creator applications, campaigns and payouts."],
+    ["events", "Race Categories", "flag", "Edit race categories, fees, capacity, images and dates."],
+    ["payments", "Payments", "payment", "Payments ledger: every transaction, manual entries and refund status."],
+    // Retired from sidebar (kept accessible so existing links never 404).
+    ["partners", "Partners & Groups", "handshake", "All sponsor, vendor, hotel, tourism, school and corporate applications.", true],
+    ["expo-stalls", "Expo Stalls", "boxes", "Release stall numbers, set prices and categories, and see who booked each stall.", true],
+    ["stall-payments", "Stall Payments & Refunds", "payment", "Every stall payment; record refunds for payments that could not be used.", true],
+    ["hotels", "Hotels", "hotel", "Hotel partners, rates and availability.", true],
   ]),
   ...group("Content & Communication")([
     ["cms", "CMS", "document", "Pages, blocks, banners, blog, news and media library."],

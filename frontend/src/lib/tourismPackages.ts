@@ -11,6 +11,7 @@ export const TOURISM_KINDS: { value: ApiTourismKind; label: string; hint: string
   { value: "PACKAGE", label: "Stay package", hint: "A bundle (stay, meals, tours) priced per person for a fixed number of nights." },
   { value: "TRANSPORT", label: "Transport", hint: "Airport / station transfer or shuttle, priced per seat for one date." },
   { value: "TOUR", label: "Guided tour", hint: "A guided visit or activity, priced per person for one date." },
+  { value: "OTHER", label: "Other", hint: "Any other hospitality service, experience, or custom offering." },
 ];
 
 export const kindLabel = (kind: string): string => TOURISM_KINDS.find((k) => k.value === kind)?.label ?? kind;
@@ -145,4 +146,114 @@ export function guestNextStep(status: ApiTourismBookingStatus): string {
     case "NO_SHOW":
       return "Marked as a no-show by the partner.";
   }
+}
+
+// ---------------------------------------------------------------- amenities, documents, ratings, filters
+
+/** Same keys as the API's TOURISM_AMENITIES. */
+export const AMENITIES: { value: string; label: string }[] = [
+  { value: "AC", label: "AC" },
+  { value: "WIFI", label: "Wi-Fi" },
+  { value: "BREAKFAST", label: "Breakfast" },
+  { value: "PARKING", label: "Parking" },
+  { value: "HOT_WATER", label: "Hot water" },
+  { value: "POWER_BACKUP", label: "Power backup" },
+  { value: "RESTAURANT", label: "Restaurant" },
+  { value: "ROOM_SERVICE", label: "Room service" },
+  { value: "TV", label: "TV" },
+  { value: "LIFT", label: "Lift" },
+  { value: "WHEELCHAIR_ACCESS", label: "Wheelchair access" },
+  { value: "LAUNDRY", label: "Laundry" },
+  { value: "AIRPORT_PICKUP", label: "Airport / station pickup" },
+  { value: "RACE_SHUTTLE", label: "Race-morning shuttle" },
+  { value: "EARLY_BREAKFAST", label: "Early race-day breakfast" },
+  { value: "LATE_CHECKOUT", label: "Late check-out" },
+];
+
+export const amenityLabel = (v: string): string => AMENITIES.find((a) => a.value === v)?.label ?? v;
+
+/** Same keys as the API's PARTNER_DOC_TYPES. */
+export const PARTNER_DOC_TYPES: { value: string; label: string }[] = [
+  { value: "GST", label: "GST certificate" },
+  { value: "TRADE_LICENCE", label: "Trade licence" },
+  { value: "HOTEL_REGISTRATION", label: "Hotel / tourism registration" },
+  { value: "ID_PROOF", label: "Owner ID proof" },
+  { value: "FIRE_NOC", label: "Fire safety NOC" },
+  { value: "OTHER", label: "Other document" },
+];
+
+export const docTypeLabel = (v: string): string => PARTNER_DOC_TYPES.find((d) => d.value === v)?.label ?? v;
+
+/** '4.5 ★ (12)' or '' without ratings. */
+export function ratingLine(r: { average: number | null; count: number } | undefined): string {
+  if (!r || !r.count || r.average == null) return "";
+  return `${r.average.toFixed(1)} ★ (${r.count})`;
+}
+
+export function stars(n: number): string {
+  const k = Math.max(0, Math.min(5, Math.round(n)));
+  return "★".repeat(k) + "☆".repeat(5 - k);
+}
+
+export type TourismSort = "recommended" | "price-asc" | "price-desc" | "distance" | "rating";
+
+export interface TourismFilters {
+  kind: string;
+  maxPrice: number | null;
+  maxDistanceKm: number | null;
+  date: string;
+  amenities: string[];
+  sort: TourismSort;
+}
+
+export const DEFAULT_FILTERS: TourismFilters = { kind: "", maxPrice: null, maxDistanceKm: null, date: "", amenities: [], sort: "recommended" };
+
+/** Applies the public page's filters and sort (the list is small: at most a few hundred live offers). */
+export function filterPackages<T extends Pick<ApiTourismPackage, "kind" | "priceInr" | "availableFrom" | "availableTo" | "amenities" | "featured" | "rating"> & {
+  partner: Pick<ApiTourismPackage["partner"], "distanceKm" | "amenities">;
+}>(rows: T[], f: TourismFilters): T[] {
+  const out = rows.filter((p) => {
+    if (f.kind && p.kind !== f.kind) return false;
+    if (f.maxPrice != null && p.priceInr > f.maxPrice) return false;
+    if (f.maxDistanceKm != null && (p.partner.distanceKm == null || p.partner.distanceKm > f.maxDistanceKm)) return false;
+    if (f.date && (f.date < p.availableFrom || f.date > p.availableTo)) return false;
+    if (f.amenities.length) {
+      const has = new Set([...(p.amenities ?? []), ...(p.partner.amenities ?? [])]);
+      if (!f.amenities.every((a) => has.has(a))) return false;
+    }
+    return true;
+  });
+  const dist = (p: T) => p.partner.distanceKm ?? Number.POSITIVE_INFINITY;
+  const sorters: Record<TourismSort, (a: T, b: T) => number> = {
+    recommended: (a, b) => Number(b.featured) - Number(a.featured) || a.priceInr - b.priceInr,
+    "price-asc": (a, b) => a.priceInr - b.priceInr,
+    "price-desc": (a, b) => b.priceInr - a.priceInr,
+    distance: (a, b) => dist(a) - dist(b) || a.priceInr - b.priceInr,
+    rating: (a, b) => (b.rating?.average ?? 0) - (a.rating?.average ?? 0) || (b.rating?.count ?? 0) - (a.rating?.count ?? 0),
+  };
+  return [...out].sort(sorters[f.sort]);
+}
+
+/** Rows to a CSV string (quotes every cell; guards against spreadsheet formula injection). */
+export function toCsv(header: string[], rows: (string | number | null | undefined)[][]): string {
+  const cell = (v: string | number | null | undefined) => {
+    let t = v == null ? "" : String(v);
+    if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+    return `"${t.replace(/"/g, '""')}"`;
+  };
+  return [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
+}
+
+/** Case-insensitive match of the search text against any of the given fields. */
+export function matchesText(q: string, ...fields: (string | number | null | undefined)[]): boolean {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return true;
+  return fields.some((f) => f != null && String(f).toLowerCase().includes(needle));
+}
+
+/** Whether [start, end] (YYYY-MM-DD) overlaps the chosen date range (either end may be empty). */
+export function overlapsRange(start: string, end: string, from: string, to: string): boolean {
+  if (from && end < from) return false;
+  if (to && start > to) return false;
+  return true;
 }

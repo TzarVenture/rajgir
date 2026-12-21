@@ -31,6 +31,7 @@ import {
   LuX,
 } from "react-icons/lu";
 import { logout } from "@/app/actions/auth";
+import { NotificationBell } from "@/components/layout/NotificationBell";
 import { Badge, cn } from "@/components/ui";
 import { NAV_ICONS, type NavIconKey } from "@/lib/navigation/icons";
 
@@ -68,6 +69,8 @@ export interface DashboardNavItem {
   label: string;
   icon: keyof typeof ICONS | NavIconKey;
   group?: string;
+  /** Items waiting behind this link (for example open appeals); shown as a count when above 0. */
+  badge?: number;
 }
 
 function isActive(pathname: string, href: string) {
@@ -130,16 +133,18 @@ function NavList({
             {g.items.map((item) => {
               const Icon = item.icon in ICONS ? ICONS[item.icon as keyof typeof ICONS] : NAV_ICONS[item.icon as NavIconKey];
               const active = item.href === activeHref;
+              const badge = item.badge && item.badge > 0 ? (item.badge > 99 ? "99+" : String(item.badge)) : null;
+              const label = badge ? `${item.label} (${badge} waiting)` : item.label;
               return (
                 <li key={item.href}>
                   <Link
                     href={item.href}
                     onClick={onNavigate}
-                    title={item.label}
-                    aria-label={item.label}
+                    title={label}
+                    aria-label={label}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex min-h-10 items-center rounded-btn text-sm font-semibold transition-colors",
+                      "relative flex min-h-10 items-center rounded-btn text-sm font-semibold transition-colors",
                       collapsed ? "justify-center px-0" : "gap-3 px-3",
                       "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-red",
                       active ? "bg-brand-red-light text-brand-red-dark" : "text-charcoal-700 hover:bg-charcoal-100"
@@ -147,6 +152,12 @@ function NavList({
                   >
                     <Icon className="h-4.5 w-4.5 shrink-0" aria-hidden />
                     {!collapsed ? <span className="truncate">{item.label}</span> : null}
+                    {badge && !collapsed ? (
+                      <span className="ml-auto shrink-0 rounded-full bg-brand-red px-1.5 text-[11px] font-bold leading-5 text-white tabular-nums" aria-hidden>
+                        {badge}
+                      </span>
+                    ) : null}
+                    {badge && collapsed ? <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand-red" aria-hidden /> : null}
                   </Link>
                 </li>
               );
@@ -173,6 +184,7 @@ function Logo({ href = "/" }: { href?: string }) {
 export function DashboardShell({
   items,
   userName,
+  userRole,
   roleLabel,
   logoutForm,
   headerTitle = "Participant dashboard",
@@ -183,6 +195,7 @@ export function DashboardShell({
 }: {
   items: DashboardNavItem[];
   userName: string;
+  userRole?: string | null;
   roleLabel: string;
   logoutForm: ReactNode;
   headerTitle?: string;
@@ -247,15 +260,6 @@ export function DashboardShell({
           <NavList items={items} pathname={pathname} collapsed={!desktopOpen} />
         </div>
         <div className={cn("border-t border-charcoal-200 space-y-1.5", desktopOpen ? "px-4 py-3" : "p-2.5")}>
-          {publicSiteHref && desktopOpen ? (
-            <Link
-              href={publicSiteHref}
-              className="flex items-center justify-between rounded-btn px-3 py-2 text-xs font-semibold text-charcoal-600 hover:bg-charcoal-100 hover:text-charcoal-900"
-            >
-              <span>View public site</span>
-              <span aria-hidden>↗</span>
-            </Link>
-          ) : null}
           <form action={logout}>
             <button
               type="submit"
@@ -356,6 +360,7 @@ export function DashboardShell({
           </div>
 
           <div className="flex items-center gap-3">
+            <NotificationBell role={userRole} />
             <div className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-charcoal-100 text-charcoal-600">
                 <LuUserRound className="h-5 w-5" aria-hidden />

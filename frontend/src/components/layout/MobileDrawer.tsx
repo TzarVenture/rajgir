@@ -6,6 +6,7 @@ import { LuArrowRight, LuChevronDown, LuLogOut, LuX } from "react-icons/lu";
 import { logout } from "@/app/actions/auth";
 import { roleLabel } from "@/lib/auth/roles";
 import { AUDIENCES, MEGA_MENUS, UTILITY_LINKS } from "@/lib/navigation";
+import { TripMenuLive } from "./TripMenuLive";
 import { NAV_ICONS } from "@/lib/navigation/icons";
 import type { HeaderUser } from "./HeaderAuth";
 
@@ -119,6 +120,8 @@ export function MobileDrawer({ open, onClose, user }: { open: boolean; onClose: 
                               </Link>
                             );
                           })
+                        : menu.live === "tourism"
+                        ? <TripMenuLive variant="mobile" onNavigate={onClose} />
                         : menu.columns.flatMap((c) => c.links).map((l) => {
                         const Icon = NAV_ICONS[l.icon];
                         return (

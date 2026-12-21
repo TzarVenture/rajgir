@@ -2,11 +2,14 @@ import { api, type CallContext } from "@/lib/api";
 import {
   APPEAL_KINDS,
   communityLimitRows,
+  isOpenAppeal,
   lateEntryRows,
   memberLimitRows,
   profileRows,
   runnerLimitRows,
   sortAppeals,
+  sponsorOfferRows,
+  volunteerAppealRows,
   type AppealKind,
   type AppealRow,
 } from "@/lib/admin/appeals";
@@ -49,8 +52,22 @@ export async function loadAppeals(kind: AppealKind, status: AppealStatusFilter, 
       rows = lateEntryRows(res.data);
       break;
     }
+    case "volunteer": {
+      const res = await api.admin.volunteerAppeals(ctx);
+      if (!res.success || !res.data) return failed(res.error);
+      rows = volunteerAppealRows(res.data);
+      break;
+    }
+    case "sponsor-offer": {
+      const res = await api.admin.sponsorSubmissions(ctx);
+      if (!res.success || !res.data) return failed(res.error);
+      rows = sponsorOfferRows(res.data.offers);
+      break;
+    }
+    default:
+      return failed("Unknown appeal type.");
   }
-  return { rows: sortAppeals(status === "pending" ? rows.filter((r) => r.status === "PENDING") : rows), error: null };
+  return { rows: sortAppeals(status === "pending" ? rows.filter((r) => isOpenAppeal(r.status)) : rows), error: null };
 }
 
 /** Every open item across all queues, oldest first, plus the queues that failed to load. */

@@ -6,6 +6,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -15,7 +16,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { MAX_UNITS_PER_BOOKING, PACKAGE_KINDS } from '../tourism.rules';
+import { MAX_UNITS_PER_BOOKING, PACKAGE_KINDS, TOURISM_AMENITIES } from '../tourism.rules';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MESSAGE = 'Use the date format YYYY-MM-DD.';
@@ -50,6 +51,13 @@ export class CreateTourismPackageDto {
   @IsString({ each: true })
   @MaxLength(80, { each: true })
   includes!: string[];
+
+  @ApiPropertyOptional({ enum: TOURISM_AMENITIES, isArray: true, example: ['AC', 'WIFI', 'BREAKFAST'] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(TOURISM_AMENITIES.length)
+  @IsIn(TOURISM_AMENITIES as unknown as string[], { each: true })
+  amenities?: string[];
 
   @ApiProperty({ example: 3500, description: 'Rupees: per room per night (stays), per person (packages) or per seat.' })
   @IsInt()
@@ -211,4 +219,154 @@ export class TourismBookingOrderDto {
   @ApiProperty()
   @IsUUID()
   bookingId!: string;
+}
+
+// ---------------------------------------------------------------- partner details and verification
+
+/** Map pin and property-wide facilities. Send latitude and longitude as null to remove the pin. */
+export class UpdateTourismPartnerDetailsDto {
+  @ApiPropertyOptional({ enum: TOURISM_AMENITIES, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(TOURISM_AMENITIES.length)
+  @IsIn(TOURISM_AMENITIES as unknown as string[], { each: true })
+  amenities?: string[];
+
+  @ApiPropertyOptional({ example: 25.0302, nullable: true })
+  @IsOptional()
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(-90)
+  @Max(90)
+  latitude?: number | null;
+
+  @ApiPropertyOptional({ example: 85.4207, nullable: true })
+  @IsOptional()
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(-180)
+  @Max(180)
+  longitude?: number | null;
+}
+
+export class VerifyTourismPartnerDto {
+  @ApiProperty({ description: 'true = verified; false = ask the partner to fix something (note required).' })
+  @IsBoolean()
+  verified!: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+}
+
+// ---------------------------------------------------------------- staff edits
+
+/** Staff correction of a package. Any field may change; the reason is shown to the partner and audited. */
+export class AdminUpdateTourismPackageDto extends PartialType(CreateTourismPackageDto) {
+  @ApiProperty({ example: 'Price corrected to match the partner\'s rate card.' })
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason!: string;
+}
+
+/** Staff correction of a booking: dates, rooms, guests, price (unpaid only) and guest details. */
+export class AdminEditTourismBookingDto {
+  @ApiPropertyOptional({ example: '2027-11-20' })
+  @IsOptional()
+  @Matches(DAY, { message: DAY_MESSAGE })
+  startDate?: string;
+
+  @ApiPropertyOptional({ example: '2027-11-22', description: 'Stays only: check-out date.' })
+  @IsOptional()
+  @Matches(DAY, { message: DAY_MESSAGE })
+  endDate?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_UNITS_PER_BOOKING)
+  units?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_UNITS_PER_BOOKING * 20)
+  guests?: number;
+
+  @ApiPropertyOptional({ description: 'Unpaid bookings only: rupees per unit (per room per night for stays).' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000)
+  unitPriceInr?: number;
+
+  @ApiPropertyOptional({ description: 'Unpaid bookings only.' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(90)
+  discountPct?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  guestName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  guestPhone?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  specialRequests?: string;
+
+  @ApiProperty({ description: 'Shown to the guest and the partner, and kept in the audit log.' })
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason!: string;
+}
+
+// ---------------------------------------------------------------- reviews
+
+export class CreateTourismReviewDto {
+  @ApiProperty({ minimum: 1, maximum: 5, example: 5 })
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  rating!: number;
+
+  @ApiPropertyOptional({ example: 'Clean rooms and the race-morning shuttle was on time.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  comment?: string;
+}
+
+export class TourismReviewReplyDto {
+  @ApiProperty({ description: 'Empty removes the reply.' })
+  @IsString()
+  @MaxLength(1000)
+  reply!: string;
+}
+
+export class TourismReviewVisibilityDto {
+  @ApiProperty()
+  @IsBoolean()
+  hidden!: boolean;
+
+  @ApiPropertyOptional({ description: 'Required when hiding: shown to the guest.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  reason?: string;
 }

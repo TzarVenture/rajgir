@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
 import {
@@ -14,6 +14,9 @@ import {
   UpdateSponsorOfferDto,
 } from './dto/group-ops.dto';
 import { GroupOpsService } from './group-ops.service';
+
+/** Rejects ids that are not UUIDs with a 400 before they reach the database. */
+const uuid = new ParseUUIDPipe();
 
 @ApiTags('Group & Partner Operations')
 @ApiBearerAuth()
@@ -102,14 +105,14 @@ export class GroupOpsController {
   @Patch('partners/sponsor/offers/:id')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Update a pending/rejected sponsorship offer' })
-  updateSponsorOffer(@CurrentUser() auth: AuthContext, @Param('id') id: string, @Body() dto: UpdateSponsorOfferDto) {
+  updateSponsorOffer(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: UpdateSponsorOfferDto) {
     return this.groupOps.updateSponsorOffer(auth.dbUser.id, id, dto);
   }
 
   @Delete('partners/sponsor/offers/:id')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete a pending/rejected sponsorship offer' })
-  deleteSponsorOffer(@CurrentUser() auth: AuthContext, @Param('id') id: string) {
+  deleteSponsorOffer(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
     return this.groupOps.deleteSponsorOffer(auth.dbUser.id, id);
   }
 
@@ -125,7 +128,7 @@ export class GroupOpsController {
   @ApiOperation({ summary: 'Update a pending/rejected giveaway or toggle active status' })
   updateSponsorGiveaway(
     @CurrentUser() auth: AuthContext,
-    @Param('id') id: string,
+    @Param('id', uuid) id: string,
     @Body() dto: UpdateSponsorGiveawayDto,
   ) {
     return this.groupOps.updateSponsorGiveaway(auth.dbUser.id, id, dto);
@@ -134,7 +137,7 @@ export class GroupOpsController {
   @Delete('partners/sponsor/giveaways/:id')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete a pending/rejected sponsor giveaway' })
-  deleteSponsorGiveaway(@CurrentUser() auth: AuthContext, @Param('id') id: string) {
+  deleteSponsorGiveaway(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
     return this.groupOps.deleteSponsorGiveaway(auth.dbUser.id, id);
   }
 }

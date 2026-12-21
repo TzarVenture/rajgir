@@ -4,11 +4,15 @@ import { revalidatePath, updateTag } from "next/cache";
 import {
   api,
   CONTENT_CACHE_TAG,
+  type ApiTourismAdminBooking,
+  type ApiTourismBookingEdit,
   type ApiTourismBookingRequest,
   type ApiTourismGuestBooking,
   type ApiTourismOrder,
+  type ApiTourismOwnReview,
   type ApiTourismOwnerPackage,
   type ApiTourismPackageInput,
+  type ApiTourismPartnerDetails,
   type ApiTourismVerifyResult,
   type CallContext,
 } from "@/lib/api";
@@ -129,4 +133,69 @@ export async function adminCancelTourismBookingAction(id: string, reason: string
 
 export async function markTourismRefundedAction(id: string, reference: string, note?: string): Promise<ActionResult<{ success: boolean }>> {
   return call((ctx) => api.tourism.markRefunded(id, { reference: reference.trim(), ...(note?.trim() ? { note: note.trim() } : {}) }, ctx), "We could not record the refund.", [ADMIN]);
+}
+
+export async function adminUpdateTourismPackageAction(
+  id: string,
+  input: Partial<ApiTourismPackageInput> & { reason: string },
+): Promise<ActionResult<ApiTourismOwnerPackage>> {
+  return call((ctx) => api.tourism.adminUpdatePackage(id, input, ctx), "We could not save this package.", [ADMIN], true);
+}
+
+export async function adminEditTourismBookingAction(id: string, input: ApiTourismBookingEdit): Promise<ActionResult<ApiTourismAdminBooking>> {
+  return call((ctx) => api.tourism.adminEditBooking(id, input, ctx), "We could not update this booking.", [ADMIN]);
+}
+
+export async function adminVerifyTourismPartnerAction(id: string, verified: boolean, note?: string): Promise<ActionResult<{ success: boolean; state: string }>> {
+  return call(
+    (ctx) => api.tourism.adminVerifyPartner(id, { verified, ...(note?.trim() ? { note: note.trim() } : {}) }, ctx),
+    "We could not save the verification.",
+    [ADMIN],
+    true,
+  );
+}
+
+export async function adminSetTourismReviewHiddenAction(id: string, hidden: boolean, reason?: string): Promise<ActionResult<{ success: boolean }>> {
+  return call((ctx) => api.tourism.adminSetReviewHidden(id, hidden, reason?.trim() || undefined, ctx), "We could not update this review.", [ADMIN], true);
+}
+
+// ------------------------------------------------------------------ partner details, verification, reviews
+
+const PARTNER_PROFILE = "/dashboard/tourism/profile";
+const PARTNER_REVIEWS = "/dashboard/tourism/reviews";
+
+export async function updateTourismPartnerDetailsAction(input: {
+  amenities?: string[];
+  latitude?: number | null;
+  longitude?: number | null;
+}): Promise<ActionResult<ApiTourismPartnerDetails>> {
+  return call((ctx) => api.tourism.updatePartnerDetails(input, ctx), "We could not save your details.", [PARTNER_PROFILE], true);
+}
+
+export async function removeTourismDocumentAction(docId: string): Promise<ActionResult<ApiTourismPartnerDetails>> {
+  return call((ctx) => api.tourism.removePartnerDocument(docId, ctx), "We could not remove this document.", [PARTNER_PROFILE]);
+}
+
+export async function requestTourismVerificationAction(): Promise<ActionResult<ApiTourismPartnerDetails>> {
+  return call((ctx) => api.tourism.requestVerification(ctx), "We could not send the request.", [PARTNER_PROFILE]);
+}
+
+/** Document uploads go through /api/tourism/partner/documents; this refreshes the page afterwards. */
+export async function tourismDocumentChangedAction(): Promise<ActionResult> {
+  if (!(await authContext())) return { success: false, error: SIGNED_OUT };
+  revalidatePath(PARTNER_PROFILE);
+  return { success: true };
+}
+
+export async function replyToTourismReviewAction(id: string, reply: string): Promise<ActionResult<ApiTourismOwnReview>> {
+  return call((ctx) => api.tourism.replyToReview(id, reply.trim(), ctx), "We could not save your reply.", [PARTNER_REVIEWS], true);
+}
+
+export async function reviewTourismBookingAction(id: string, rating: number, comment?: string): Promise<ActionResult<ApiTourismOwnReview>> {
+  return call(
+    (ctx) => api.tourism.reviewBooking(id, { rating, ...(comment?.trim() ? { comment: comment.trim() } : {}) }, ctx),
+    "We could not save your review.",
+    [TRIPS],
+    true,
+  );
 }

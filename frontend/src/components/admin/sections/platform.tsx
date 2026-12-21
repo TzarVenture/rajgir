@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { LuPlus } from "react-icons/lu";
+import Link from "next/link";
+import { LuArrowRight, LuPlus } from "react-icons/lu";
 import {
   adminCreatePaymentAction,
   adminCreateUserAction,
@@ -336,7 +337,10 @@ export function PaymentsSection({ payments }: { payments: ApiPaymentTransaction[
       </Notice>
       <div className="flex flex-wrap gap-2">
         <Badge tone="neutral">{payments.length} entries</Badge>
-        <Badge tone="success">{formatINR(captured)} captured</Badge>
+        <Badge tone="success">{formatINR(captured)} captured in the entries shown</Badge>
+        <Link href="/admin/revenue" className="ml-auto inline-flex items-center gap-1 text-sm font-semibold text-brand-red hover:underline">
+          Revenue &amp; trends <LuArrowRight className="h-4 w-4" aria-hidden />
+        </Link>
       </div>
       <Toolbar search={search} onSearch={setSearch} placeholder="Search payer, registration no., reference...">
         <Button

@@ -3,13 +3,13 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LuCreditCard, LuMail, LuMapPin, LuPhone, LuX } from "react-icons/lu";
-import { cancelMyTourismBookingAction, confirmTourismPaymentAction, startTourismPaymentAction } from "@/app/actions/tourism";
+import { LuCreditCard, LuFileText, LuMail, LuMapPin, LuPhone, LuStar, LuX } from "react-icons/lu";
+import { cancelMyTourismBookingAction, confirmTourismPaymentAction, reviewTourismBookingAction, startTourismPaymentAction } from "@/app/actions/tourism";
 import { Badge, Button, Modal, Notice, Textarea } from "@/components/ui";
 import type { ApiTourismGuestBooking } from "@/lib/api";
 import { buildCheckoutOptions } from "@/lib/payments";
 import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
-import { BOOKING_STATUS, bookingDates, formatInr, formatInstant, guestNextStep, kindLabel } from "@/lib/tourismPackages";
+import { BOOKING_STATUS, bookingDates, formatInr, formatInstant, guestNextStep, kindLabel, stars } from "@/lib/tourismPackages";
 
 /**
  * The guest's bookings. Accepted requests are paid here through Razorpay Checkout; the server decides the amount and
@@ -170,12 +170,21 @@ export function TripsList({ bookings }: { bookings: ApiTourismGuestBooking[] }) 
                     {b.payBy ? <span className="text-xs font-semibold text-amber-700">Pay by {formatInstant(b.payBy)}</span> : null}
                   </>
                 ) : null}
+                {b.hasVoucher || b.payment ? (
+                  <Link
+                    href={`/trips/${b.id}/voucher`}
+                    className="inline-flex items-center gap-1.5 rounded-btn border border-charcoal-200 bg-white px-3 py-1.5 text-xs font-semibold text-charcoal-800 hover:border-brand-red hover:text-brand-red"
+                  >
+                    <LuFileText className="h-4 w-4" aria-hidden /> {b.hasVoucher ? "Voucher & receipt" : "Payment receipt"}
+                  </Link>
+                ) : null}
                 {cancellable ? (
                   <Button size="sm" variant="tertiary" icon={LuX} onClick={() => setCancelTarget(b)}>
                     Cancel {b.status === "CONFIRMED" ? "booking" : "request"}
                   </Button>
                 ) : null}
               </div>
+              {b.canReview || b.review ? <ReviewBox booking={b} onSaved={() => router.refresh()} /> : null}
               {b.status === "CONFIRMED" && b.cancellationPolicy ? (
                 <details className="text-xs text-charcoal-500">
                   <summary className="cursor-pointer font-semibold">Cancellation policy</summary>
@@ -258,5 +267,100 @@ function CancelDialog({ booking, onClose, onDone }: { booking: ApiTourismGuestBo
         </Notice>
       ) : null}
     </Modal>
+  );
+}
+
+/** Rate a stay or tour after it has happened. Sending again changes the review (unless the organisers removed it). */
+function ReviewBox({ booking, onSaved }: { booking: ApiTourismGuestBooking; onSaved: () => void }) {
+  const existing = booking.review ?? null;
+  const [editing, setEditing] = useState(!existing);
+  const [rating, setRating] = useState(existing?.rating ?? 0);
+  const [comment, setComment] = useState(existing?.comment ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (existing && !editing) {
+    return (
+      <div className="rounded-btn bg-white p-3">
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-semibold">Your review</span>
+          <span className="tracking-wider text-[#C78A12]" aria-label={`${existing.rating} out of 5`}>
+            {stars(existing.rating)}
+          </span>
+          {existing.hidden ? <Badge tone="neutral">Removed by the organisers</Badge> : null}
+        </p>
+        {existing.comment ? <p className="mt-1 text-sm text-charcoal-700">{existing.comment}</p> : null}
+        {existing.hidden && existing.hiddenReason ? <p className="mt-1 text-xs text-charcoal-500">Reason: {existing.hiddenReason}</p> : null}
+        {existing.partnerReply ? (
+          <p className="mt-2 text-xs text-charcoal-600">
+            <strong>{booking.partnerName} replied:</strong> {existing.partnerReply}
+          </p>
+        ) : null}
+        {booking.canReview && !existing.hidden ? (
+          <Button size="sm" variant="tertiary" onClick={() => setEditing(true)} className="mt-1">
+            Edit review
+          </Button>
+        ) : null}
+      </div>
+    );
+  }
+
+  const save = async () => {
+    if (rating < 1) {
+      setError("Choose a rating from 1 to 5 stars.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const res = await reviewTourismBookingAction(booking.id, rating, comment);
+    setBusy(false);
+    if (!res.success) {
+      setError(res.error ?? "We could not save your review.");
+      return;
+    }
+    setEditing(false);
+    onSaved();
+  };
+
+  return (
+    <div className="rounded-btn bg-white p-3">
+      <fieldset>
+        <legend className="text-sm font-semibold">How was it? Rate {booking.packageTitle}</legend>
+        <div className="mt-1 flex gap-1" role="radiogroup" aria-label="Rating">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button
+              key={n}
+              type="button"
+              role="radio"
+              aria-checked={rating === n}
+              aria-label={`${n} star${n === 1 ? "" : "s"}`}
+              onClick={() => setRating(n)}
+              className="rounded p-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red"
+            >
+              <LuStar className={`h-6 w-6 ${n <= rating ? "fill-[#E8A317] text-[#C78A12]" : "text-charcoal-300"}`} aria-hidden />
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <label htmlFor={`review-${booking.id}`} className="mt-2 block text-xs font-semibold text-charcoal-600">
+        Comment (optional, shown publicly with your first name)
+      </label>
+      <Textarea id={`review-${booking.id}`} value={comment} onChange={(e) => setComment(e.target.value)} rows={2} maxLength={1000} />
+      {error ? (
+        <Notice tone="error" className="mt-2">
+          {error}
+        </Notice>
+      ) : null}
+      <div className="mt-2 flex gap-2">
+        <Button size="sm" onClick={save} loading={busy}>
+          {existing ? "Save changes" : "Post review"}
+        </Button>
+        {existing ? (
+          <Button size="sm" variant="tertiary" onClick={() => setEditing(false)} disabled={busy}>
+            Cancel
+          </Button>
+        ) : null}
+      </div>
+    </div>
   );
 }

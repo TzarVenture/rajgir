@@ -15,17 +15,30 @@ import { detectImage } from '../storage/image-type';
 import { publicFileUrl } from '../storage/public-url';
 import { StorageService } from '../storage/storage.service';
 import { displayName, normalizeMobile } from '../users/users.service';
-import type { CreateTourismBookingDto, CreateTourismPackageDto, MarkTourismRefundedDto, PackageDecision, UpdateTourismPackageDto } from './dto/tourism.dto';
+import type {
+  AdminEditTourismBookingDto,
+  AdminUpdateTourismPackageDto,
+  CreateTourismBookingDto,
+  CreateTourismPackageDto,
+  MarkTourismRefundedDto,
+  PackageDecision,
+  UpdateTourismPackageDto,
+} from './dto/tourism.dto';
 import {
   BOOKING_STATUS,
   MAX_OPEN_REQUESTS_PER_GUEST,
   ORDER_STATUS,
   PACKAGE_STATUS,
   PAY_HOURS,
+  PAY_REMINDER_HOURS,
   REFUND_STATUS,
   RESPOND_HOURS,
+  RESPOND_REMINDER_HOURS,
   REVIEWED_FIELDS,
+  TOURISM_AMENITIES,
+  PARTNER_DOC_TYPES,
   addDays,
+  cleanAmenities,
   dayKey,
   daysBetween,
   eachDay,
@@ -40,7 +53,17 @@ import {
   type PackageInput,
 } from './tourism.rules';
 import { holdingBookings, lockPackage } from './tourism.util';
-import { bookingAdminView, bookingGuestView, bookingPartnerView, packageOwnerView, packagePublicView } from './tourism.views';
+import {
+  type RatingSummary,
+  bookingAdminView,
+  bookingGuestView,
+  bookingPartnerView,
+  packageOwnerView,
+  packagePublicView,
+  partnerPublicView,
+  reviewPublicView,
+  startLineView,
+} from './tourism.views';
 
 export const MAX_PACKAGE_PHOTO_BYTES = 3 * 1024 * 1024;
 /** How many days of availability a package page shows at most. */
@@ -60,6 +83,11 @@ function requireReason(reason: string | undefined): string {
   return r.slice(0, 500);
 }
 
+/** A time as people in India read it, e.g. "21 Dec 2026, 6:30 pm". */
+function istTime(d: Date): string {
+  return d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
+}
+
 /** Statuses in which a booking is still "live" and can be cancelled. */
 const OPEN_STATUSES: string[] = [BOOKING_STATUS.REQUESTED, BOOKING_STATUS.AWAITING_PAYMENT, BOOKING_STATUS.CONFIRMED];
 
@@ -77,16 +105,89 @@ export class TourismService {
 
   // ================================================================ shared
 
-  /** Requests and unpaid acceptances past their deadline become EXPIRED (their capacity is already free). */
+  /**
+   * Requests and unpaid acceptances past their deadline become EXPIRED (their capacity is already free), and both
+   * sides are told. Each row is claimed with a status-guarded update, so a page load and the timer (or two API
+   * instances) never notify twice.
+   */
   async expireStale(now = new Date()) {
-    await this.prisma.tourismBooking.updateMany({
-      where: { status: BOOKING_STATUS.REQUESTED, respondBy: { lt: now } },
-      data: { status: BOOKING_STATUS.EXPIRED },
+    const stale = await this.prisma.tourismBooking.findMany({
+      where: {
+        OR: [
+          { status: BOOKING_STATUS.REQUESTED, respondBy: { lt: now } },
+          { status: BOOKING_STATUS.AWAITING_PAYMENT, payBy: { lt: now } },
+        ],
+      },
+      include: { partner: { select: { userId: true } } },
+      take: 200,
     });
-    await this.prisma.tourismBooking.updateMany({
-      where: { status: BOOKING_STATUS.AWAITING_PAYMENT, payBy: { lt: now } },
-      data: { status: BOOKING_STATUS.EXPIRED },
+    let expired = 0;
+    for (const b of stale) {
+      const claimed = await this.prisma.tourismBooking.updateMany({ where: { id: b.id, status: b.status }, data: { status: BOOKING_STATUS.EXPIRED } });
+      if (claimed.count === 0) continue;
+      expired++;
+      if (b.status === BOOKING_STATUS.REQUESTED) {
+        await this.notifyUser(b.userId, `Booking request ${b.reference} expired`, `${b.partnerName} did not answer in time, so nothing was booked or charged. Try another stay or other dates.`, '/tourism');
+        await this.notifyUser(b.partner?.userId, `Request ${b.reference} expired`, `You did not answer ${b.guestName}'s request for "${b.packageTitle}" in time. The places are free again.`, '/dashboard/tourism/bookings');
+      } else {
+        await this.notifyUser(b.userId, `Booking ${b.reference} expired`, `The payment for "${b.packageTitle}" was not made in time, so the places were released. You can request it again.`, '/trips', 'PAYMENT');
+        await this.notifyUser(b.partner?.userId, `Booking ${b.reference} expired unpaid`, `${b.guestName} did not pay for "${b.packageTitle}" in time. The places are free again.`, '/dashboard/tourism/bookings');
+      }
+    }
+    return expired;
+  }
+
+  /** One reminder each before the deadlines: to the partner to answer, to the guest to pay. */
+  async sendDeadlineReminders(now = new Date()) {
+    let sent = 0;
+    const respondSoon = await this.prisma.tourismBooking.findMany({
+      where: { status: BOOKING_STATUS.REQUESTED, respondReminderAt: null, respondBy: { gt: now, lte: new Date(now.getTime() + RESPOND_REMINDER_HOURS * 3_600_000) } },
+      include: { partner: { select: { userId: true } } },
+      take: 200,
     });
+    for (const b of respondSoon) {
+      const claimed = await this.prisma.tourismBooking.updateMany({ where: { id: b.id, status: b.status, respondReminderAt: null }, data: { respondReminderAt: now } });
+      if (claimed.count === 0) continue;
+      sent++;
+      await this.notifyUser(b.partner?.userId, `Answer request ${b.reference} soon`, `${b.guestName}'s request for "${b.packageTitle}" expires at ${istTime(b.respondBy!)}. Accept or decline it before then.`, '/dashboard/tourism/bookings');
+    }
+    const paySoon = await this.prisma.tourismBooking.findMany({
+      where: { status: BOOKING_STATUS.AWAITING_PAYMENT, payReminderAt: null, payBy: { gt: now, lte: new Date(now.getTime() + PAY_REMINDER_HOURS * 3_600_000) } },
+      take: 200,
+    });
+    for (const b of paySoon) {
+      const claimed = await this.prisma.tourismBooking.updateMany({ where: { id: b.id, status: b.status, payReminderAt: null }, data: { payReminderAt: now } });
+      if (claimed.count === 0) continue;
+      sent++;
+      await this.notifyUser(b.userId, `Pay for ${b.reference} by ${istTime(b.payBy!)}`, `Your booking of "${b.packageTitle}" is held until then. Pay ₹${b.totalInr.toLocaleString('en-IN')} to confirm it.`, '/trips', 'PAYMENT');
+    }
+    return sent;
+  }
+
+  /** What the deadline timer runs. */
+  async runDeadlines(now = new Date()) {
+    const expired = await this.expireStale(now);
+    const reminded = await this.sendDeadlineReminders(now);
+    return { expired, reminded };
+  }
+
+  /** Average rating and count per package and per partner (hidden reviews excluded). */
+  private async ratings(packageIds: string[], partnerIds: string[]) {
+    const byPackage = new Map<string, RatingSummary>();
+    const byPartner = new Map<string, RatingSummary>();
+    const toSummary = (g: { _avg: { rating: number | null }; _count: { _all: number } }): RatingSummary => ({
+      average: g._avg.rating == null ? null : Math.round(g._avg.rating * 10) / 10,
+      count: g._count._all,
+    });
+    if (packageIds.length) {
+      const groups = await this.prisma.tourismReview.groupBy({ by: ['packageId'], where: { packageId: { in: packageIds }, hidden: false }, _avg: { rating: true }, _count: { _all: true } });
+      for (const g of groups) if (g.packageId) byPackage.set(g.packageId, toSummary(g));
+    }
+    if (partnerIds.length) {
+      const groups = await this.prisma.tourismReview.groupBy({ by: ['partnerId'], where: { partnerId: { in: partnerIds }, hidden: false }, _avg: { rating: true }, _count: { _all: true } });
+      for (const g of groups) if (g.partnerId) byPartner.set(g.partnerId, toSummary(g));
+    }
+    return { byPackage, byPartner };
   }
 
   private async audit(actor: TourismActor, action: string, summary: string, targetId: string) {
@@ -124,7 +225,41 @@ export class TourismService {
       orderBy: [{ featured: 'desc' }, { priceInr: 'asc' }, { createdAt: 'asc' }],
       take: 200,
     });
-    return rows.map((p) => packagePublicView(p));
+    const { byPackage, byPartner } = await this.ratings(rows.map((r) => r.id), [...new Set(rows.map((r) => r.partnerId))]);
+    return rows.map((p) => packagePublicView(p, false, byPackage.get(p.id), byPartner.get(p.partnerId)));
+  }
+
+  /** Fixed lists and the start line, for the website's filters and map. */
+  meta() {
+    return { startLine: startLineView(), amenities: TOURISM_AMENITIES, documentTypes: PARTNER_DOC_TYPES };
+  }
+
+  private visibleReviews(where: Prisma.TourismReviewWhereInput, take = 30) {
+    return this.prisma.tourismReview.findMany({ where: { ...where, hidden: false }, orderBy: { createdAt: 'desc' }, take });
+  }
+
+  /** A hotel or operator page: the partner, all its live offers (room types first) and its reviews. */
+  async getPublicPartner(id: string) {
+    const today = todayInIndia();
+    const partner = await this.prisma.tourismProfile.findFirst({ where: { id, status: 'approved', user: { status: { not: 'SUSPENDED' } } } });
+    if (!partner) throw new NotFoundException('This partner is not listed.');
+    const rows = await this.prisma.tourismPackage.findMany({
+      where: { ...this.publicWhere(today), partnerId: id },
+      include: { partner: true },
+      orderBy: [{ kind: 'desc' }, { priceInr: 'asc' }],
+      take: 100,
+    });
+    const { byPackage, byPartner } = await this.ratings(rows.map((r) => r.id), [id]);
+    const reviews = await this.visibleReviews({ partnerId: id });
+    const order = ['STAY', 'PACKAGE', 'TOUR', 'TRANSPORT', 'OTHER'];
+    return {
+      partner: partnerPublicView(partner, byPartner.get(id)),
+      startLine: startLineView(),
+      packages: rows
+        .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.priceInr - b.priceInr)
+        .map((p) => packagePublicView(p, false, byPackage.get(p.id), byPartner.get(id))),
+      reviews: reviews.map(reviewPublicView),
+    };
   }
 
   /** One package with the places left on each bookable date. */
@@ -139,9 +274,13 @@ export class TourismService {
     const now = new Date();
     const holding = await holdingBookings(this.prisma, pkg.id, first, end, now);
     const left = remainingByDay(eachDay(first, end), pkg.capacityPerDay, holding);
+    const { byPackage, byPartner } = await this.ratings([pkg.id], [pkg.partnerId]);
+    const reviews = await this.visibleReviews({ packageId: pkg.id });
     return {
-      ...packagePublicView(pkg, true),
+      ...packagePublicView(pkg, true, byPackage.get(pkg.id), byPartner.get(pkg.partnerId)),
       availability: [...left].map(([date, remaining]) => ({ date, remaining })),
+      reviews: reviews.map(reviewPublicView),
+      startLine: startLineView(),
     };
   }
 
@@ -167,6 +306,7 @@ export class TourismService {
       summary: pkg.summary,
       description: pkg.description,
       includes: pkg.includes,
+      amenities: pkg.amenities ?? [],
       priceInr: pkg.priceInr,
       runnerDiscountPct: pkg.runnerDiscountPct,
       capacityPerDay: pkg.capacityPerDay,
@@ -188,6 +328,7 @@ export class TourismService {
       description: input.description.trim(),
       cancellationPolicy: input.cancellationPolicy.trim(),
       includes: [...new Set(input.includes.map((i) => i.trim()).filter(Boolean))],
+      amenities: cleanAmenities(input.amenities),
       // Fields that do not apply to a kind are kept at their defaults so they cannot confuse pricing.
       durationNights: input.kind === 'PACKAGE' ? input.durationNights : 0,
       minNights: input.kind === 'STAY' ? input.minNights : 1,
@@ -416,11 +557,29 @@ export class TourismService {
         partner: { include: { user: { select: { firstName: true, lastName: true, email: true, phone: true } } } },
         package: { select: { cancellationPolicy: true, imageKey: true } },
         orders: true,
+        review: true,
       },
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
-    return rows.map((b) => bookingGuestView(b));
+    const today = todayInIndia();
+    return rows.map((b) => bookingGuestView(b, today));
+  }
+
+  /** One of my bookings, with what the voucher and the payment receipt need. */
+  async getMyBooking(userId: string, id: string) {
+    await this.expireStale();
+    const b = await this.prisma.tourismBooking.findFirst({
+      where: { id, userId },
+      include: {
+        partner: { include: { user: { select: { firstName: true, lastName: true, email: true, phone: true } } } },
+        package: { select: { cancellationPolicy: true, imageKey: true } },
+        orders: true,
+        review: true,
+      },
+    });
+    if (!b) throw new NotFoundException('Booking not found.');
+    return bookingGuestView(b);
   }
 
   /**
@@ -687,5 +846,144 @@ export class TourismService {
     await this.audit(actor, 'TOURISM_BOOKING_REFUNDED', `Marked booking ${b.reference} refunded (${reference})`, id);
     await this.notifyUser(b.userId, `Refund sent for ${b.reference}`, `Your refund for "${b.packageTitle}" was sent (ref ${reference}). Banks take 5–7 working days.`, '/trips', 'PAYMENT');
     return { success: true };
+  }
+
+  // ================================================================ staff corrections
+
+  /**
+   * Staff fix a package (price, dates, wording...). Unlike a partner edit this does not send a live package back to
+   * review: staff are the reviewers. Existing bookings keep their snapshot. The partner is told what changed and why.
+   */
+  async adminUpdatePackage(actor: TourismActor, id: string, dto: AdminUpdateTourismPackageDto) {
+    const reason = requireReason(dto.reason);
+    const pkg = await this.prisma.tourismPackage.findUnique({ where: { id }, include: { partner: { select: { userId: true, businessName: true } } } });
+    if (!pkg) throw new NotFoundException('Package not found.');
+    const { reason: _reason, ...fields } = dto;
+    void _reason;
+    const before = TourismService.inputOf(pkg);
+    const merged = TourismService.clean({ ...before, ...(fields as Partial<PackageInput>), capacityPerDay: fields.capacityPerDay ?? pkg.capacityPerDay });
+    const problem = packageProblem(merged);
+    if (problem) throw new BadRequestException(problem);
+    const changed = (Object.keys(merged) as (keyof PackageInput)[]).filter((k) => JSON.stringify(merged[k]) !== JSON.stringify(before[k]));
+    if (!changed.length) throw new BadRequestException('Nothing changed.');
+
+    const updated = await this.prisma.tourismPackage.update({ where: { id }, data: TourismService.dataOf(merged) });
+    const summary = changed.map((k) => `${k}: ${TourismService.short(before[k])} → ${TourismService.short(merged[k])}`).join('; ');
+    await this.audit(actor, 'TOURISM_PACKAGE_EDITED', `Edited "${pkg.title}" (${pkg.partner.businessName}): ${summary}. Reason: ${reason}`, id);
+    await this.notifyUser(pkg.partner.userId, `The organisers updated "${updated.title}"`, `Changed: ${changed.join(', ')}. ${reason}`, '/dashboard/tourism/packages', 'APPROVAL');
+    return packageOwnerView(updated);
+  }
+
+  private static short(v: unknown): string {
+    const text = Array.isArray(v) ? v.join(', ') : String(v);
+    return text.length > 40 ? `${text.slice(0, 40)}…` : text;
+  }
+
+  /**
+   * Staff fix a booking: dates, rooms/places, guests, guest details and, while it is unpaid, the price.
+   * New dates or more rooms are checked against the package's free capacity under the package lock.
+   * A paid booking cannot change its total here (cancel and refund instead), so no money is ever out of step.
+   */
+  async adminEditBooking(actor: TourismActor, id: string, dto: AdminEditTourismBookingDto) {
+    const reason = requireReason(dto.reason);
+    await this.expireStale();
+    const b = await this.prisma.tourismBooking.findUnique({ where: { id }, include: { partner: { select: { userId: true } } } });
+    if (!b) throw new NotFoundException('Booking not found.');
+    const editable: string[] = [...OPEN_STATUSES, BOOKING_STATUS.CHECKED_IN];
+    if (!editable.includes(b.status)) throw new BadRequestException('Only open bookings can be edited.');
+    const paid = b.status === BOOKING_STATUS.CONFIRMED || b.status === BOOKING_STATUS.CHECKED_IN;
+    const arrived = b.status === BOOKING_STATUS.CHECKED_IN;
+
+    const wantsStay = dto.startDate !== undefined || dto.endDate !== undefined || dto.units !== undefined || dto.guests !== undefined;
+    if (arrived && wantsStay) throw new BadRequestException('The guest has checked in: only guest details can change now.');
+    if (paid && (dto.unitPriceInr !== undefined || dto.discountPct !== undefined)) {
+      throw new BadRequestException('The price of a paid booking cannot change. Cancel it (the guest is refunded) and book again instead.');
+    }
+
+    const start = dto.startDate !== undefined ? parseDay(dto.startDate) : b.startDate;
+    if (!start) throw new BadRequestException('Choose a valid start date.');
+    const today = todayInIndia();
+    if (dto.startDate !== undefined && start.getTime() !== b.startDate.getTime() && start <= today) {
+      throw new BadRequestException('The new start date must be from tomorrow onwards.');
+    }
+    let end: Date;
+    let nights: number;
+    if (b.kind === 'STAY') {
+      if (dto.endDate !== undefined) {
+        const e = parseDay(dto.endDate);
+        if (!e) throw new BadRequestException('Choose a valid check-out date.');
+        end = e;
+      } else {
+        end = addDays(start, b.nights);
+      }
+      nights = daysBetween(start, end);
+      if (nights < 1 || nights > 30) throw new BadRequestException('A stay must be between 1 and 30 nights.');
+    } else {
+      nights = b.nights;
+      end = addDays(start, b.kind === 'PACKAGE' ? Math.max(1, b.nights) : 1);
+    }
+    const units = dto.units ?? b.units;
+    const guests = b.kind === 'STAY' ? (dto.guests ?? Math.max(b.guests, units)) : units;
+    if (b.kind === 'STAY' && guests < units) throw new BadRequestException('Each room needs at least one guest.');
+    const unitPriceInr = dto.unitPriceInr ?? b.unitPriceInr;
+    const discountPct = dto.discountPct ?? b.discountPct;
+    const subtotal = b.kind === 'STAY' ? unitPriceInr * units * nights : unitPriceInr * units;
+    const totalInr = subtotal - Math.round((subtotal * discountPct) / 100);
+    if (paid && totalInr !== b.totalInr) {
+      throw new BadRequestException(
+        `This change would make the paid total ₹${totalInr.toLocaleString('en-IN')} instead of ₹${b.totalInr.toLocaleString('en-IN')}. Keep the same number of nights and rooms, or cancel and book again.`,
+      );
+    }
+
+    let guestPhone = b.guestPhone;
+    if (dto.guestPhone !== undefined) {
+      const p = normalizeMobile(dto.guestPhone);
+      if (!p) throw new BadRequestException('Enter a valid 10-digit mobile number.');
+      guestPhone = p;
+    }
+    const guestName = dto.guestName !== undefined ? dto.guestName.trim() : b.guestName;
+    const specialRequests = dto.specialRequests !== undefined ? dto.specialRequests.trim() || null : b.specialRequests;
+
+    const next = { startDate: start, endDate: end, nights, units, guests, unitPriceInr, discountPct, totalInr, guestName, guestPhone, specialRequests };
+    const changes: string[] = [];
+    const label: Record<keyof typeof next, string> = {
+      startDate: 'start date',
+      endDate: 'end date',
+      nights: 'nights',
+      units: b.kind === 'STAY' ? 'rooms' : 'places',
+      guests: 'guests',
+      unitPriceInr: 'unit price',
+      discountPct: 'discount %',
+      totalInr: 'total',
+      guestName: 'guest name',
+      guestPhone: 'guest phone',
+      specialRequests: 'special requests',
+    };
+    const show = (v: unknown) => (v instanceof Date ? dayKey(v) : v == null ? '—' : String(v));
+    for (const k of Object.keys(next) as (keyof typeof next)[]) {
+      if (show(next[k]) !== show(b[k])) changes.push(`${label[k]}: ${show(b[k])} → ${show(next[k])}`);
+    }
+    if (!changes.length) throw new BadRequestException('Nothing changed.');
+
+    const stayChanged = start.getTime() !== b.startDate.getTime() || end.getTime() !== b.endDate.getTime() || units > b.units;
+    await this.prisma.$transaction(async (tx) => {
+      if (stayChanged && b.packageId) {
+        await lockPackage(tx, b.packageId);
+        const pkg = await tx.tourismPackage.findUnique({ where: { id: b.packageId }, select: { capacityPerDay: true } });
+        const holding = await holdingBookings(tx, b.packageId, start, end, new Date(), { excludeId: b.id });
+        const full = pkg ? firstFullDay(eachDay(start, end), pkg.capacityPerDay, holding, units) : null;
+        if (full) throw new ConflictException(`Not enough capacity left on ${full} for this change.`);
+      }
+      const moved = await tx.tourismBooking.updateMany({ where: { id: b.id, status: b.status }, data: next });
+      if (moved.count === 0) throw new ConflictException('This booking changed meanwhile. Refresh and try again.');
+    });
+
+    const what = changes.join('; ');
+    await this.audit(actor, 'TOURISM_BOOKING_EDITED', `Edited booking ${b.reference}: ${what}. Reason: ${reason}`, id);
+    const msg = `The organisers updated booking ${b.reference} ("${b.packageTitle}"): ${what}. ${reason}`.slice(0, 900);
+    await this.notifyUser(b.userId, `Booking ${b.reference} updated`, msg, '/trips', totalInr !== b.totalInr ? 'PAYMENT' : 'SYSTEM');
+    await this.notifyUser(b.partner?.userId, `Booking ${b.reference} updated`, msg, '/dashboard/tourism/bookings');
+    const fresh = await this.prisma.tourismBooking.findUnique({ where: { id }, include: { orders: true } });
+    return bookingAdminView(fresh!);
   }
 }

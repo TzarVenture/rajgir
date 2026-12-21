@@ -15,6 +15,23 @@ import { SupabaseService } from '../supabase/supabase.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { registrationState } from '../runners/registration-window';
 import { BROADCAST_CHANNELS } from './dto/admin.dto';
+import {
+  AnalyticsRangeError,
+  MAX_DAILY_POINTS,
+  REVENUE_SOURCES,
+  SOURCE_LABELS,
+  dailySeries,
+  distributionStats,
+  methodLabel,
+  monthlySeries,
+  pctChange,
+  previousRange,
+  resolveRange,
+  sourceOf,
+  weeklySeries,
+  type ResolvedRange,
+  type RevenueSource,
+} from './payment-analytics';
 import { releaseVendorStall } from '../registrations/vendor-stalls.util';
 import { cancelTourismBookingsForDeletedAccount } from '../tourism/tourism.util';
 
@@ -28,6 +45,7 @@ import type {
   CreatePaymentDto,
   CreateSupportTicketDto,
   Decision,
+  PaymentAnalyticsQueryDto,
   UpdateAdminPermissionsDto,
   UpdateAdminUserDto,
   UpdateSupportTicketDto,
@@ -55,6 +73,9 @@ async function orNotFound<T>(what: string, op: Promise<T>): Promise<T> {
 
 /** Users per database round trip when a broadcast is resolved and delivered. */
 const CAMPAIGN_BATCH = 1000;
+
+/** Sponsor offers still waiting on the organisers (shown in the Appeals section). */
+const OPEN_SPONSOR_OFFER = ['PENDING', 'IN_DISCUSSION'] as const;
 
 /**
  * Applies an approval decision to the login account. Until approval is split from login status,
@@ -458,7 +479,7 @@ export class AdminService {
    */
   async appealsSummary() {
     const pendingQuota = { appealStatus: 'PENDING' as const };
-    const [schools, corporates, teams, corporateQuota, schoolQuota, communityLimit, memberLimit, lateEntry] = await Promise.all([
+    const [schools, corporates, teams, corporateQuota, schoolQuota, communityLimit, memberLimit, lateEntry, volunteer, sponsorOffers] = await Promise.all([
       this.prisma.schoolProfile.count({ where: { status: 'pending' } }),
       this.prisma.corporateProfile.count({ where: { status: 'pending' } }),
       this.prisma.teamProfile.count({ where: pendingQuota }),
@@ -467,8 +488,10 @@ export class AdminService {
       this.prisma.communityOwnerQuota.count({ where: pendingQuota }),
       this.prisma.community.count({ where: { deletedAt: null, limitAppealStatus: 'PENDING' } }),
       this.prisma.runnerLateAppeal.count({ where: { status: 'PENDING' } }),
+      this.prisma.volunteer.count({ where: { status: 'pending', reappealCount: { gt: 0 } } }),
+      this.prisma.sponsorOffer.count({ where: { status: { in: [...OPEN_SPONSOR_OFFER] } } }),
     ]);
-    const counts = { profiles: schools + corporates, runnerLimit: teams + corporateQuota + schoolQuota, communityLimit, memberLimit, lateEntry };
+    const counts = { profiles: schools + corporates, runnerLimit: teams + corporateQuota + schoolQuota, communityLimit, memberLimit, lateEntry, volunteer, sponsorOffers };
     return { ...counts, total: Object.values(counts).reduce((a, b) => a + b, 0) };
   }
 
@@ -581,6 +604,44 @@ export class AdminService {
     return this.prisma.schoolProfile.update({ where: { id }, data });
   }
 
+  /**
+   * Volunteer re-appeals: every application that was re-appealed at least once after a rejection.
+   * Waiting = status pending; the latest decision is kept on the row (approved / rejected again).
+   */
+  async listVolunteerAppeals() {
+    const rows = await this.prisma.volunteer.findMany({
+      where: { reappealCount: { gt: 0 } },
+      orderBy: { reappealedAt: 'desc' },
+      take: 500,
+      include: { user: { select: IDENTITY_SELECT } },
+    });
+    return rows.map((v) => {
+      const who = identityOf(v.user);
+      return {
+        id: v.id,
+        userId: v.userId,
+        fullName: who.fullName,
+        email: who.email,
+        phone: who.phone,
+        rolePreference: v.rolePreference,
+        status: (v.status ?? 'pending') as string,
+        reappealCount: v.reappealCount,
+        reappealReason: v.reappealReason,
+        reappealedAt: v.reappealedAt,
+        rejectedAt: v.rejectedAt,
+        rejectionNote: v.rejectionNote,
+        firstSubmittedAt: v.submittedAt,
+      };
+    });
+  }
+
+  /** The re-appeal must still be waiting, so two staff (or a stale page) cannot decide it twice. */
+  async assertOpenVolunteerAppeal(id: string) {
+    const v = await this.prisma.volunteer.findUnique({ where: { id }, select: { status: true, reappealCount: true } });
+    if (!v || v.reappealCount === 0) throw new NotFoundException('Volunteer re-appeal not found.');
+    if ((v.status ?? 'pending') !== 'pending') throw new ConflictException('This re-appeal was already decided. Reload to see the decision.');
+  }
+
   /** List all runner late-entry appeals for closed race categories. */
   async listRunnerAppeals() {
     const appeals = await this.prisma.runnerLateAppeal.findMany({
@@ -646,6 +707,21 @@ export class AdminService {
       id,
     );
     return updated;
+  }
+
+  /** Tells a sponsor what the organisers decided about one of their offers or giveaways (with the note, if any). */
+  private async notifySponsorDecision(sponsorUserId: string, kind: 'offer' | 'giveaway', title: string, status: string, note?: string | null) {
+    const verdict =
+      status === 'APPROVED' ? 'approved' : status === 'IN_DISCUSSION' ? 'marked for discussion' : status === 'REJECTED' ? 'not approved' : 'removed';
+    const heading =
+      status === 'APPROVED' ? `Sponsor ${kind} approved` : status === 'IN_DISCUSSION' ? `Sponsor ${kind}: let's discuss` : status === 'REJECTED' ? `Sponsor ${kind} not approved` : `Sponsor ${kind} removed`;
+    await this.notifications?.notifyUser({
+      userId: sponsorUserId,
+      category: 'APPROVAL',
+      title: heading,
+      message: `Your ${kind} "${title}" was ${verdict} by the organisers.${note?.trim() ? ` Note: ${note.trim()}` : ''}`,
+      href: '/dashboard/sponsor/deliverables',
+    });
   }
 
   /** List all sponsor offers and giveaways for admin review. */
@@ -724,17 +800,19 @@ export class AdminService {
       `${status} sponsor offer "${existing.title}" from ${existing.sponsor.brandName}`,
       id,
     );
+    await this.notifySponsorDecision(existing.sponsor.userId, 'offer', existing.title, status, note);
     return updated;
   }
 
   async deleteSponsorOffer(id: string, actor: AdminActor) {
     const existing = await this.prisma.sponsorOffer.findUnique({
       where: { id },
-      include: { sponsor: { select: { brandName: true } } },
+      include: { sponsor: { select: { brandName: true, userId: true } } },
     });
     if (!existing) throw new NotFoundException('Sponsor offer not found.');
     await this.prisma.sponsorOffer.delete({ where: { id } });
     await this.recordAuditLog(actor, 'DELETE_SPONSOR_OFFER', 'SPONSOR', `Deleted offer "${existing.title}" (${existing.sponsor.brandName})`, id);
+    await this.notifySponsorDecision(existing.sponsor.userId, 'offer', existing.title, 'DELETED');
     return { success: true };
   }
 
@@ -769,23 +847,25 @@ export class AdminService {
       `${status} giveaway "${existing.title}" from ${existing.sponsor.brandName}`,
       id,
     );
+    await this.notifySponsorDecision(existing.sponsor.userId, 'giveaway', existing.title, status, note);
     return updated;
   }
 
   async deleteSponsorGiveaway(id: string, actor: AdminActor) {
     const existing = await this.prisma.sponsorGiveaway.findUnique({
       where: { id },
-      include: { sponsor: { select: { brandName: true } } },
+      include: { sponsor: { select: { brandName: true, userId: true } } },
     });
     if (!existing) throw new NotFoundException('Sponsor giveaway not found.');
     await this.prisma.sponsorGiveaway.delete({ where: { id } });
     await this.recordAuditLog(actor, 'DELETE_SPONSOR_GIVEAWAY', 'SPONSOR', `Deleted giveaway "${existing.title}" (${existing.sponsor.brandName})`, id);
+    await this.notifySponsorDecision(existing.sponsor.userId, 'giveaway', existing.title, 'DELETED');
     return { success: true };
   }
 
   /** List pending/reviewed Group & Partner applications for admin review. */
   async listApplications() {
-    const [corporates, schools, sponsors, vendors, tourism] = await Promise.all([
+    const [corporates, schools, sponsors, vendors, tourism, teams] = await Promise.all([
       this.prisma.corporateProfile.findMany({ orderBy: { submittedAt: 'desc' }, include: { user: { select: IDENTITY_SELECT } } }),
       this.prisma.schoolProfile.findMany({ orderBy: { submittedAt: 'desc' }, include: { user: { select: IDENTITY_SELECT } } }),
       this.prisma.sponsorProfile.findMany({ orderBy: { submittedAt: 'desc' }, include: { user: { select: IDENTITY_SELECT } } }),
@@ -797,7 +877,8 @@ export class AdminService {
           stallOrders: { where: { status: { in: ['PAID', 'REFUND_DUE'] } }, select: { id: true, status: true, amountPaise: true } },
         },
       }),
-      this.prisma.tourismProfile.findMany({ orderBy: { submittedAt: 'desc' }, include: { user: { select: IDENTITY_SELECT } } }),
+      this.prisma.tourismProfile.findMany({ orderBy: { submittedAt: 'desc' }, include: { user: { select: IDENTITY_SELECT }, _count: { select: { documents: true } } } }),
+      this.prisma.teamProfile.findMany({ orderBy: { createdAt: 'desc' }, include: { user: { select: { ...IDENTITY_SELECT, status: true } } } }),
     ]);
 
     return {
@@ -813,7 +894,9 @@ export class AdminService {
         refundDueOrders: stallOrders.filter((o) => o.status === 'REFUND_DUE').length,
         contact: identityOf(v.user),
       })),
-      tourism: tourism.map((t) => ({ ...t, contact: identityOf(t.user) })),
+      // Verification documents stay private: staff open them from Tourism → Partners.
+      tourism: tourism.map(({ _count, ...t }) => ({ ...t, documentCount: _count.documents, verified: Boolean(t.verifiedAt), contact: identityOf(t.user) })),
+      teams: teams.map((t) => ({ ...t, status: t.user.status, contact: identityOf(t.user) })),
     };
   }
 
@@ -1043,6 +1126,220 @@ export class AdminService {
 
   async listPayments(limit = 100) {
     return this.prisma.paymentTransaction.findMany({ take: limit, orderBy: { createdAt: 'desc' } });
+  }
+
+  /**
+   * Payment analytics for one date range (India time). Everything is aggregated in PostgreSQL:
+   * - ledger totals by status / source / method / race category (one GROUP BY),
+   * - a frequency table of captured amounts, from which mean/median/mode/quantiles are exact,
+   * - per-day sums, zero-filled and rolled up into weeks and months here,
+   * - the same totals for the previous equally long period (period-over-period change),
+   * - registration revenue straight from runner_registrations (confirmed payments only).
+   * No row-level data leaves the database, so the cost stays flat as the ledger grows.
+   */
+  async getPaymentAnalytics(query: PaymentAnalyticsQueryDto = {}, now: Date = new Date()) {
+    const earliest =
+      !query.from && !query.to && query.range === 'all'
+        ? (await this.prisma.paymentTransaction.aggregate({ _min: { createdAt: true } }))._min.createdAt
+        : null;
+
+    let range: ResolvedRange;
+    try {
+      range = resolveRange(query, now, earliest);
+    } catch (err) {
+      if (err instanceof AnalyticsRangeError) throw new BadRequestException(err.message);
+      throw err;
+    }
+    const prev = previousRange(range);
+    const inRange = { gte: range.start, lt: range.end };
+    // Registrations count on the day they were paid; rows from before payments existed have no paidAt.
+    const paidInRange: Prisma.RunnerRegistrationWhereInput = {
+      paymentStatus: 'CONFIRMED',
+      OR: [{ paidAt: inRange }, { paidAt: null, createdAt: inRange }],
+    };
+
+    const [groups, amountFreq, dailyRows, prevGroups, regTotals, regByCategory, categories] = await Promise.all([
+      this.prisma.paymentTransaction.groupBy({
+        by: ['status', 'distance', 'method'],
+        where: { createdAt: inRange },
+        _count: { _all: true },
+        _sum: { amount: true, gstAmount: true },
+      }),
+      this.prisma.paymentTransaction.groupBy({
+        by: ['amount'],
+        where: { createdAt: inRange, status: 'CAPTURED' },
+        _count: { _all: true },
+      }),
+      this.prisma.$queryRaw<Array<{ day: string; status: string; count: number; amount: bigint | number }>>(Prisma.sql`
+        SELECT to_char((created_at AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS day,
+               status,
+               COUNT(*)::int AS count,
+               COALESCE(SUM(amount), 0)::bigint AS amount
+          FROM payment_transactions
+         WHERE created_at >= ${range.start} AND created_at < ${range.end}
+           AND status IN ('CAPTURED', 'REFUNDED')
+         GROUP BY 1, 2`),
+      prev
+        ? this.prisma.paymentTransaction.groupBy({
+            by: ['status'],
+            where: { createdAt: { gte: prev.start, lt: prev.end } },
+            _count: { _all: true },
+            _sum: { amount: true },
+          })
+        : Promise.resolve(null),
+      this.prisma.runnerRegistration.aggregate({
+        where: paidInRange,
+        _count: { _all: true },
+        _sum: { netAmount: true, grossAmount: true, baseFee: true, discountAmount: true },
+      }),
+      this.prisma.runnerRegistration.groupBy({
+        by: ['raceCategoryId'],
+        where: paidInRange,
+        _count: { _all: true },
+        _sum: { netAmount: true },
+      }),
+      this.prisma.eventCategoryConfig.findMany({ select: { id: true, distance: true, title: true } }),
+    ]);
+
+    // ---- ledger totals and splits
+    const amountOf = (g: { _sum: { amount: number | null } }) => g._sum.amount ?? 0;
+    const countOf = (g: { _count: { _all: number } }) => g._count._all;
+    const tally = () => ({ amount: 0, count: 0 });
+    const statusTotals = new Map<string, { amount: number; count: number }>();
+    const sources = new Map<RevenueSource, { amount: number; count: number; gst: number }>();
+    const methods = new Map<string, { amount: number; count: number }>();
+    const ledgerCategories = new Map<string, { amount: number; count: number }>();
+    let gstCaptured = 0;
+
+    for (const g of groups) {
+      const status = (g.status || 'UNKNOWN').toUpperCase();
+      const s = statusTotals.get(status) ?? tally();
+      s.amount += amountOf(g);
+      s.count += countOf(g);
+      statusTotals.set(status, s);
+      if (status !== 'CAPTURED') continue;
+
+      const source = sourceOf(g.distance);
+      const src = sources.get(source) ?? { amount: 0, count: 0, gst: 0 };
+      src.amount += amountOf(g);
+      src.count += countOf(g);
+      src.gst += g._sum.gstAmount ?? 0;
+      sources.set(source, src);
+      gstCaptured += g._sum.gstAmount ?? 0;
+
+      const method = methodLabel(g.method);
+      const m = methods.get(method) ?? tally();
+      m.amount += amountOf(g);
+      m.count += countOf(g);
+      methods.set(method, m);
+
+      if (source === 'RACE_ENTRIES') {
+        const label = g.distance?.trim() || 'Not specified';
+        const c = ledgerCategories.get(label) ?? tally();
+        c.amount += amountOf(g);
+        c.count += countOf(g);
+        ledgerCategories.set(label, c);
+      }
+    }
+
+    const captured = statusTotals.get('CAPTURED') ?? tally();
+    const refunded = statusTotals.get('REFUNDED') ?? tally();
+    const pending = statusTotals.get('PENDING') ?? tally();
+    const tourism = sources.get('TOURISM') ?? { amount: 0, count: 0, gst: 0 };
+    const collected = captured.amount + refunded.amount;
+    const organiserRevenue = captured.amount - tourism.amount;
+    const share = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0);
+    const sorted = <T extends { amount: number }>(entries: Array<[string, T]>) =>
+      entries.map(([label, v]) => ({ label, ...v, share: share(v.amount, captured.amount) })).sort((a, b) => b.amount - a.amount);
+
+    let previous: { captured: number; capturedCount: number; refunded: number } | null = null;
+    if (prev && prevGroups) {
+      const by = (status: string) => prevGroups.find((g) => (g.status || '').toUpperCase() === status);
+      const pc = by('CAPTURED');
+      const pr = by('REFUNDED');
+      previous = { captured: pc ? amountOf(pc) : 0, capturedCount: pc ? countOf(pc) : 0, refunded: pr ? amountOf(pr) : 0 };
+    }
+
+    // ---- time series
+    const daily = dailySeries(
+      dailyRows.map((r) => ({ day: r.day, status: r.status, count: Number(r.count), amount: Number(r.amount) })),
+      range.from,
+      range.to,
+    );
+
+    // ---- registrations (exact, from runner_registrations)
+    const categoryById = new Map(categories.map((c) => [c.id, c]));
+    const regNet = regTotals._sum.netAmount ?? 0;
+    const regGross = regTotals._sum.grossAmount ?? 0;
+    const regCount = regTotals._count._all;
+
+    return {
+      range: {
+        key: range.key,
+        from: range.from,
+        to: range.to,
+        days: range.days,
+        timeZone: 'Asia/Kolkata',
+        previous: prev ? { from: prev.from, to: prev.to } : null,
+      },
+      totals: {
+        /** All money received in the range: captured plus later refunded. */
+        collected,
+        /** Captured (kept) amount: collected minus refunds. */
+        captured: captured.amount,
+        capturedCount: captured.count,
+        gst: gstCaptured,
+        capturedExGst: Math.max(0, captured.amount - gstCaptured),
+        /** Captured minus tourism money held for partners. */
+        organiserRevenue,
+        organiserRevenueExGst: Math.max(0, organiserRevenue - (gstCaptured - tourism.gst)),
+        partnerPassThrough: tourism.amount,
+        refunded: refunded.amount,
+        refundedCount: refunded.count,
+        refundRatePct: share(refunded.amount, collected),
+        pending: pending.amount,
+        pendingCount: pending.count,
+        transactions: [...statusTotals.values()].reduce((s, v) => s + v.count, 0),
+      },
+      previous,
+      change: {
+        captured: pctChange(captured.amount, previous?.captured),
+        capturedCount: pctChange(captured.count, previous?.capturedCount),
+        refunded: pctChange(refunded.amount, previous?.refunded),
+      },
+      stats: distributionStats(amountFreq.map((f) => ({ amount: f.amount, count: f._count._all }))),
+      series: {
+        daily: range.days <= MAX_DAILY_POINTS ? daily : null,
+        weekly: weeklySeries(daily),
+        monthly: monthlySeries(daily),
+      },
+      bySource: REVENUE_SOURCES.filter((s) => sources.has(s)).map((s) => {
+        const v = sources.get(s)!;
+        return { key: s, label: SOURCE_LABELS[s], amount: v.amount, count: v.count, share: share(v.amount, captured.amount) };
+      }).sort((a, b) => b.amount - a.amount),
+      byMethod: sorted([...methods.entries()]),
+      byCategory: sorted([...ledgerCategories.entries()]),
+      byStatus: [...statusTotals.entries()]
+        .map(([status, v]) => ({ status, ...v }))
+        .sort((a, b) => b.amount - a.amount),
+      registrations: {
+        count: regCount,
+        net: regNet,
+        gross: regGross,
+        baseFees: regTotals._sum.baseFee ?? 0,
+        addOns: Math.max(0, regGross - (regTotals._sum.baseFee ?? 0)),
+        discounts: regTotals._sum.discountAmount ?? 0,
+        averageNet: regCount > 0 ? Math.round(regNet / regCount) : 0,
+        byCategory: regByCategory
+          .map((r) => {
+            const cat = categoryById.get(r.raceCategoryId);
+            const net = r._sum.netAmount ?? 0;
+            return { label: cat?.distance ?? 'Deleted category', title: cat?.title ?? null, count: r._count._all, net, share: share(net, regNet) };
+          })
+          .sort((a, b) => b.net - a.net),
+      },
+      generatedAt: now.toISOString(),
+    };
   }
 
   async createPayment(dto: CreatePaymentDto, actor: AdminActor) {

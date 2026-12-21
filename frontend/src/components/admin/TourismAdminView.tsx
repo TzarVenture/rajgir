@@ -3,19 +3,42 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { adminCancelTourismBookingAction, adminDeleteTourismPackageAction, featureTourismPackageAction, markTourismRefundedAction, reviewTourismPackageAction } from "@/app/actions/tourism";
+import {
+  adminCancelTourismBookingAction,
+  adminDeleteTourismPackageAction,
+  adminUpdateTourismPackageAction,
+  featureTourismPackageAction,
+  markTourismRefundedAction,
+  reviewTourismPackageAction,
+} from "@/app/actions/tourism";
+import { PackageEditor, inputOf } from "@/components/dashboard/tourism/PackageManager";
 import { Badge, Button, Field, Modal, Notice, TextInput, Textarea } from "@/components/ui";
-import type { ApiTourismAdminBooking, ApiTourismAdminPackage, ApiTourismPackageStatus } from "@/lib/api";
-import { BOOKING_STATUS, PACKAGE_STATUS, bookingDates, formatDay, formatInr, kindLabel, priceLine } from "@/lib/tourismPackages";
+import type { ApiTourismAdminBooking, ApiTourismAdminPackage, ApiTourismAdminPartner, ApiTourismManagedReview, ApiTourismPackageStatus } from "@/lib/api";
+import { BOOKING_STATUS, PACKAGE_STATUS, amenityLabel, bookingDates, formatDay, formatInr, kindLabel, priceLine, toCsv } from "@/lib/tourismPackages";
 import { AdminTable, formatDateTime, td } from "./shared";
+import {
+  BookingEditDialog,
+  EMPTY_QUERY,
+  ListToolbar,
+  ReviewsPanel,
+  VerificationPanel,
+  bookingsCsv,
+  downloadCsv,
+  matchesText,
+  overlapsRange,
+  type ListQuery,
+} from "./TourismAdminExtras";
 
-type Tab = "packages" | "bookings" | "partners";
+export type TourismAdminTab = "packages" | "bookings" | "verification" | "reviews" | "partners";
+type Tab = TourismAdminTab;
 type PackageFilter = "PENDING" | "APPROVED" | "OTHER" | "ALL";
 type BookingFilter = "OPEN" | "REFUND" | "ALL";
 
 type Dialog =
   | { kind: "reject" | "hide"; pkg: ApiTourismAdminPackage }
   | { kind: "detail"; pkg: ApiTourismAdminPackage }
+  | { kind: "editPackage"; pkg: ApiTourismAdminPackage }
+  | { kind: "editBooking"; booking: ApiTourismAdminBooking }
   | { kind: "cancel"; booking: ApiTourismAdminBooking }
   | { kind: "refund"; booking: ApiTourismAdminBooking }
   | null;
@@ -32,11 +55,15 @@ export function TourismAdminView({
   bookings,
   error,
   partners,
+  verifications = null,
+  reviews = null,
 }: {
   initialTab: Tab;
   packages: ApiTourismAdminPackage[] | null;
   bookings: ApiTourismAdminBooking[] | null;
   error: string | null;
+  verifications?: ApiTourismAdminPartner[] | null;
+  reviews?: ApiTourismManagedReview[] | null;
   /** The existing partner-applications section, rendered by the server. */
   partners: ReactNode;
 }) {
@@ -50,14 +77,55 @@ export function TourismAdminView({
   const [busy, setBusy] = useState<string | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [pkgQuery, setPkgQuery] = useState<ListQuery>(EMPTY_QUERY);
+  const [bookingQuery, setBookingQuery] = useState<ListQuery>(EMPTY_QUERY);
+  const verifyQueue = verifications?.filter((p) => p.verification.state === "REQUESTED").length ?? 0;
+  const announce = (msg: { tone: "success" | "error"; text: string }) => {
+    setMessage(msg);
+    if (msg.tone === "success") router.refresh();
+  };
 
   const pending = packages?.filter((p) => p.status === "PENDING").length ?? 0;
   const refundsDue = bookings?.filter((b) => b.refundStatus === "DUE").length ?? 0;
 
   const pkgMatches = (s: ApiTourismPackageStatus) =>
     pkgFilter === "ALL" || (pkgFilter === "OTHER" ? s !== "PENDING" && s !== "APPROVED" : s === pkgFilter);
-  const shownPackages = (packages ?? []).filter((p) => pkgMatches(p.status));
-  const shownBookings = (bookings ?? []).filter((b) => (bookingFilter === "ALL" ? true : bookingFilter === "REFUND" ? b.refundStatus === "DUE" : OPEN.has(b.status)));
+  const shownPackages = (packages ?? []).filter(
+    (p) =>
+      pkgMatches(p.status) &&
+      matchesText(pkgQuery.q, p.title, p.summary, p.partner.businessName, p.partner.location, p.partner.contactName, p.partner.contactEmail, p.partner.contactPhone) &&
+      overlapsRange(p.availableFrom, p.availableTo, pkgQuery.from, pkgQuery.to),
+  );
+  const shownBookings = (bookings ?? []).filter(
+    (b) =>
+      (bookingFilter === "ALL" ? true : bookingFilter === "REFUND" ? b.refundStatus === "DUE" : OPEN.has(b.status)) &&
+      matchesText(bookingQuery.q, b.reference, b.packageTitle, b.partnerName, b.guestName, b.guestPhone, b.guestEmail, b.payment?.paymentId) &&
+      overlapsRange(b.startDate, b.endDate, bookingQuery.from, bookingQuery.to),
+  );
+  const exportPackages = () =>
+    downloadCsv(
+      "tourism-packages.csv",
+      toCsv(
+        ["Title", "Kind", "Status", "Featured", "Partner", "Location", "Price", "Per", "Runner discount %", "Capacity/date", "Available from", "Available to", "Amenities", "Bookings", "Submitted"],
+        shownPackages.map((p) => [
+          p.title,
+          p.kind,
+          p.status,
+          p.featured ? "yes" : "no",
+          p.partner.businessName,
+          p.partner.location,
+          p.priceInr,
+          p.unitLabel,
+          p.runnerDiscountPct,
+          p.capacityPerDay,
+          p.availableFrom,
+          p.availableTo,
+          (p.amenities ?? []).map(amenityLabel).join("; "),
+          Object.values(p.bookingCounts).reduce((a, n) => a + (n ?? 0), 0),
+          p.submittedAt ?? "",
+        ]),
+      ),
+    );
 
   const act = async (id: string, fn: () => Promise<{ success: boolean; error?: string }>, ok: string, inDialog = false) => {
     setBusy(id);
@@ -87,7 +155,7 @@ export function TourismAdminView({
       <div>
         <h1 className="font-barlow text-2xl font-bold text-charcoal-900 sm:text-3xl">Tourism</h1>
         <p className="mt-1 text-sm text-charcoal-600">
-          Approve partner packages before they appear on the public Tourism page, and oversee guest bookings and refunds.
+          Approve and correct partner packages, oversee and correct guest bookings and refunds, verify partner documents and moderate reviews.
         </p>
       </div>
 
@@ -97,6 +165,12 @@ export function TourismAdminView({
         </button>
         <button type="button" role="tab" aria-selected={tab === "bookings"} className={pill(tab === "bookings")} onClick={() => setTab("bookings")}>
           Bookings {refundsDue ? <Badge tone="error">{refundsDue} refund{refundsDue === 1 ? "" : "s"} due</Badge> : null}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "verification"} className={pill(tab === "verification")} onClick={() => setTab("verification")}>
+          Verification {verifyQueue ? <Badge tone="warning">{verifyQueue} to check</Badge> : null}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "reviews"} className={pill(tab === "reviews")} onClick={() => setTab("reviews")}>
+          Reviews
         </button>
         <button type="button" role="tab" aria-selected={tab === "partners"} className={pill(tab === "partners")} onClick={() => setTab("partners")}>
           Partner applications
@@ -109,8 +183,22 @@ export function TourismAdminView({
       {/* Kept in the page (only hidden) so partner applications are part of the server-rendered HTML. */}
       <div hidden={tab !== "partners"}>{partners}</div>
 
-      {tab === "partners" ? null : tab === "packages" ? (
+      {tab === "partners" ? null : tab === "verification" ? (
+        <VerificationPanel partners={verifications} onDone={announce} />
+      ) : tab === "reviews" ? (
+        <ReviewsPanel reviews={reviews} onDone={announce} />
+      ) : tab === "packages" ? (
         <>
+          <ListToolbar
+            id="tp"
+            query={pkgQuery}
+            onChange={setPkgQuery}
+            placeholder="Title, partner, contact…"
+            dateLabel="Available"
+            count={shownPackages.length}
+            total={packages?.length ?? 0}
+            onExport={exportPackages}
+          />
           <nav aria-label="Filter packages" className="flex flex-wrap gap-2">
             {(
               [
@@ -190,6 +278,9 @@ export function TourismAdminView({
                           </Button>
                         </>
                       ) : null}
+                      <Button size="sm" variant="secondary" disabled={isBusy} onClick={() => openDialog({ kind: "editPackage", pkg: p })}>
+                        Edit
+                      </Button>
                       <Button
                         size="sm"
                         variant="secondary"
@@ -210,6 +301,16 @@ export function TourismAdminView({
         </>
       ) : (
         <>
+          <ListToolbar
+            id="tb"
+            query={bookingQuery}
+            onChange={setBookingQuery}
+            placeholder="Reference, guest, phone, partner, payment ID…"
+            dateLabel="Stay"
+            count={shownBookings.length}
+            total={bookings?.length ?? 0}
+            onExport={() => downloadCsv("tourism-bookings.csv", bookingsCsv(shownBookings))}
+          />
           <nav aria-label="Filter bookings" className="flex flex-wrap gap-2">
             {(
               [
@@ -271,9 +372,14 @@ export function TourismAdminView({
                         </Button>
                       ) : null}
                       {OPEN.has(b.status) || b.status === "CHECKED_IN" ? (
-                        <Button size="sm" variant="tertiary" disabled={busy === b.id} onClick={() => openDialog({ kind: "cancel", booking: b })}>
-                          Cancel
-                        </Button>
+                        <>
+                          <Button size="sm" variant="secondary" disabled={busy === b.id} onClick={() => openDialog({ kind: "editBooking", booking: b })}>
+                            Edit
+                          </Button>
+                          <Button size="sm" variant="tertiary" disabled={busy === b.id} onClick={() => openDialog({ kind: "cancel", booking: b })}>
+                            Cancel
+                          </Button>
+                        </>
                       ) : null}
                     </div>
                   </td>
@@ -321,7 +427,37 @@ export function TourismAdminView({
         </Modal>
       ) : null}
 
-      {dialog && dialog.kind !== "detail" ? (
+      {dialog?.kind === "editPackage" ? (
+        <PackageEditor
+          staff
+          isNew={false}
+          live={dialog.pkg.status === "APPROVED"}
+          initial={inputOf(dialog.pkg)}
+          onClose={() => setDialog(null)}
+          onSave={async (value, reason) => {
+            const res = await adminUpdateTourismPackageAction(dialog.pkg.id, { ...value, reason });
+            if (!res.success) return res.error ?? "We could not save this package.";
+            setDialog(null);
+            setMessage({ tone: "success", text: `"${value.title}" updated. The partner was notified.` });
+            router.refresh();
+            return null;
+          }}
+        />
+      ) : null}
+
+      {dialog?.kind === "editBooking" ? (
+        <BookingEditDialog
+          booking={dialog.booking}
+          onClose={() => setDialog(null)}
+          onDone={(text) => {
+            setDialog(null);
+            setMessage({ tone: "success", text });
+            router.refresh();
+          }}
+        />
+      ) : null}
+
+      {dialog && dialog.kind !== "detail" && dialog.kind !== "editPackage" && dialog.kind !== "editBooking" ? (
         <Modal
           open
           onClose={() => setDialog(null)}

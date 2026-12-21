@@ -1,9 +1,20 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Res, StreamableFile } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/guards/roles.guard';
-import { FeatureTourismPackageDto, MarkTourismRefundedDto, RequiredReasonDto, ReviewTourismPackageDto } from './dto/tourism.dto';
+import {
+  AdminEditTourismBookingDto,
+  AdminUpdateTourismPackageDto,
+  FeatureTourismPackageDto,
+  MarkTourismRefundedDto,
+  RequiredReasonDto,
+  ReviewTourismPackageDto,
+  TourismReviewVisibilityDto,
+  VerifyTourismPartnerDto,
+} from './dto/tourism.dto';
+import { TourismPartnerService } from './tourism-partner.service';
 import { TourismActor, TourismService } from './tourism.service';
 
 const uuid = new ParseUUIDPipe();
@@ -12,13 +23,16 @@ function actorOf(auth: AuthContext): TourismActor {
   return { id: auth.dbUser.id, email: auth.dbUser.email ?? '', role: auth.dbUser.role ?? Role.SUPER_ADMIN };
 }
 
-/** Staff oversight of the tourism marketplace: package review, all bookings, cancellations and refunds. */
+/** Staff oversight of the tourism marketplace: package review and edits, bookings, refunds, partner verification, reviews. */
 @ApiTags('Admin')
 @ApiBearerAuth()
 @Roles(Role.SUPER_ADMIN)
 @Controller('admin/tourism')
 export class AdminTourismController {
-  constructor(private readonly tourism: TourismService) {}
+  constructor(
+    private readonly tourism: TourismService,
+    private readonly partners: TourismPartnerService,
+  ) {}
 
   @Get('packages')
   @ApiOperation({ summary: 'All tourism packages with partner and booking counts' })
@@ -31,6 +45,12 @@ export class AdminTourismController {
   @ApiOperation({ summary: 'Approve, reject or hide a tourism package' })
   review(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: ReviewTourismPackageDto) {
     return this.tourism.reviewPackage(actorOf(auth), id, dto.decision, dto.note);
+  }
+
+  @Patch('packages/:id')
+  @ApiOperation({ summary: 'Correct a package (price, dates, wording...); the partner is told why' })
+  updatePackage(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: AdminUpdateTourismPackageDto) {
+    return this.tourism.adminUpdatePackage(actorOf(auth), id, dto);
   }
 
   @Post('packages/:id/feature')
@@ -53,6 +73,12 @@ export class AdminTourismController {
     return this.tourism.adminListBookings();
   }
 
+  @Patch('bookings/:id')
+  @ApiOperation({ summary: 'Correct a booking: dates, rooms, guests, guest details, price (unpaid only)' })
+  editBooking(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: AdminEditTourismBookingDto) {
+    return this.tourism.adminEditBooking(actorOf(auth), id, dto);
+  }
+
   @Post('bookings/:id/cancel')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Cancel a booking (paid bookings are flagged for refund)' })
@@ -65,5 +91,44 @@ export class AdminTourismController {
   @ApiOperation({ summary: 'Record a refund made in the Razorpay dashboard' })
   refunded(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: MarkTourismRefundedDto) {
     return this.tourism.markRefunded(actorOf(auth), id, dto);
+  }
+
+  @Get('partners')
+  @ApiOperation({ summary: 'Tourism partners with map pin, amenities and verification documents' })
+  partnersList() {
+    return this.partners.adminListPartners();
+  }
+
+  @Post('partners/:id/verification')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Mark a partner verified, or send the documents back with a note' })
+  verify(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: VerifyTourismPartnerDto) {
+    return this.partners.adminVerify(actorOf(auth), id, dto);
+  }
+
+  @Get('partners/:id/documents/:docId')
+  @ApiOperation({ summary: "Open a partner's verification document" })
+  async document(@Param('id', uuid) id: string, @Param('docId', uuid) docId: string, @Res({ passthrough: true }) res: Response) {
+    const file = await this.partners.adminDocument(id, docId);
+    res.set({
+      'Content-Type': file.contentType,
+      'Content-Disposition': `inline; filename="${file.filename}"`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return new StreamableFile(file.body);
+  }
+
+  @Get('reviews')
+  @ApiOperation({ summary: 'All guest reviews' })
+  reviews() {
+    return this.partners.adminListReviews();
+  }
+
+  @Post('reviews/:id/visibility')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Hide a review (reason shown to the guest) or show it again' })
+  reviewVisibility(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: TourismReviewVisibilityDto) {
+    return this.partners.adminSetReviewHidden(actorOf(auth), id, dto.hidden, dto.reason);
   }
 }

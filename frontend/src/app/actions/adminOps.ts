@@ -80,8 +80,9 @@ export async function adminApproveVolunteerAction(id: string): Promise<ActionRes
   return adminAction((ctx) => api.admin.approveVolunteer(id, ctx), "Could not approve volunteer.");
 }
 
-export async function adminRejectVolunteerAction(id: string): Promise<ActionResult> {
-  return adminAction((ctx) => api.admin.rejectVolunteer(id, ctx), "Could not reject volunteer.");
+export async function adminRejectVolunteerAction(id: string, note?: string): Promise<ActionResult> {
+  const reason = typeof note === "string" && note.trim() ? note.trim().slice(0, 300) : undefined;
+  return adminAction((ctx) => api.admin.rejectVolunteer(id, ctx, reason), "Could not reject volunteer.");
 }
 
 export async function adminAssignVolunteerAction(

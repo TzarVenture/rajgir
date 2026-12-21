@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LuBed, LuBus, LuLandmark, LuMountain, LuPhone, LuTicket, LuTrainFront, LuUtensils } from "react-icons/lu";
+import { LuBed, LuLandmark, LuMountain, LuPhone, LuTicket, LuTrainFront, LuUtensils } from "react-icons/lu";
 import type { IconType } from "react-icons";
 import SiteHeader from "@/components/layout/SiteHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
-import { Badge, Breadcrumb, Card, EmptyState, LinkButton, Notice, PageHero } from "@/components/ui";
-import { PackageCard } from "@/components/tourism/PackageCard";
-import { api, type ApiTourismPackage } from "@/lib/api";
+import { Badge, Breadcrumb, Card, LinkButton, Notice, PageHero } from "@/components/ui";
+import { TourismBrowser } from "@/components/tourism/TourismBrowser";
+import { api } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth/session";
 import { ADVENTURE, EMERGENCY, GETTING_HERE, RESTAURANTS, TEMPLES_AND_SIGHTS } from "@/lib/tourism";
 import type { Listing, Place } from "@/lib/tourism";
@@ -53,21 +53,10 @@ function ListingGrid({ items }: { items: Listing[] }) {
   );
 }
 
-function PackageGrid({ items }: { items: ApiTourismPackage[] }) {
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {items.map((p) => (
-        <PackageCard key={p.id} pkg={p} />
-      ))}
-    </div>
-  );
-}
-
 export default async function TourismPage() {
-  const [res, user] = await Promise.all([api.tourism.packages(), getCurrentUser()]);
+  const [res, meta, user] = await Promise.all([api.tourism.packages(), api.tourism.meta(), getCurrentUser()]);
   const packages = res.success && res.data ? res.data : [];
-  const stays = packages.filter((p) => p.kind === "STAY" || p.kind === "PACKAGE");
-  const trips = packages.filter((p) => p.kind === "TRANSPORT" || p.kind === "TOUR");
+  const startLine = meta.success && meta.data ? meta.data.startLine : null;
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-white font-manrope text-charcoal-900">
@@ -83,8 +72,7 @@ export default async function TourismPage() {
 
           <nav aria-label="On this page" className="mt-6 flex flex-wrap gap-2 text-sm font-semibold">
             {[
-              ["#stays", "Stays & packages"],
-              ["#transport", "Transfers & tours"],
+              ["#stays", "Stays, transfers & tours"],
               ["#sights", "Sights"],
               ["#travel", "Getting here"],
               ["#emergency", "Emergency"],
@@ -106,30 +94,16 @@ export default async function TourismPage() {
             </Notice>
           ) : null}
 
-          {/* Older links (menus, journeys) point at #hotels and #packages; both now live in this section. */}
+          {/* Older links (menus, journeys) point at #hotels, #packages and #transport; all now live in this section. */}
           <span id="hotels" className="block scroll-mt-24" aria-hidden />
           <span id="packages" className="block scroll-mt-24" aria-hidden />
-          <SectionTitle id="stays" icon={LuBed} title="Stays & packages" />
-          {stays.length ? (
-            <PackageGrid items={stays} />
-          ) : (
-            <EmptyState
-              icon={LuBed}
-              title="Partner stays are being added"
-              description="Verified hotels, homestays and race-weekend packages will appear here, bookable with your Rajgir Marathon account. Book early: race weekend is peak season."
-            />
-          )}
+          <span id="transport" className="block scroll-mt-24" aria-hidden />
+          <SectionTitle id="stays" icon={LuBed} title="Stays, packages, transfers & tours" />
+          <TourismBrowser packages={packages} startLine={startLine} />
           <p className="mt-3 text-xs text-charcoal-500">
-            Every partner is verified by the organisers. Send a request, the partner confirms, then you pay securely online. Runners with a paid race
-            registration get partner discounts automatically.
+            Every partner is approved by the organisers; a &quot;Verified&quot; badge means their business documents were checked too. Send a request, the
+            partner confirms, then you pay securely online. Runners with a paid race registration get partner discounts automatically.
           </p>
-
-          <SectionTitle id="transport" icon={LuBus} title="Transfers & guided tours" />
-          {trips.length ? (
-            <PackageGrid items={trips} />
-          ) : (
-            <EmptyState icon={LuBus} title="Transfers and tours coming soon" description="Airport and station shuttles, Nalanda day trips and guided heritage walks from local partners." />
-          )}
 
           <SectionTitle id="sights" icon={LuLandmark} title="Temples and heritage" />
           <PlaceGrid items={TEMPLES_AND_SIGHTS} />

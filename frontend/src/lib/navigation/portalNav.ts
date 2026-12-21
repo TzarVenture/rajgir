@@ -172,7 +172,7 @@ export function portalNavForRole(role: string): PortalNav {
             label: "Partnership",
             items: [
               { href: "/dashboard/sponsor", label: "Overview", icon: "overview" },
-              { href: "/dashboard/sponsor/deliverables", label: "Deliverables and passes", icon: "deliverables" },
+              { href: "/dashboard/sponsor/deliverables", label: "Offers and giveaways", icon: "deliverables" },
             ],
           },
         ],
@@ -206,6 +206,7 @@ export function portalNavForRole(role: string): PortalNav {
             items: [
               { href: "/dashboard/tourism", label: "Overview", icon: "overview" },
               { href: "/dashboard/tourism/offers", label: "Listing and runner offers", icon: "hotel" },
+              { href: "/dashboard/tourism/reviews", label: "Guest reviews", icon: "star" },
             ],
           },
         ],

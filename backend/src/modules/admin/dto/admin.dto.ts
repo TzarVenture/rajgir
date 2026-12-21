@@ -18,6 +18,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { ANALYTICS_RANGES, DEFAULT_ANALYTICS_RANGE, type AnalyticsRangePreset } from '../payment-analytics';
 
 /**
  * Request bodies of the staff-only admin API. Previously these routes took `body: any`, which the
@@ -157,6 +158,15 @@ export class QuotaAppealDecisionDto extends DecisionDto {
   @Min(51)
   @Max(100000)
   approvedQuota?: number;
+}
+
+/** Approve or reject a volunteer re-appeal; a rejection can carry a reason the volunteer sees. */
+export class VolunteerAppealDecisionDto extends DecisionDto {
+  @ApiPropertyOptional({ maxLength: 300 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
 }
 
 export class RunnerAppealDecisionDto extends DecisionDto {
@@ -345,6 +355,24 @@ export class PaymentStatusDto {
   @ApiProperty({ enum: PAYMENT_STATUSES })
   @IsIn(PAYMENT_STATUSES)
   status: (typeof PAYMENT_STATUSES)[number];
+}
+
+/** GET /admin/payments/analytics: a preset range, or a custom from/to pair (India-time calendar days). */
+export class PaymentAnalyticsQueryDto {
+  @ApiPropertyOptional({ enum: ANALYTICS_RANGES, default: DEFAULT_ANALYTICS_RANGE, description: 'Ignored when from/to are given.' })
+  @IsOptional()
+  @IsIn(ANALYTICS_RANGES)
+  range?: AnalyticsRangePreset;
+
+  @ApiPropertyOptional({ example: '2026-11-01', description: 'First day included (YYYY-MM-DD, India time). Needs `to`.' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'from must be a date (YYYY-MM-DD)' })
+  from?: string;
+
+  @ApiPropertyOptional({ example: '2026-11-30', description: 'Last day included (YYYY-MM-DD, India time). Needs `from`.' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'to must be a date (YYYY-MM-DD)' })
+  to?: string;
 }
 
 export class CreateMediaDto {

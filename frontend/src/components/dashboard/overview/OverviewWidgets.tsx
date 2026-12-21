@@ -12,6 +12,7 @@ export interface ChartDatum {
 const CARD_BASE =
   "min-w-0 rounded-xl border border-[#e6e6eb] bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(20,20,26,0.04)]";
 const CARD_TITLE = "text-[15px] font-semibold leading-snug tracking-[-0.01em] text-[#14141a]";
+const defaultFormat = (value: number) => value.toLocaleString("en-IN");
 const KPI_LABEL = "text-[11px] font-semibold uppercase leading-4 tracking-[0.06em] text-[#6b7280]";
 
 /** Crisp horizontal progress bar with percentage and subtitle. */
@@ -70,11 +71,14 @@ export function MiniBarChart({
   data,
   emptyText = "No data yet.",
   valueSuffix = "",
+  formatValue = defaultFormat,
 }: {
   title: string;
   data: ChartDatum[];
   emptyText?: string;
   valueSuffix?: string;
+  /** Formats each value (e.g. as rupees). Defaults to Indian digit grouping. */
+  formatValue?: (value: number) => string;
 }) {
   const maxVal = Math.max(1, ...data.map((d) => d.value));
 
@@ -92,7 +96,7 @@ export function MiniBarChart({
                 <div className="mb-1.5 flex items-baseline justify-between gap-3">
                   <span className="truncate text-[13px] font-medium text-[#14141a]">{d.label}</span>
                   <span className="shrink-0 text-[13px] font-semibold text-[#14141a] tabular-nums">
-                    {d.value.toLocaleString("en-IN")}
+                    {formatValue(d.value)}
                     {valueSuffix}
                     {d.hint ? <span className="ml-1 text-xs font-normal text-[#6b7280]">({d.hint})</span> : null}
                   </span>
@@ -118,11 +122,14 @@ export function MiniDonutChart({
   data,
   centerLabel,
   emptyText = "No records yet.",
+  formatValue = defaultFormat,
 }: {
   title: string;
   data: ChartDatum[];
   centerLabel?: string;
   emptyText?: string;
+  /** Formats the centre total and legend values. Defaults to Indian digit grouping. */
+  formatValue?: (value: number) => string;
 }) {
   const total = data.reduce((sum, d) => sum + d.value, 0);
   const radius = 38;
@@ -162,8 +169,13 @@ export function MiniDonutChart({
               )}
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-xl font-bold leading-none tracking-tight text-[#14141a] tabular-nums sm:text-2xl">
-                {total.toLocaleString("en-IN")}
+              <span
+                className={cn(
+                  "font-bold leading-none tracking-tight text-[#14141a] tabular-nums",
+                  formatValue(total).length > 5 ? "text-base sm:text-lg" : "text-xl sm:text-2xl",
+                )}
+              >
+                {formatValue(total)}
               </span>
               {centerLabel ? (
                 <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#6b7280]">
@@ -183,7 +195,7 @@ export function MiniDonutChart({
                     <span className="truncate">{d.label}</span>
                   </span>
                   <span className="shrink-0 font-semibold text-[#14141a] tabular-nums">
-                    {d.value.toLocaleString("en-IN")}
+                    {formatValue(d.value)}
                     <span className="ml-1 text-xs font-normal text-[#6b7280]">({pct}%)</span>
                   </span>
                 </li>

@@ -13,6 +13,8 @@ import {
   type ApiIncident,
   type ApiNotificationCampaign,
   type ApiNotificationFeed,
+  type AnalyticsRangeQuery,
+  type ApiPaymentAnalytics,
   type ApiPaymentTransaction,
   type ApiPlatformSetting,
   type ApiQuotaAppeal,
@@ -54,6 +56,8 @@ export interface AdminSectionData {
   users: ApiAdminUser[];
   events: ApiEventCategoryConfig[];
   payments: ApiPaymentTransaction[];
+  /** Aggregates for the Revenue and Analytics pages (one request, for the range in the URL). */
+  paymentAnalytics: ApiPaymentAnalytics;
   cms: ApiCmsBlock[];
   notifications: ApiNotificationCampaign[];
   notificationFeed: ApiNotificationFeed;
@@ -80,6 +84,37 @@ export const EMPTY_OVERVIEW: ApiAdminOverview = {
   tshirtBreakdown: [],
 };
 
+/** Placeholder until analytics load; `generatedAt === ""` means "not loaded". */
+export const EMPTY_PAYMENT_ANALYTICS: ApiPaymentAnalytics = {
+  range: { key: "12m", from: "", to: "", days: 0, timeZone: "Asia/Kolkata", previous: null },
+  totals: {
+    collected: 0,
+    captured: 0,
+    capturedCount: 0,
+    gst: 0,
+    capturedExGst: 0,
+    organiserRevenue: 0,
+    organiserRevenueExGst: 0,
+    partnerPassThrough: 0,
+    refunded: 0,
+    refundedCount: 0,
+    refundRatePct: 0,
+    pending: 0,
+    pendingCount: 0,
+    transactions: 0,
+  },
+  previous: null,
+  change: { captured: null, capturedCount: null, refunded: null },
+  stats: { count: 0, mean: 0, median: 0, modes: [], modeCount: 0, min: 0, max: 0, p25: 0, p75: 0, p90: 0, stdDev: 0 },
+  series: { daily: null, weekly: [], monthly: [] },
+  bySource: [],
+  byMethod: [],
+  byCategory: [],
+  byStatus: [],
+  registrations: { count: 0, net: 0, gross: 0, baseFees: 0, addOns: 0, discounts: 0, averageNet: 0, byCategory: [] },
+  generatedAt: "",
+};
+
 export const EMPTY_APPLICATIONS: ApiAdminApplications = { corporates: [], schools: [], sponsors: [], vendors: [], tourism: [] };
 export const EMPTY_SPONSOR_SUBMISSIONS: ApiAdminSponsorSubmissions = { offers: [], giveaways: [] };
 
@@ -99,6 +134,7 @@ const EMPTY: AdminSectionData = {
   users: [],
   events: [],
   payments: [],
+  paymentAnalytics: EMPTY_PAYMENT_ANALYTICS,
   cms: [],
   notifications: [],
   notificationFeed: { items: [], unreadCount: 0 },
@@ -128,6 +164,7 @@ const LABELS: Record<AdminDataKey, string> = {
   users: "users",
   events: "race categories",
   payments: "payments",
+  paymentAnalytics: "revenue analytics",
   cms: "content blocks",
   notifications: "notification campaigns",
   notificationFeed: "platform notifications",
@@ -141,18 +178,20 @@ const LABELS: Record<AdminDataKey, string> = {
 export const SECTION_DATA: Record<string, AdminDataKey[]> = {
   dashboard: ["overview", "runners", "auditLogs", "stalls"],
   "todays-registrations": ["runners"],
-  revenue: ["overview", "runners"],
+  // Exact server-side aggregates; previously summed in the browser from a capped list of 500 registrations.
+  revenue: ["paymentAnalytics"],
   "check-ins": ["runners"],
   "live-race": ["incidents"],
-  analytics: ["overview"],
+  analytics: ["paymentAnalytics", "overview"],
   approvals: ["appeals", "runnerAppeals", "sponsorSubmissions", "applications", "volunteers", "influencers"],
   events: ["events"],
-  registrations: ["runners"],
+  registrations: ["runners", "runnerAppeals"],
   volunteers: ["volunteers"],
   payments: ["payments"],
   partners: ["applications", "appeals", "sponsorSubmissions"],
   sponsors: ["applications", "sponsorSubmissions"],
-  vendors: ["applications", "stalls"],
+  teams: ["applications", "appeals"],
+  vendors: ["applications", "stalls", "stallOrders"],
   "expo-stalls": ["stalls"],
   "stall-payments": ["stallOrders"],
   hotels: ["applications"],
@@ -171,8 +210,13 @@ export const SECTION_DATA: Record<string, AdminDataKey[]> = {
   settings: ["settings"],
 };
 
+/** Page options a loader may need (from the URL), e.g. the analytics date range. */
+export interface AdminSectionOptions {
+  analyticsRange?: AnalyticsRangeQuery;
+}
+
 /** A loader returns the fields it fills (usually one; registrations also fill their total). */
-type Loader = (ctx: CallContext) => Promise<{ ok: boolean; values?: Partial<AdminSectionData> }>;
+type Loader = (ctx: CallContext, options: AdminSectionOptions) => Promise<{ ok: boolean; values?: Partial<AdminSectionData> }>;
 
 function wrap<T>(key: AdminDataKey, promise: Promise<{ success: boolean; data?: T }>, pick: (d: T) => unknown = (d) => d) {
   return promise.then((r) =>
@@ -198,6 +242,7 @@ const LOADERS: Record<Exclude<AdminDataKey, "runnersTotal">, Loader> = {
   users: (ctx) => wrap("users", api.admin.users(ctx, ADMIN_LIST_LIMIT)),
   events: (ctx) => wrap("events", api.admin.events(ctx)),
   payments: (ctx) => wrap("payments", api.admin.payments(ctx, ADMIN_LIST_LIMIT)),
+  paymentAnalytics: (ctx, options) => wrap("paymentAnalytics", api.admin.paymentAnalytics(ctx, options.analyticsRange)),
   cms: (ctx) => wrap("cms", api.admin.cms(ctx)),
   notifications: (ctx) => wrap("notifications", api.admin.notifications(ctx)),
   notificationFeed: (ctx) => wrap("notificationFeed", api.admin.notificationFeed(ctx, 50)),
@@ -208,9 +253,13 @@ const LOADERS: Record<Exclude<AdminDataKey, "runnersTotal">, Loader> = {
 };
 
 /** Loads the data a section needs. `failed` lists what could not be loaded, in plain words. */
-export async function loadAdminSection(slug: string, ctx: CallContext): Promise<{ data: AdminSectionData; failed: string[] }> {
+export async function loadAdminSection(
+  slug: string,
+  ctx: CallContext,
+  options: AdminSectionOptions = {},
+): Promise<{ data: AdminSectionData; failed: string[] }> {
   const keys = SECTION_DATA[slug] ?? [];
-  const results = await Promise.all(keys.map((key) => LOADERS[key as Exclude<AdminDataKey, "runnersTotal">](ctx)));
+  const results = await Promise.all(keys.map((key) => LOADERS[key as Exclude<AdminDataKey, "runnersTotal">](ctx, options)));
   let data: AdminSectionData = { ...EMPTY };
   const failed: string[] = [];
   keys.forEach((key, i) => {

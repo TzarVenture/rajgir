@@ -3,11 +3,14 @@
 import { Notice } from "@/components/ui";
 import type { AdminSectionData } from "@/lib/admin/sectionData";
 import { AdminActionProvider } from "@/components/admin/shared";
-import { AnalyticsSection, DashboardSection, ReportsSection, RevenueSection } from "@/components/admin/sections/overview";
+import { DashboardSection, ReportsSection } from "@/components/admin/sections/overview";
+import { AnalyticsSection, RevenueSection } from "@/components/admin/sections/finance";
 import { RegistrationsSection } from "@/components/admin/sections/registrations";
 import { LiveRaceSection, VolunteersSection } from "@/components/admin/sections/operations";
 import { ApprovalsSection, InfluencersSection, PartnerSection } from "@/components/admin/sections/partners";
-import { ExpoStallsSection, StallPaymentsSection, VendorApplicationsSection } from "@/components/admin/sections/vendors";
+import { ExpoStallsSection, StallPaymentsSection } from "@/components/admin/sections/vendors";
+import { VendorsHub } from "@/components/admin/vendors/VendorsHub";
+import { RunnersHub } from "@/components/admin/runners/RunnersHub";
 import { CmsSection, NotificationsSection, SupportSection } from "@/components/admin/sections/content";
 import {
   AuditLogSection,
@@ -60,12 +63,13 @@ function Section({ slug, data, currentUserId }: { slug: string; data: AdminSecti
     case "dashboard":
       return <DashboardSection overview={data.overview} runners={data.runners} auditLogs={data.auditLogs} stalls={data.stalls} />;
     case "revenue":
-      return <RevenueSection overview={data.overview} runners={data.runners} />;
+      return <RevenueSection analytics={data.paymentAnalytics} />;
     case "analytics":
-      return <AnalyticsSection overview={data.overview} />;
+      return <AnalyticsSection analytics={data.paymentAnalytics} overview={data.overview} />;
     case "reports":
       return <ReportsSection overview={data.overview} runners={data.runners} />;
     case "registrations":
+      return <RunnersHub runners={data.runners} total={data.runnersTotal} appeals={data.runnerAppeals} />;
     case "todays-registrations":
     case "check-ins":
       return <RegistrationsSection slug={slug} runners={data.runners} total={data.runnersTotal} />;
@@ -85,18 +89,19 @@ function Section({ slug, data, currentUserId }: { slug: string; data: AdminSecti
         />
       );
     case "vendors":
-      return <VendorApplicationsSection vendors={data.applications.vendors ?? []} stalls={data.stalls} />;
+      return <VendorsHub vendors={data.applications.vendors ?? []} stalls={data.stalls} stallOrders={data.stallOrders} />;
     case "expo-stalls":
       return <ExpoStallsSection stalls={data.stalls} />;
     case "stall-payments":
       return <StallPaymentsSection orders={data.stallOrders} />;
     case "partners":
     case "sponsors":
+    case "teams":
     case "hotels":
     case "tourism":
     case "schools":
     case "corporates":
-      return <PartnerSection slug={slug as "partners" | "sponsors" | "hotels" | "tourism" | "schools" | "corporates"} applications={data.applications} appeals={data.appeals} sponsorSubmissions={data.sponsorSubmissions} />;
+      return <PartnerSection slug={slug as "partners" | "sponsors" | "teams" | "hotels" | "tourism" | "schools" | "corporates"} applications={data.applications} appeals={data.appeals} sponsorSubmissions={data.sponsorSubmissions} />;
     case "influencers":
       return <InfluencersSection influencers={data.influencers} />;
     case "events":

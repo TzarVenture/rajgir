@@ -14,6 +14,8 @@ import {
   CreateIncidentDto,
   DutyStatusDto,
   GeoDto,
+  ReappealVolunteerDto,
+  RejectVolunteerDto,
   UpdateIncidentDto,
 } from './dto/volunteer-ops.dto';
 
@@ -106,9 +108,10 @@ export class VolunteersController {
   @Post('me/reappeal')
   @Roles(Role.VOLUNTEER)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Re-appeal a rejected volunteer application' })
-  reappeal(@CurrentUser() auth: AuthContext) {
-    return this.volunteersService.reappeal(auth.dbUser.id);
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  @ApiOperation({ summary: 'Re-appeal a rejected volunteer application, with a reason' })
+  reappeal(@CurrentUser() auth: AuthContext, @Body() dto: ReappealVolunteerDto) {
+    return this.volunteersService.reappeal(auth.dbUser.id, dto.reason);
   }
 
   // ----- Staff -----
@@ -125,8 +128,8 @@ export class VolunteersController {
   @Roles(Role.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reject a volunteer application (staff only)' })
-  reject(@Param('id', ParseUUIDPipe) id: string) {
-    return this.volunteersService.reject(id);
+  reject(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectVolunteerDto) {
+    return this.volunteersService.reject(id, dto.note);
   }
 
   @Patch(':id/assignment')

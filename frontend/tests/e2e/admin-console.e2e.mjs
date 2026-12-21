@@ -14,7 +14,7 @@ import { startMockApi } from "./mock-api.mjs";
 import { adminFixtures, adminRoutes } from "./mock-admin-api.mjs";
 
 const FRONTEND_DIR = fileURLToPath(new URL("../..", import.meta.url));
-const control = { failing: new Set(), reads: [] };
+const control = { failing: new Set(), reads: [], urls: [] };
 const fixtures = adminFixtures();
 
 /** Public race categories as staff configured them (no 42.2 KM; an admin-created 35 KM; a full 5 KM). */
@@ -146,6 +146,7 @@ after(async () => {
 beforeEach(() => {
   control.failing.clear();
   control.reads.length = 0;
+  control.urls.length = 0;
 });
 
 describe("access", () => {
@@ -175,6 +176,13 @@ describe("access", () => {
   });
 });
 
+/**
+ * What the page itself read. The console shell adds one cheap read on a full page load: the open-appeal counts
+ * for the sidebar badges (/admin/appeals/summary). It is not part of any page's own data budget.
+ */
+const SHELL_READS = new Set(["/admin/appeals/summary"]);
+const pageReads = () => [...new Set(control.reads)].filter((p) => !SHELL_READS.has(p));
+
 describe("every navigation entry", () => {
   for (const slug of NAV) {
     it(`/admin/${slug} renders inside the console with its own data only`, async () => {
@@ -185,7 +193,7 @@ describe("every navigation entry", () => {
       assert.match(body, /Log out/, "rendered inside the console shell");
       assert.doesNotMatch(body, /could not be loaded/i, "no load failure");
       // Previously every page fetched all 17 admin endpoints. Approvals combines five review queues.
-      assert.ok(new Set(control.reads).size <= (slug === "approvals" ? 5 : 2), `/admin/${slug} read ${[...new Set(control.reads)].join(", ")}`);
+      assert.ok(pageReads().length <= (slug === "approvals" ? 5 : 2), `/admin/${slug} read ${pageReads().join(", ")}`);
     });
   }
 });
@@ -193,7 +201,7 @@ describe("every navigation entry", () => {
 describe("data loading", () => {
   it("payments reads only the payments ledger", async () => {
     await staff.visit("/admin/payments");
-    assert.deepEqual([...new Set(control.reads)], ["/admin/payments"]);
+    assert.deepEqual(pageReads(), ["/admin/payments"]);
   });
 
   it("a capped registrations list says so instead of looking complete", async () => {
@@ -211,6 +219,59 @@ describe("data loading", () => {
     const { status, html } = await staff.visit("/admin/payments");
     assert.equal(status, 200);
     assert.match(text(html), /Could not load payments/);
+  });
+});
+
+describe("revenue and analytics", () => {
+  it("revenue reads only the server-side aggregates (no capped registration list)", async () => {
+    const { status, html } = await staff.visit("/admin/revenue");
+    assert.equal(status, 200);
+    assert.deepEqual(pageReads(), ["/admin/payments/analytics"]);
+    const body = text(html);
+    assert.match(body, /Captured revenue ₹12,800/);
+    assert.match(body, /\+\s*100\s*% vs previous 365 days/, "change against the previous period");
+    assert.match(body, /Organiser net revenue ₹8,260/);
+    assert.match(body, /Excludes GST ₹1,540 and ₹3,000 tourism held for partners/);
+    assert.match(body, /Refunded ₹1,400/);
+    assert.match(body, /9\.9% of collected/);
+    assert.match(body, /Last 12 months \(23 Dec 2025 – 22 Dec 2026\)/);
+    assert.match(body, /10K Timed Run/, "exact registration revenue by category");
+    assert.match(body, /Expo stalls/);
+    assert.doesNotMatch(body, /Showing calculations for the latest/);
+  });
+
+  it("analytics shows the payment distribution next to the registration mix", async () => {
+    const body = text((await staff.visit("/admin/analytics")).html);
+    assert.deepEqual(pageReads().sort(), ["/admin/overview", "/admin/payments/analytics"]);
+    assert.match(body, /Median ₹900/);
+    assert.match(body, /Most common \(mode\) ₹900/);
+    assert.match(body, /5 payments of this amount/);
+    assert.match(body, /Standard deviation ₹1,301/);
+    assert.match(body, /Registrations by race category/);
+    assert.doesNotMatch(body, /Kit collection/, "kit progress lives on the dashboard only");
+  });
+
+  it("the date range in the page URL reaches the API, and broken ranges fall back to the default", async () => {
+    await staff.visit("/admin/revenue?range=30d");
+    assert.ok(control.urls.some((u) => u.endsWith("/admin/payments/analytics?range=30d")), control.urls.join(", "));
+    control.urls.length = 0;
+    await staff.visit("/admin/revenue?from=2026-11-01&to=2026-11-30");
+    assert.ok(control.urls.some((u) => u.endsWith("/admin/payments/analytics?from=2026-11-01&to=2026-11-30")), control.urls.join(", "));
+    control.urls.length = 0;
+    const { status } = await staff.visit("/admin/revenue?range=forever&from=yesterday");
+    assert.equal(status, 200);
+    assert.ok(control.urls.some((u) => u.endsWith("/admin/payments/analytics")), control.urls.join(", "));
+  });
+
+  it("a failed analytics load is reported, not shown as zero revenue", async () => {
+    control.failing.add("/admin/payments/analytics");
+    const body = text((await staff.visit("/admin/revenue")).html);
+    assert.match(body, /Could not load revenue analytics/);
+    assert.doesNotMatch(body, /Captured revenue ₹0/);
+  });
+
+  it("the payments ledger links to revenue", async () => {
+    assert.match((await staff.visit("/admin/payments")).html, /href="\/admin\/revenue"/);
   });
 });
 

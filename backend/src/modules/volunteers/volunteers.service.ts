@@ -286,16 +286,22 @@ export class VolunteersService {
     return this.incidentsVisibleTo(volunteer);
   }
 
-  async reappeal(userId: string) {
+  async reappeal(userId: string, reason: string) {
     const volunteer = await this.findMine(userId);
     if (volunteer.status !== 'rejected') {
       throw new BadRequestException('Only rejected volunteer applications can be re-appealed.');
     }
+    const text = reason.trim();
+    if (text.length < 10) throw new BadRequestException('Tell the organisers why in at least 10 characters.');
+    const now = new Date();
     const updated = await this.prisma.$transaction(async (tx) => {
-      const rec = await tx.volunteer.update({
-        where: { id: volunteer.id },
-        data: { status: 'pending', submittedAt: new Date() },
+      // Claim the row while it is still rejected, so a double click cannot count two re-appeals.
+      const claimed = await tx.volunteer.updateMany({
+        where: { id: volunteer.id, status: 'rejected' },
+        data: { status: 'pending', submittedAt: now, reappealedAt: now, reappealReason: text.slice(0, 500), reappealCount: { increment: 1 } },
       });
+      if (claimed.count === 0) throw new ConflictException('Your re-appeal was already submitted.');
+      const rec = await tx.volunteer.findUniqueOrThrow({ where: { id: volunteer.id } });
       // Never lifts an admin suspension: a suspended account stays suspended.
       await tx.user.updateMany({ where: { id: userId, status: { not: 'SUSPENDED' } }, data: { status: 'PENDING_APPROVAL' } });
       return rec;
@@ -311,8 +317,8 @@ export class VolunteersService {
       this.notifications.notifyAdmins({
         category: 'APPROVAL',
         title: 'Volunteer re-appeal submitted',
-        message: 'A rejected volunteer submitted a re-appeal for review.',
-        href: '/admin/approvals',
+        message: `${volunteer.fullName} asked to be reconsidered as a volunteer.`,
+        href: '/admin/appeals/volunteer',
       }),
     ]);
     return updated;
@@ -324,7 +330,7 @@ export class VolunteersService {
     const volunteer = await this.prisma.volunteer.findUnique({ where: { id: volunteerId } });
     if (!volunteer) throw new NotFoundException('Volunteer not found');
     const updated = await this.prisma.$transaction(async (tx) => {
-      const rec = await tx.volunteer.update({ where: { id: volunteerId }, data: { status: 'approved' } });
+      const rec = await tx.volunteer.update({ where: { id: volunteerId }, data: { status: 'approved', rejectionNote: null } });
       // Approval never lifts an admin suspension.
       if (volunteer.userId) await tx.user.updateMany({ where: { id: volunteer.userId, status: { not: 'SUSPENDED' } }, data: { status: 'ACTIVE' } });
       return rec;
@@ -341,14 +347,17 @@ export class VolunteersService {
     return updated;
   }
 
-  async reject(volunteerId: string) {
+  async reject(volunteerId: string, note?: string) {
     const volunteer = await this.prisma.volunteer.findUnique({ where: { id: volunteerId } });
     if (!volunteer) throw new NotFoundException('Volunteer not found');
+    const reason = note?.trim() ? note.trim().slice(0, 300) : null;
     const updated = await this.prisma.$transaction(async (tx) => {
       const rec = await tx.volunteer.update({
         where: { id: volunteerId },
         data: {
           status: 'rejected',
+          rejectedAt: new Date(),
+          rejectionNote: reason,
           assignedRole: null,
           assignedStation: null,
           assignedSector: null,
@@ -367,7 +376,9 @@ export class VolunteersService {
         userId: volunteer.userId,
         category: 'APPROVAL',
         title: 'Volunteer application rejected',
-        message: 'Your volunteer application was rejected. You can submit a re-appeal from your dashboard.',
+        message: reason
+          ? `Your volunteer application was rejected: ${reason} You can submit a re-appeal from your dashboard.`
+          : 'Your volunteer application was rejected. You can submit a re-appeal from your dashboard.',
         href: '/dashboard/volunteer',
       });
     }
