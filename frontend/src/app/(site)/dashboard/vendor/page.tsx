@@ -5,6 +5,7 @@ import { loadVendorPortal } from "@/lib/vendorPortal";
 import { EVENT } from "@/lib/event";
 import { VENDOR_STATUS_LABEL, defaultMoveInLabel, isFoodVendor, vendorCategoryLabel } from "@/lib/vendors";
 import { DashboardHeading, DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
+import { ProgressBarCard, QuickActionsCard } from "@/components/dashboard/overview/OverviewWidgets";
 import { Badge, StatCard, buttonClasses } from "@/components/ui";
 
 export const metadata = {
@@ -124,6 +125,23 @@ export default async function VendorOverviewPage() {
           icon={LuReceipt}
         />
       </div>
+
+      <ProgressBarCard
+        title="Expo Readiness"
+        value={steps.filter((s) => s.state === "done" || s.state === "skip").length}
+        max={Math.max(1, steps.length)}
+        color="#137a45"
+        subtitle="Complete approval, compliance & stall booking before move-in"
+      />
+
+      <QuickActionsCard
+        actions={[
+          { label: "Book a Stall", description: "Browse released stalls & pay online", href: "/dashboard/vendor/stalls" },
+          { label: "My Stall & Move-In", description: "View assigned booth & schedule", href: "/dashboard/vendor/stall" },
+          { label: "Food-Safety Compliance", description: "Manage FSSAI details & document", href: "/dashboard/vendor/compliance" },
+          { label: "Payments & Receipts", description: "Track stall payments & refunds", href: "/dashboard/vendor/payments" },
+        ]}
+      />
 
       <SectionCard title="Your expo checklist" description="Each step opens its own page from the sidebar.">
         <ol className="space-y-3">

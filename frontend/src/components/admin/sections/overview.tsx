@@ -2,10 +2,17 @@
 
 import Link from "next/link";
 import { LuActivity, LuArrowRight, LuDownload, LuShieldCheck, LuSiren, LuUsers } from "react-icons/lu";
-import type { ApiAdminOverview, ApiRunnerRegistration } from "@/lib/api";
+import type { ApiAdminOverview, ApiAuditLog, ApiExpoStall, ApiRunnerRegistration } from "@/lib/api";
 import { Badge, Button, Notice, StatCard } from "@/components/ui";
-import { AdminTable, Panel, formatINR, td } from "@/components/admin/shared";
+import { AdminTable, Panel, formatDateTime, formatINR, td } from "@/components/admin/shared";
 import { downloadRunnersWorkbook, downloadTshirtWorkbook } from "@/components/admin/exports";
+import {
+  ActivityTimeline,
+  MiniBarChart,
+  MiniDonutChart,
+  ProgressBarCard,
+  QuickActionsCard,
+} from "@/components/dashboard/overview/OverviewWidgets";
 
 const istDay = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : "";
@@ -59,18 +66,94 @@ function KpiRow({ overview, runners }: { overview: ApiAdminOverview; runners: Ap
   );
 }
 
-export function DashboardSection({ overview, runners }: { overview: ApiAdminOverview; runners: ApiRunnerRegistration[] }) {
+export function DashboardSection({
+  overview,
+  runners,
+  auditLogs = [],
+  stalls = [],
+}: {
+  overview: ApiAdminOverview;
+  runners: ApiRunnerRegistration[];
+  auditLogs?: ApiAuditLog[];
+  stalls?: ApiExpoStall[];
+}) {
   const attention = [
     { label: "Applications waiting for approval", count: overview.pendingApprovalsCount, href: "/admin/approvals" },
     { label: "50+ runner quota appeals", count: overview.pendingQuotaAppealsCount, href: "/admin/approvals" },
     { label: "Open incidents and SOS alerts", count: overview.openIncidentsCount, href: "/admin/live-race" },
-    { label: "Kits not yet collected", count: Math.max(0, overview.totalRunners - overview.kitsCollectedCount), href: "/admin/check-ins" },
-    // Signed up as runners but have not picked a race: remind them (campaign audience "Runners who have not chosen a race yet").
+    { label: "Kits not yet collected", count: Math.max(0, overview.totalRunners - overview.kitsCollectedCount), href: "/admin/registrations" },
     { label: "Runners yet to choose a race", count: overview.runnersAwaitingRace ?? 0, href: "/admin/notifications" },
   ];
+
+  const categoryColors = ["#e31b23", "#1f4fb5", "#137a45", "#c78a12", "#7c3aed", "#0f766e"];
+  const categoryData = overview.categoryBreakdown.map((c, idx) => ({
+    label: c.distance,
+    value: c.count,
+    color: categoryColors[idx % categoryColors.length],
+    hint: overview.totalRunners > 0 ? `${Math.round((c.count / overview.totalRunners) * 100)}%` : "0%",
+  }));
+
+  const bibsAllotted = runners.filter((r) => Boolean(r.bibNumber)).length;
+  const stallsAvailable = stalls.filter((s) => s.status === "AVAILABLE").length;
+  const stallsAllocated = stalls.filter((s) => s.status === "ALLOCATED").length;
+  const stallsDisabled = stalls.filter((s) => s.status === "DISABLED").length;
+
+  const participantData = [
+    { label: "Runners", value: overview.totalRunners, color: "#e31b23" },
+    { label: "Volunteers", value: overview.totalVolunteers, color: "#1f4fb5" },
+    { label: "Influencers", value: overview.totalInfluencers, color: "#c78a12" },
+    { label: "Groups & Partners", value: overview.totalGroups, color: "#137a45" },
+  ];
+
+  const recentActivity = auditLogs.slice(0, 6).map((log) => ({
+    id: log.id,
+    title: log.summary,
+    meta: `${log.actorEmail} • ${formatDateTime(log.createdAt)}`,
+    badge: log.targetType,
+  }));
+
   return (
     <div className="space-y-6">
       <KpiRow overview={overview} runners={runners} />
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <ProgressBarCard
+          title="Kit Collection Progress"
+          value={overview.kitsCollectedCount}
+          max={Math.max(1, overview.totalRunners)}
+          color="#137a45"
+          subtitle="Race-day kits checked out to runners"
+        />
+        <ProgressBarCard
+          title="Bibs Allotted (Loaded Batch)"
+          value={bibsAllotted}
+          max={Math.max(1, runners.length)}
+          color="#1f4fb5"
+          subtitle={`Out of ${runners.length} loaded registrations`}
+        />
+        <ProgressBarCard
+          title="Expo Stalls Acquired"
+          value={stallsAllocated}
+          max={Math.max(1, stalls.length)}
+          color="#c78a12"
+          subtitle={stalls.length ? `${stallsAvailable} available • ${stallsDisabled} disabled` : "No stalls released yet"}
+        />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <MiniBarChart
+          title="Registrations by Race Category"
+          data={categoryData}
+          emptyText="No race registrations recorded yet."
+        />
+        <MiniDonutChart
+          title="Platform Participants"
+          data={participantData}
+          centerLabel="Total"
+          emptyText="No participants registered yet."
+        />
+      </div>
+
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Needs attention">
           <ul className="divide-y divide-charcoal-100">
@@ -87,22 +170,22 @@ export function DashboardSection({ overview, runners }: { overview: ApiAdminOver
             ))}
           </ul>
         </Panel>
-        <Panel title="Participants">
-          <dl className="grid grid-cols-2 gap-4 p-5 text-sm">
-            {[
-              ["Runners", overview.totalRunners],
-              ["Volunteers", overview.totalVolunteers],
-              ["Influencers", overview.totalInfluencers],
-              ["Teams, schools and companies", overview.totalGroups],
-            ].map(([label, value]) => (
-              <div key={String(label)}>
-                <dt className="text-charcoal-500">{label}</dt>
-                <dd className="font-barlow text-2xl font-bold text-charcoal-900">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </Panel>
+        <ActivityTimeline
+          title="Recent Platform Activity"
+          items={recentActivity}
+          emptyText="No recent admin activity logged yet."
+        />
       </div>
+
+      <QuickActionsCard
+        title="Quick Actions"
+        actions={[
+          { label: "Review Approvals", description: "Partner, volunteer & creator applications", href: "/admin/approvals" },
+          { label: "Release Expo Stalls", description: "Publish stall numbers & manage pricing", href: "/admin/expo-stalls" },
+          { label: "Manage Race Events", description: "Update categories, fees & images", href: "/admin/events" },
+          { label: "Send Broadcast", description: "Notify runners, volunteers or partners", href: "/admin/notifications" },
+        ]}
+      />
     </div>
   );
 }

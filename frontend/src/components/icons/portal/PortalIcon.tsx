@@ -16,9 +16,10 @@ const GLYPHS = {
   // Navigation and modules
   overview: (
     <>
-      <path d="M5.5 17.5c0-4.6 4-3.4 6.4-5.6 2-1.8.8-4.6 3.6-5.4" />
-      <circle cx="5" cy="18.5" r="1.5" />
-      <circle className={F} cx="18.5" cy="6.2" r="2" />
+      <rect x="4" y="4" width="7" height="7" rx="1.8" />
+      <rect x="13" y="4" width="7" height="7" rx="1.8" className={A} />
+      <rect x="4" y="13" width="7" height="7" rx="1.8" />
+      <rect x="13" y="13" width="7" height="7" rx="1.8" />
     </>
   ),
   bib: (

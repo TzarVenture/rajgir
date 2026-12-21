@@ -172,7 +172,7 @@ export function portalNavForRole(role: string): PortalNav {
             label: "Partnership",
             items: [
               { href: "/dashboard/sponsor", label: "Overview", icon: "overview" },
-              { href: "/dashboard/sponsor/deliverables", label: "Deliverables and passes", icon: "brand" },
+              { href: "/dashboard/sponsor/deliverables", label: "Deliverables and passes", icon: "deliverables" },
             ],
           },
         ],
@@ -188,7 +188,7 @@ export function portalNavForRole(role: string): PortalNav {
             items: [
               { href: "/dashboard/vendor", label: "Overview", icon: "overview" },
               { href: "/dashboard/vendor/stalls", label: "Book a stall", icon: "stall" },
-              { href: "/dashboard/vendor/stall", label: "My stall and move-in", icon: "stall" },
+              { href: "/dashboard/vendor/stall", label: "My stall and move-in", icon: "flag" },
               { href: "/dashboard/vendor/compliance", label: "Food-safety compliance", icon: "checklist" },
               { href: "/dashboard/vendor/payments", label: "Payments and receipts", icon: "invoice" },
             ],

@@ -1,10 +1,14 @@
-import Link from "next/link";
 import { LuAward, LuBriefcase, LuGift, LuGlobe, LuMegaphone, LuTicket } from "react-icons/lu";
 import { requirePartnerDashboard } from "@/lib/groupPartnerData";
 import { authContext } from "@/lib/auth/session";
 import { api } from "@/lib/api";
 import { DashboardHeading, DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
-import { Badge, StatCard, buttonClasses } from "@/components/ui";
+import {
+  ActivityTimeline,
+  MiniDonutChart,
+  QuickActionsCard,
+} from "@/components/dashboard/overview/OverviewWidgets";
+import { Badge, StatCard } from "@/components/ui";
 
 export const metadata = {
   title: "Official Sponsor Dashboard | Rajgir Marathon 2027",
@@ -14,8 +18,38 @@ export default async function SponsorOverviewPage() {
   const [data, ctx] = await Promise.all([requirePartnerDashboard("SPONSOR"), authContext()]);
   const p = data.profile;
   const subRes = ctx ? await api.partners.sponsorSubmissions(ctx) : null;
-  const offersCount = subRes?.success && subRes.data ? subRes.data.offers.length : 0;
-  const giveawaysCount = subRes?.success && subRes.data ? subRes.data.giveaways.length : 0;
+  const offers = subRes?.success && subRes.data ? subRes.data.offers : [];
+  const giveaways = subRes?.success && subRes.data ? subRes.data.giveaways : [];
+
+  const allSubs = [...offers, ...giveaways];
+  const approvedCount = allSubs.filter((x) => x.status === "APPROVED").length;
+  const pendingCount = allSubs.filter((x) => x.status === "PENDING").length;
+  const discussionCount = allSubs.filter((x) => x.status === "IN_DISCUSSION").length;
+  const rejectedCount = allSubs.filter((x) => x.status === "REJECTED").length;
+
+  const recentItems = [
+    ...offers.map((o) => ({
+      id: `o-${o.id}`,
+      title: `Offer: ${o.title}`,
+      meta: o.adminNote ? `Admin note: ${o.adminNote}` : o.offerCategory,
+      badge: o.status,
+    })),
+    ...giveaways.map((g) => ({
+      id: `g-${g.id}`,
+      title: `Giveaway: ${g.title}`,
+      meta: g.adminNote ? `Admin note: ${g.adminNote}` : g.distributionChannel,
+      badge: g.status,
+    })),
+  ].slice(0, 6);
+
+  const statusLabel =
+    p.status === "approved"
+      ? "Approved"
+      : p.status === "rejected"
+        ? "Rejected"
+        : p.status === "pending"
+          ? "Pending review"
+          : String(p.status ?? "Active");
 
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -23,36 +57,53 @@ export default async function SponsorOverviewPage() {
         eyebrow={
           <>
             <Badge tone="brand">Official Marathon Sponsor</Badge>
-            <Badge tone="success">{String(p.status ?? "Active")}</Badge>
+            <Badge tone={p.status === "rejected" ? "error" : p.status === "pending" ? "warning" : "success"}>
+              {statusLabel}
+            </Badge>
           </>
         }
         title={String(p.brandName ?? "Sponsor Partner")}
         subtitle={`Brand Lead: ${data.identity.fullName} • ${data.identity.email}`}
-        actions={
-          <Link href="/dashboard/sponsor/deliverables" className={buttonClasses({ variant: "primary", size: "md" })}>
-            <LuAward className="h-4 w-4" aria-hidden />
-            Offers, Giveaways &amp; Deliverables
-          </Link>
-        }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard label="Sponsorship Tier" value={String(p.tierInterest ?? "—")} hint="Partnership level" icon={LuAward} />
         <StatCard label="Budget Band" value={String(p.budgetBand ?? "—")} hint="Committed package" icon={LuTicket} />
         <StatCard label="Industry" value={String(p.industry ?? "—")} hint="Brand category" icon={LuBriefcase} />
-        <StatCard label="Offers Submitted" value={String(offersCount)} hint="Sent to Admin" icon={LuMegaphone} />
-        <StatCard label="Giveaways" value={String(giveawaysCount)} hint="Pending / approved perks" icon={LuGift} />
+        <StatCard label="Offers Submitted" value={String(offers.length)} hint={`${offers.filter((o) => o.status === "APPROVED").length} approved`} icon={LuMegaphone} />
+        <StatCard label="Giveaways" value={String(giveaways.length)} hint={`${giveaways.filter((g) => g.status === "APPROVED").length} approved`} icon={LuGift} />
         <StatCard label="Website" value={String(p.brandWebsite || "Not set")} hint="Public sponsor link" icon={LuGlobe} />
       </div>
 
-      <SectionCard
-        title="Sponsorship Summary"
-        tag={
-          <Link href="/dashboard/sponsor/profile" className={buttonClasses({ variant: "secondary", size: "sm" })}>
-            Edit Brand Profile
-          </Link>
-        }
-      >
+      <div className="grid gap-6 lg:grid-cols-2">
+        <MiniDonutChart
+          title="Submissions Review Status"
+          centerLabel="Total"
+          emptyText="No offers or giveaways submitted yet."
+          data={[
+            { label: "Approved", value: approvedCount, color: "#137a45" },
+            { label: "Pending review", value: pendingCount, color: "#c78a12" },
+            { label: "In discussion", value: discussionCount, color: "#1f4fb5" },
+            { label: "Rejected", value: rejectedCount, color: "#b3261e" },
+          ]}
+        />
+        <ActivityTimeline
+          title="Latest Offers & Giveaways"
+          items={recentItems}
+          emptyText="Submit your first offer or giveaway from the Deliverables tab."
+        />
+      </div>
+
+      <QuickActionsCard
+        actions={[
+          { label: "Offers & Giveaways", description: "Submit or track items for admin approval", href: "/dashboard/sponsor/deliverables" },
+          { label: "Brand Profile", description: "Update brand details, website & photo", href: "/dashboard/sponsor/profile" },
+          { label: "Notifications", description: "Check approval alerts & updates", href: "/dashboard/notifications" },
+          { label: "Sponsor Support", description: "Reach the partnerships desk", href: "/dashboard/sponsor/support" },
+        ]}
+      />
+
+      <SectionCard title="Sponsorship Summary">
         <DetailList
           rows={[
             { label: "Brand Name", value: String(p.brandName ?? "—") },
