@@ -17,6 +17,7 @@ import {
   LuIdCard,
   LuLayoutDashboard,
   LuLifeBuoy,
+  LuLogOut,
   LuMegaphone,
   LuMenu,
   LuReceipt,
@@ -29,6 +30,7 @@ import {
   LuUsers,
   LuX,
 } from "react-icons/lu";
+import { logout } from "@/app/actions/auth";
 import { Badge, cn } from "@/components/ui";
 import { NAV_ICONS, type NavIconKey } from "@/lib/navigation/icons";
 
@@ -88,7 +90,17 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function NavList({ items, pathname, onNavigate }: { items: DashboardNavItem[]; pathname: string; onNavigate?: () => void }) {
+function NavList({
+  items,
+  pathname,
+  collapsed = false,
+  onNavigate,
+}: {
+  items: DashboardNavItem[];
+  pathname: string;
+  collapsed?: boolean;
+  onNavigate?: () => void;
+}) {
   // When nested entries both match (e.g. /admin/appeals and /admin/appeals/profiles), only the most specific is active.
   const activeHref = items
     .filter((i) => isActive(pathname, i.href))
@@ -105,10 +117,13 @@ function NavList({ items, pathname, onNavigate }: { items: DashboardNavItem[]; p
   }
 
   return (
-    <nav aria-label="Dashboard" className="space-y-5">
+    <nav aria-label="Dashboard" className={collapsed ? "space-y-3" : "space-y-5"}>
       {groups.map((g) => (
-        <div key={g.group || "_default"}>
-          {g.group ? (
+        <div
+          key={g.group || "_default"}
+          className={collapsed ? "border-t border-charcoal-100 pt-2 first:border-t-0 first:pt-0" : undefined}
+        >
+          {g.group && !collapsed ? (
             <p className="mb-1.5 px-3 text-[11px] font-bold uppercase tracking-wider text-charcoal-400">{g.group}</p>
           ) : null}
           <ul className="space-y-1">
@@ -120,15 +135,18 @@ function NavList({ items, pathname, onNavigate }: { items: DashboardNavItem[]; p
                   <Link
                     href={item.href}
                     onClick={onNavigate}
+                    title={item.label}
+                    aria-label={item.label}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex min-h-10 items-center gap-3 rounded-btn px-3 text-sm font-semibold transition-colors",
+                      "flex min-h-10 items-center rounded-btn text-sm font-semibold transition-colors",
+                      collapsed ? "justify-center px-0" : "gap-3 px-3",
                       "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-red",
                       active ? "bg-brand-red-light text-brand-red-dark" : "text-charcoal-700 hover:bg-charcoal-100"
                     )}
                   >
                     <Icon className="h-4.5 w-4.5 shrink-0" aria-hidden />
-                    {item.label}
+                    {!collapsed ? <span className="truncate">{item.label}</span> : null}
                   </Link>
                 </li>
               );
@@ -175,6 +193,15 @@ export function DashboardShell({
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [desktopOpen, setDesktopOpen] = useState(true);
+
+  const toggleMenu = () => {
+    if (typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches) {
+      setDesktopOpen((v) => !v);
+    } else {
+      setOpen((v) => !v);
+    }
+  };
 
   useEffect(() => {
     setOpen(false);
@@ -191,16 +218,36 @@ export function DashboardShell({
 
   return (
     <div className="min-h-screen bg-surface-soft text-charcoal-900">
-      {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col border-r border-charcoal-200 bg-white lg:flex">
-        <div className="flex h-[68px] items-center border-b border-charcoal-200 px-5">
-          <Logo href={logoHref} />
+      {/* Desktop sidebar (curtain toggle between 248px full & 72px clickable icon rail) */}
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-30 hidden flex-col overflow-hidden border-r border-charcoal-200 bg-white lg:flex",
+          "transition-[width] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
+          desktopOpen ? "w-[248px]" : "w-[72px]"
+        )}
+      >
+        <div
+          className={cn(
+            "flex h-[68px] shrink-0 items-center border-b border-charcoal-200",
+            desktopOpen ? "gap-2.5 px-3.5" : "justify-center px-0"
+          )}
+        >
+          <button
+            type="button"
+            onClick={toggleMenu}
+            aria-label={desktopOpen ? "Close sidebar" : "Open sidebar"}
+            title={desktopOpen ? "Close sidebar" : "Open sidebar"}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-btn text-charcoal-700 transition-colors hover:bg-charcoal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red"
+          >
+            <LuMenu className="h-5 w-5" aria-hidden />
+          </button>
+          {desktopOpen ? <Logo href={logoHref} /> : null}
         </div>
-        <div className="flex-1 overflow-y-auto p-4">
-          <NavList items={items} pathname={pathname} />
+        <div className={cn("flex-1 overflow-y-auto overflow-x-hidden", desktopOpen ? "p-4" : "p-2.5")}>
+          <NavList items={items} pathname={pathname} collapsed={!desktopOpen} />
         </div>
-        {publicSiteHref ? (
-          <div className="border-t border-charcoal-200 px-4 py-3">
+        <div className={cn("border-t border-charcoal-200 space-y-1.5", desktopOpen ? "px-4 py-3" : "p-2.5")}>
+          {publicSiteHref && desktopOpen ? (
             <Link
               href={publicSiteHref}
               className="flex items-center justify-between rounded-btn px-3 py-2 text-xs font-semibold text-charcoal-600 hover:bg-charcoal-100 hover:text-charcoal-900"
@@ -208,8 +255,22 @@ export function DashboardShell({
               <span>View public site</span>
               <span aria-hidden>↗</span>
             </Link>
-          </div>
-        ) : null}
+          ) : null}
+          <form action={logout}>
+            <button
+              type="submit"
+              title="Sign out"
+              aria-label="Sign out"
+              className={cn(
+                "flex min-h-10 w-full items-center rounded-btn text-sm font-semibold text-charcoal-700 transition-colors hover:bg-red-50 hover:text-brand-red-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-red",
+                desktopOpen ? "gap-3 px-3" : "justify-center px-0"
+              )}
+            >
+              <LuLogOut className="h-4.5 w-4.5 shrink-0" aria-hidden />
+              {desktopOpen ? <span>Sign out</span> : null}
+            </button>
+          </form>
+        </div>
       </aside>
 
       {/* Mobile drawer (always mounted for smooth open/close transitions) */}
@@ -232,37 +293,59 @@ export function DashboardShell({
           aria-modal="true"
           aria-label="Dashboard menu"
           className={cn(
-            "absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col bg-white shadow-2xl transition-transform duration-300 ease-out",
-            open ? "translate-x-0" : "-translate-x-full"
+            "absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col bg-white shadow-2xl",
+            "transition-[transform,opacity,clip-path] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,clip-path]",
+            open
+              ? "translate-x-0 opacity-100 [clip-path:inset(0_0_0_0)]"
+              : "-translate-x-full opacity-0 [clip-path:inset(0_100%_0_0)]"
           )}
         >
-          <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-charcoal-200 px-4">
-            <Logo href={logoHref} />
+          <div className="flex h-[68px] shrink-0 items-center gap-2.5 border-b border-charcoal-200 px-3.5">
             <button
               type="button"
               tabIndex={open ? 0 : -1}
               onClick={() => setOpen(false)}
               aria-label="Close menu"
-              className="flex h-11 w-11 items-center justify-center rounded-btn text-charcoal-700 transition-colors hover:bg-charcoal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-btn text-charcoal-700 transition-colors hover:bg-charcoal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red"
             >
-              <LuX className="h-5 w-5" aria-hidden />
+              <LuMenu className="h-5 w-5" aria-hidden />
             </button>
+            <Logo href={logoHref} />
           </div>
           <div className="flex-1 overflow-y-auto p-4">
             <NavList items={items} pathname={pathname} onNavigate={() => setOpen(false)} />
           </div>
+          <div className="border-t border-charcoal-200 px-4 py-3">
+            <form action={logout}>
+              <button
+                type="submit"
+                title="Sign out"
+                aria-label="Sign out"
+                className="flex min-h-10 w-full items-center gap-3 rounded-btn px-3 text-sm font-semibold text-charcoal-700 transition-colors hover:bg-red-50 hover:text-brand-red-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-red"
+              >
+                <LuLogOut className="h-4.5 w-4.5 shrink-0" aria-hidden />
+                <span>Sign out</span>
+              </button>
+            </form>
+          </div>
         </div>
       </div>
 
-      <div className="lg:pl-[248px]">
+      <div
+        className={cn(
+          "transition-[padding-left] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
+          desktopOpen ? "lg:pl-[248px]" : "lg:pl-[72px]"
+        )}
+      >
         <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between gap-3 border-b border-charcoal-200 bg-white px-4 lg:px-8">
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setOpen(true)}
+              onClick={toggleMenu}
               aria-label="Open menu"
-              aria-expanded={open}
-              className="flex h-11 w-11 items-center justify-center rounded-btn text-charcoal-700 hover:bg-charcoal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red lg:hidden"
+              title="Open sidebar"
+              aria-expanded={open || desktopOpen}
+              className="flex h-10 w-10 items-center justify-center rounded-btn text-charcoal-700 hover:bg-charcoal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red lg:hidden"
             >
               <LuMenu className="h-5 w-5" aria-hidden />
             </button>
