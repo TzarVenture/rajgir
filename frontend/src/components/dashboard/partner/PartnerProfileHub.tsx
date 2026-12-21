@@ -114,8 +114,21 @@ export function PartnerProfileHub({ initial }: { initial: ApiPartnerDashboard })
               <Field htmlFor="pp-web" label="Brand Website">
                 <TextInput id="pp-web" value={brandWebsite} onChange={(e) => setBrandWebsite(e.target.value)} />
               </Field>
-              <Field htmlFor="pp-del" label="Deliverables & Notes" className="sm:col-span-2">
-                <Textarea id="pp-del" rows={3} value={proposalDeliverables} onChange={(e) => setProposalDeliverables(e.target.value)} />
+              <Field
+                htmlFor="pp-del"
+                label={p.status === "approved" ? "Approved Proposal" : "Proposal: what you would like to deliver"}
+                hint={p.status === "approved" ? "Locked after approval. Contact the partnerships desk to change the agreed deliverables." : "The organisers review this with your application."}
+                className="sm:col-span-2"
+              >
+                <Textarea
+                  id="pp-del"
+                  rows={3}
+                  value={proposalDeliverables}
+                  onChange={(e) => setProposalDeliverables(e.target.value)}
+                  readOnly={p.status === "approved"}
+                  aria-readonly={p.status === "approved"}
+                  maxLength={2000}
+                />
               </Field>
             </>
           )}

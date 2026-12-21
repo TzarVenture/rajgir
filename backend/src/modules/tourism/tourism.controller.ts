@@ -6,8 +6,18 @@ import { Role } from '@prisma/client';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/guards/roles.guard';
-import { BookingNoteDto, CreateTourismBookingDto, CreateTourismPackageDto, RequiredReasonDto, UpdateTourismPackageDto } from './dto/tourism.dto';
-import { PACKAGE_KINDS } from './tourism.rules';
+import {
+  BookingNoteDto,
+  CreateTourismBookingDto,
+  CreateTourismPackageDto,
+  CreateTourismReviewDto,
+  RequiredReasonDto,
+  TourismReviewReplyDto,
+  UpdateTourismPackageDto,
+  UpdateTourismPartnerDetailsDto,
+} from './dto/tourism.dto';
+import { TourismPartnerService } from './tourism-partner.service';
+import { MAX_PARTNER_DOC_BYTES, PACKAGE_KINDS, PARTNER_DOC_TYPES } from './tourism.rules';
 import { MAX_PACKAGE_PHOTO_BYTES, TourismService } from './tourism.service';
 
 const uuid = new ParseUUIDPipe();
@@ -22,7 +32,10 @@ const uuid = new ParseUUIDPipe();
 @ApiBearerAuth()
 @Controller('tourism')
 export class TourismController {
-  constructor(private readonly tourism: TourismService) {}
+  constructor(
+    private readonly tourism: TourismService,
+    private readonly partners: TourismPartnerService,
+  ) {}
 
   // ---------------------------------------------------------------- public
 
@@ -33,6 +46,20 @@ export class TourismController {
   listPackages(@Query('kind') kind?: string) {
     const k = (PACKAGE_KINDS as readonly string[]).includes(kind ?? '') ? kind : undefined;
     return this.tourism.listPublicPackages(k);
+  }
+
+  @Public()
+  @Get('meta')
+  @ApiOperation({ summary: 'Amenity list, document types and the start line (for filters and the map)' })
+  meta() {
+    return this.tourism.meta();
+  }
+
+  @Public()
+  @Get('partners/:id')
+  @ApiOperation({ summary: 'A hotel or operator page: its live offers grouped, amenities, map pin and reviews' })
+  getPartner(@Param('id', uuid) id: string) {
+    return this.tourism.getPublicPartner(id);
   }
 
   @Public()
@@ -57,11 +84,84 @@ export class TourismController {
     return this.tourism.listMyBookings(auth.dbUser.id);
   }
 
+  @Get('bookings/:id')
+  @ApiOperation({ summary: 'One of my bookings, with what the voucher and payment receipt need' })
+  myBooking(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.tourism.getMyBooking(auth.dbUser.id, id);
+  }
+
+  @Post('bookings/:id/review')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Rate a stay or tour after it happened (sending again changes the review)' })
+  review(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: CreateTourismReviewDto) {
+    return this.partners.writeReview(auth.dbUser.id, id, dto);
+  }
+
   @Post('bookings/:id/cancel')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Cancel my booking (paid bookings: until the day before it starts, refund per policy)' })
   cancelMyBooking(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: BookingNoteDto) {
     return this.tourism.cancelMyBooking(auth.dbUser.id, id, dto.note);
+  }
+
+  // ---------------------------------------------------------------- partner: business details and verification
+
+  @Get('partner/details')
+  @Roles(Role.TOURISM_PARTNER)
+  @ApiOperation({ summary: 'My map pin, amenities and verification status with documents' })
+  partnerDetails(@CurrentUser() auth: AuthContext) {
+    return this.partners.getDetails(auth.dbUser.id);
+  }
+
+  @Patch('partner/details')
+  @Roles(Role.TOURISM_PARTNER)
+  @ApiOperation({ summary: 'Set my map pin and property amenities' })
+  updatePartnerDetails(@CurrentUser() auth: AuthContext, @Body() dto: UpdateTourismPartnerDetailsDto) {
+    return this.partners.updateDetails(auth.dbUser.id, dto);
+  }
+
+  @Post('partner/documents')
+  @Roles(Role.TOURISM_PARTNER)
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_PARTNER_DOC_BYTES, files: 1, fields: 0 } }))
+  @ApiOperation({ summary: 'Upload a verification document (PDF, JPEG or PNG, up to 5 MB)' })
+  @ApiConsumes('multipart/form-data')
+  @ApiQuery({ name: 'type', enum: PARTNER_DOC_TYPES })
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
+  uploadDocument(@CurrentUser() auth: AuthContext, @Query('type') type: string, @UploadedFile() file?: { buffer?: Buffer }) {
+    return this.partners.uploadDocument(auth.dbUser.id, type, file);
+  }
+
+  @Delete('partner/documents/:docId')
+  @Roles(Role.TOURISM_PARTNER)
+  @ApiOperation({ summary: 'Remove a verification document' })
+  removeDocument(@CurrentUser() auth: AuthContext, @Param('docId', uuid) docId: string) {
+    return this.partners.removeDocument(auth.dbUser.id, docId);
+  }
+
+  @Post('partner/verification/request')
+  @Roles(Role.TOURISM_PARTNER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Ask the organisers to verify my documents' })
+  requestVerification(@CurrentUser() auth: AuthContext) {
+    return this.partners.requestVerification(auth.dbUser.id);
+  }
+
+  @Get('partner/reviews')
+  @Roles(Role.TOURISM_PARTNER)
+  @ApiOperation({ summary: 'Guest reviews of my offers' })
+  partnerReviews(@CurrentUser() auth: AuthContext) {
+    return this.partners.partnerReviews(auth.dbUser.id);
+  }
+
+  @Post('partner/reviews/:id/reply')
+  @Roles(Role.TOURISM_PARTNER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reply publicly to a review (empty removes the reply)' })
+  replyToReview(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: TourismReviewReplyDto) {
+    return this.partners.replyToReview(auth.dbUser.id, id, dto.reply);
   }
 
   // ---------------------------------------------------------------- partner: packages

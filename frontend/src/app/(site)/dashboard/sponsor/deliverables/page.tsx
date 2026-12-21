@@ -20,9 +20,9 @@ export default async function SponsorDeliverablesPage() {
   return (
     <div className="space-y-6">
       <DashboardHeading
-        eyebrow={<Badge tone="brand">Offers, Giveaways &amp; Deliverables</Badge>}
-        title="Sponsor Offers, Giveaways &amp; Deliverables"
-        subtitle="Submit sponsorship offers/appeals and runner giveaways for Admin approval, and track your contracted deliverables."
+        eyebrow={<Badge tone="brand">Offers &amp; Giveaways</Badge>}
+        title="Sponsor Offers &amp; Giveaways"
+        subtitle="Submit sponsorship offers and runner giveaways for the organisers to approve, and follow each decision."
         actions={
           <Link href="/dashboard/sponsor/profile" className={buttonClasses({ variant: "secondary", size: "md" })}>
             Update Brand Profile
@@ -30,20 +30,23 @@ export default async function SponsorDeliverablesPage() {
         }
       />
 
-      <SectionCard title="Partnership Entitlements">
+      <SectionCard title="Your Partnership">
         <DetailList
           rows={[
             { label: "Partner Brand", value: String(p.brandName ?? "—") },
-            { label: "Tier", value: String(p.tierInterest ?? "—") },
-            { label: "Agreed Deliverables", value: String(p.proposalDeliverables || "Stage backdrop, Bib logo, VIP Enclosure passes") },
-            { label: "Approval Status", value: String(p.status ?? "pending").toUpperCase() },
+            { label: "Tier of Interest", value: String(p.tierInterest ?? "—") },
+            {
+              label: p.status === "approved" ? "Approved Proposal" : "Your Proposal (under review)",
+              value: String(p.proposalDeliverables || "Not added yet. Describe what you would like to deliver in your Brand Profile."),
+            },
+            { label: "Application Status", value: p.status === "approved" ? "Approved" : p.status === "rejected" ? "Not approved" : p.status === "discussion" ? "In discussion" : "Pending review" },
           ]}
         />
       </SectionCard>
 
       <SectionCard
-        title="Offers &amp; Giveaways (Admin Approval Queue)"
-        description="Create, edit, or remove your sponsorship offers and runner giveaways. Approved items are locked from editing."
+        title="Offers &amp; Giveaways"
+        description="Create, edit or withdraw your offers and runner giveaways. You get a notification when the organisers decide. Approved items are locked; an approved giveaway can be paused or resumed."
       >
         <SponsorSubmissionsManager initialOffers={offers} initialGiveaways={giveaways} />
       </SectionCard>

@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { adminApproveVolunteerAction, adminAssignVolunteerAction, adminRejectVolunteerAction, adminUpdateIncidentAction } from "@/app/actions/adminOps";
 import type { ApiIncident, ApiVolunteer } from "@/lib/api";
 import { Badge, Button, ChoiceChip, Field, Modal, TextInput, Textarea } from "@/components/ui";
@@ -103,9 +105,13 @@ const EMPTY_ASSIGN = { assignedRole: "", assignedStation: "", assignedSector: ""
 
 /** Volunteer applications: approve, and assign role, station, sector and supervisor. */
 export function VolunteersSection({ volunteers }: { volunteers: ApiVolunteer[] }) {
-  const { run, confirmRun, pending } = useAdminAction();
-  const [search, setSearch] = useState("");
+  const { run, pending } = useAdminAction();
+  // Links from the Appeals section open this list filtered to one volunteer (?q=email).
+  const params = useSearchParams();
+  const [search, setSearch] = useState(params.get("q") ?? "");
   const [target, setTarget] = useState<ApiVolunteer | null>(null);
+  const [rejecting, setRejecting] = useState<ApiVolunteer | null>(null);
+  const [rejectNote, setRejectNote] = useState("");
   const [form, setForm] = useState(EMPTY_ASSIGN);
 
   const rows = useMemo(
@@ -113,6 +119,7 @@ export function VolunteersSection({ volunteers }: { volunteers: ApiVolunteer[] }
     [volunteers, search],
   );
   const pendingCount = volunteers.filter((v) => (v.status ?? "pending") === "pending").length;
+  const reappealCount = volunteers.filter((v) => (v.status ?? "pending") === "pending" && (v.reappealCount ?? 0) > 0).length;
 
   const openAssign = (v: ApiVolunteer) => {
     setTarget(v);
@@ -130,6 +137,11 @@ export function VolunteersSection({ volunteers }: { volunteers: ApiVolunteer[] }
       <div className="flex flex-wrap gap-2">
         <Badge tone="neutral">{volunteers.length} volunteers</Badge>
         <Badge tone={pendingCount ? "warning" : "success"}>{pendingCount} waiting for approval</Badge>
+        {reappealCount ? (
+          <Link href="/admin/appeals/volunteer" className="rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red">
+            <Badge tone="info">{reappealCount} of them re-appeals · open in Appeals</Badge>
+          </Link>
+        ) : null}
       </div>
       <Toolbar search={search} onSearch={setSearch} placeholder="Search name, email, role, station..." />
       <AdminTable columns={["Volunteer", "Status", "Preferred role", "Assignment", "Actions"]} isEmpty={rows.length === 0} empty="No volunteers match." caption="Volunteers">
@@ -142,9 +154,24 @@ export function VolunteersSection({ volunteers }: { volunteers: ApiVolunteer[] }
                 <p className="text-xs text-charcoal-500">
                   {v.email} | {v.phone || "-"}
                 </p>
+                {status === "pending" && v.reappealReason ? (
+                  <p className="mt-1 max-w-sm text-xs text-charcoal-700">
+                    <span className="font-semibold">Re-appeal:</span> {v.reappealReason}
+                  </p>
+                ) : null}
+                {status === "rejected" && v.rejectionNote ? (
+                  <p className="mt-1 max-w-sm text-xs text-charcoal-600">
+                    <span className="font-semibold">Rejected for:</span> {v.rejectionNote}
+                  </p>
+                ) : null}
               </td>
               <td className={td}>
-                <StatusBadge status={status} />
+                <div className="flex flex-wrap items-center gap-1">
+                  <StatusBadge status={status} />
+                  {(v.reappealCount ?? 0) > 0 ? (
+                    <Badge tone="info">{v.reappealCount === 1 ? "Re-appealed" : `Re-appealed ${v.reappealCount}x`}</Badge>
+                  ) : null}
+                </div>
               </td>
               <td className={`${td} text-xs`}>{v.rolePreference}</td>
               <td className={`${td} text-xs`}>
@@ -174,13 +201,10 @@ export function VolunteersSection({ volunteers }: { volunteers: ApiVolunteer[] }
                         size="sm"
                         variant="secondary"
                         disabled={pending}
-                        onClick={() =>
-                          confirmRun(
-                            `Reject ${v.fullName}? They will not have access to volunteer check-in, attendance, or station tools.`,
-                            () => adminRejectVolunteerAction(v.id),
-                            `${v.fullName} rejected.`,
-                          )
-                        }
+                        onClick={() => {
+                          setRejectNote("");
+                          setRejecting(v);
+                        }}
                       >
                         Reject
                       </Button>
@@ -197,6 +221,26 @@ export function VolunteersSection({ volunteers }: { volunteers: ApiVolunteer[] }
           );
         })}
       </AdminTable>
+
+      <Modal open={Boolean(rejecting)} onClose={() => setRejecting(null)} title={`Reject ${rejecting?.fullName ?? ""}`}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!rejecting) return;
+            const v = rejecting;
+            run(() => adminRejectVolunteerAction(v.id, rejectNote), `${v.fullName} rejected.`, () => setRejecting(null));
+          }}
+          className="space-y-3"
+        >
+          <p className="text-sm text-charcoal-600">
+            They lose access to volunteer check-in, attendance and station tools. They can re-appeal from their dashboard, and the re-appeal comes to Appeals.
+          </p>
+          <Field htmlFor="vol-reject-note" label="Reason (optional, the volunteer sees it)">
+            <Textarea id="vol-reject-note" value={rejectNote} onChange={(e) => setRejectNote(e.target.value.slice(0, 300))} maxLength={300} />
+          </Field>
+          <FormActions onCancel={() => setRejecting(null)} submitLabel="Reject" pending={pending} />
+        </form>
+      </Modal>
 
       <Modal open={Boolean(target)} onClose={() => setTarget(null)} title={`Assignment for ${target?.fullName ?? ""}`}>
         <form

@@ -74,7 +74,7 @@ export default async function VolunteerDashboard() {
           <p className="text-sm text-red-900">
             Volunteer check-in, attendance, and station assignment tools are disabled. You can submit a re-appeal below to request another review from the organizers.
           </p>
-          <VolunteerReappealButton className="mt-3" />
+          <VolunteerReappealButton className="mt-3" rejectionNote={data.v.rejectionNote} />
         </Notice>
       ) : null}
 

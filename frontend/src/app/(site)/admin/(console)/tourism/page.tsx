@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AdminSectionView } from "@/components/admin/AdminSectionView";
-import { TourismAdminView } from "@/components/admin/TourismAdminView";
+import { TourismAdminView, type TourismAdminTab } from "@/components/admin/TourismAdminView";
 import { loadAdminSection } from "@/lib/admin/sectionData";
 import { api } from "@/lib/api";
 import { authContext, requireUser } from "@/lib/auth/session";
@@ -18,13 +18,22 @@ export default async function AdminTourismPage({ searchParams }: { searchParams:
   if (!ctx) redirect("/login");
 
   const { tab } = await searchParams;
-  const [packages, bookings, section] = await Promise.all([api.tourism.adminPackages(ctx), api.tourism.adminBookings(ctx), loadAdminSection("tourism", ctx)]);
+  const [packages, bookings, verifications, reviews, section] = await Promise.all([
+    api.tourism.adminPackages(ctx),
+    api.tourism.adminBookings(ctx),
+    api.tourism.adminPartners(ctx),
+    api.tourism.adminReviews(ctx),
+    loadAdminSection("tourism", ctx),
+  ]);
+  const tabs: TourismAdminTab[] = ["packages", "bookings", "verification", "reviews", "partners"];
 
   return (
     <TourismAdminView
-      initialTab={tab === "bookings" || tab === "partners" ? tab : "packages"}
+      initialTab={tabs.includes(tab as TourismAdminTab) ? (tab as TourismAdminTab) : "packages"}
       packages={packages.success ? (packages.data ?? []) : null}
       bookings={bookings.success ? (bookings.data ?? []) : null}
+      verifications={verifications.success ? (verifications.data ?? []) : null}
+      reviews={reviews.success ? (reviews.data ?? []) : null}
       partners={
         <AdminSectionView
           slug="tourism"

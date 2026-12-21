@@ -12,9 +12,9 @@ import {
   updateTourismPackageAction,
   withdrawTourismPackageAction,
 } from "@/app/actions/tourism";
-import { Badge, Button, EmptyState, Field, Modal, Notice, Select, TextInput, Textarea } from "@/components/ui";
+import { Badge, Button, Checkbox, EmptyState, Field, Modal, Notice, Select, TextInput, Textarea } from "@/components/ui";
 import type { ApiTourismKind, ApiTourismOwnerPackage, ApiTourismPackageInput } from "@/lib/api";
-import { PACKAGE_STATUS, TOURISM_KINDS, formatDay, kindLabel, priceLine } from "@/lib/tourismPackages";
+import { AMENITIES, PACKAGE_STATUS, TOURISM_KINDS, formatDay, kindLabel, priceLine } from "@/lib/tourismPackages";
 
 const blank = (): ApiTourismPackageInput => ({
   kind: "STAY",
@@ -22,6 +22,7 @@ const blank = (): ApiTourismPackageInput => ({
   summary: "",
   description: "",
   includes: [],
+  amenities: [],
   priceInr: 0,
   runnerDiscountPct: 0,
   capacityPerDay: 1,
@@ -34,12 +35,13 @@ const blank = (): ApiTourismPackageInput => ({
   cancellationPolicy: "",
 });
 
-const inputOf = (p: ApiTourismOwnerPackage): ApiTourismPackageInput => ({
+export const inputOf = (p: ApiTourismOwnerPackage): ApiTourismPackageInput => ({
   kind: p.kind,
   title: p.title,
   summary: p.summary,
   description: p.description,
   includes: p.includes,
+  amenities: p.amenities ?? [],
   priceInr: p.priceInr,
   runnerDiscountPct: p.runnerDiscountPct,
   capacityPerDay: p.capacityPerDay,
@@ -292,21 +294,27 @@ function NumberField({ id, label, value, onChange, min, max, hint }: { id: strin
   );
 }
 
-function PackageEditor({
+export function PackageEditor({
   initial,
   isNew,
   live,
   onClose,
   onSave,
+  staff = false,
 }: {
   initial: ApiTourismPackageInput;
   isNew: boolean;
   live: boolean;
   onClose: () => void;
-  onSave: (value: ApiTourismPackageInput) => Promise<string | null>;
+  /** Staff edits also send a reason (shown to the partner, kept in the audit log). */
+  onSave: (value: ApiTourismPackageInput, reason: string) => Promise<string | null>;
+  staff?: boolean;
 }) {
+  const [reason, setReason] = useState("");
   const [v, setV] = useState(initial);
-  const [includesText, setIncludesText] = useState(initial.includes.join("\n"));
+  const [includeItems, setIncludeItems] = useState<string[]>(() =>
+    initial.includes.length > 0 ? initial.includes.slice(0, 8) : ["", ""],
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof ApiTourismPackageInput>(k: K, val: ApiTourismPackageInput[K]) => setV((cur) => ({ ...cur, [k]: val }));
@@ -316,19 +324,16 @@ function PackageEditor({
     setError(null);
     const value: ApiTourismPackageInput = {
       ...v,
-      includes: includesText
-        .split("\n")
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .slice(0, 12),
+      includes: includeItems.map((s) => s.trim()).filter(Boolean).slice(0, 8),
     };
     const nums = [value.priceInr, value.runnerDiscountPct, value.capacityPerDay, value.maxGuestsPerUnit, value.durationNights, value.minNights, value.maxNights];
     if (nums.some((n) => !Number.isInteger(n))) return setError("Fill in every number (whole numbers only).");
     if (value.priceInr < 1) return setError("Enter a price of at least ₹1.");
     if (!value.availableFrom || !value.availableTo) return setError("Choose the dates this is available.");
     if (value.availableTo < value.availableFrom) return setError('"Available to" must be on or after "available from".');
+    if (staff && reason.trim().length < 3) return setError("Give a short reason for the change (the partner sees it).");
     setBusy(true);
-    const err = await onSave(value);
+    const err = await onSave(value, reason.trim());
     setBusy(false);
     if (err) setError(err);
   };
@@ -351,7 +356,12 @@ function PackageEditor({
       }
     >
       <div className="space-y-4">
-        {live ? (
+        {staff ? (
+          <Notice tone="info">
+            You are editing as the organisers. The package keeps its current status (no new review), existing bookings keep their price, and the
+            partner is told what changed and why.
+          </Notice>
+        ) : live ? (
           <Notice tone="info">
             This package is live. Changing only the capacity keeps it live; any other change sends it back to the organisers for review (it is hidden until approved). Existing bookings
             keep their price and details.
@@ -376,12 +386,73 @@ function PackageEditor({
         <Field label="Full description" htmlFor="pk-desc" required hint="Rooms, amenities, timings, pick-up points… (at least 20 characters).">
           <Textarea id="pk-desc" value={v.description} onChange={(e) => set("description", e.target.value)} rows={5} maxLength={4000} />
         </Field>
-        <Field label="What's included (one per line)" htmlFor="pk-incl" hint="Up to 12 items, e.g. Breakfast, Race-morning shuttle.">
-          <Textarea id="pk-incl" value={includesText} onChange={(e) => setIncludesText(e.target.value)} rows={3} />
+        <Field label="What's included" htmlFor="pk-incl-0" hint="Up to 8 items, max 80 characters each (e.g. Breakfast, Race-morning shuttle).">
+          <div className="space-y-2">
+            {includeItems.map((item, idx) => (
+              <div key={idx} className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <TextInput
+                    id={`pk-incl-${idx}`}
+                    value={item}
+                    maxLength={80}
+                    placeholder={`Item ${idx + 1} (e.g. ${idx === 0 ? "Breakfast included" : idx === 1 ? "Race-morning shuttle" : "Late check-out"})`}
+                    onChange={(e) => {
+                      const next = [...includeItems];
+                      next[idx] = e.target.value;
+                      setIncludeItems(next);
+                    }}
+                  />
+                  <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-charcoal-400 tabular-nums">
+                    {item.length}/80
+                  </span>
+                </div>
+                {includeItems.length > 1 ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    aria-label={`Remove item ${idx + 1}`}
+                    onClick={() => setIncludeItems(includeItems.filter((_, i) => i !== idx))}
+                  >
+                    Remove
+                  </Button>
+                ) : null}
+              </div>
+            ))}
+            {includeItems.length < 8 ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setIncludeItems([...includeItems, ""])}
+              >
+                + Add item ({includeItems.length}/8)
+              </Button>
+            ) : null}
+          </div>
         </Field>
 
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-semibold text-charcoal-800">Amenities of this {v.kind === "STAY" ? "room" : "offer"}</legend>
+          <p className="mb-2 text-xs text-charcoal-500">Guests can filter on these. Property-wide amenities are set in Partner Profile &amp; Settings.</p>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {AMENITIES.map((a) => (
+              <Checkbox
+                key={a.value}
+                id={`pk-amenity-${a.value}`}
+                checked={(v.amenities ?? []).includes(a.value)}
+                onChange={(e) =>
+                  set("amenities", e.target.checked ? [...(v.amenities ?? []), a.value] : (v.amenities ?? []).filter((x) => x !== a.value))
+                }
+              >
+                {a.label}
+              </Checkbox>
+            ))}
+          </div>
+        </fieldset>
+
         <div className="grid gap-4 sm:grid-cols-3">
-          <NumberField id="pk-price" label={`Price (₹ per ${v.kind === "STAY" ? "room per night" : v.kind === "PACKAGE" ? "person" : "seat"})`} value={v.priceInr} onChange={(n) => set("priceInr", n)} min={1} max={1000000} />
+          <NumberField id="pk-price" label={`Price (₹ per ${v.kind === "STAY" ? "room per night" : v.kind === "PACKAGE" || v.kind === "OTHER" ? "person" : "seat"})`} value={v.priceInr} onChange={(n) => set("priceInr", n)} min={1} max={1000000} />
           <NumberField id="pk-disc" label="Runner discount (%)" value={v.runnerDiscountPct} onChange={(n) => set("runnerDiscountPct", n)} min={0} max={90} hint="For runners with a paid race entry." />
           <NumberField
             id="pk-cap"
@@ -424,6 +495,12 @@ function PackageEditor({
             placeholder="Free cancellation until 7 days before arrival. 50% refund after that. No refund for no-shows."
           />
         </Field>
+
+        {staff ? (
+          <Field label="Reason for the change" htmlFor="pk-reason" required hint="Shown to the partner and kept in the audit log.">
+            <Textarea id="pk-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} placeholder="Price corrected to match the agreed rate card." />
+          </Field>
+        ) : null}
 
         {error ? <Notice tone="error">{error}</Notice> : null}
       </div>

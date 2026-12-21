@@ -27,6 +27,12 @@ export interface MegaMenu {
   blurb: string;
   /** Render the "I am a..." audience grid instead of link columns. */
   audiences?: boolean;
+  /**
+   * Render live listings instead of the link columns on desktop and in the mobile drawer.
+   * "tourism" = the approved stays/packages/transfers/tours from /api/tourism/menu. The columns
+   * stay as the plain links used by site search and active-menu highlighting.
+   */
+  live?: "tourism";
   columns: MegaColumn[];
   featured: { title: string; description: string; href: string; cta: string };
 }
@@ -82,26 +88,19 @@ export const MEGA_MENUS: MegaMenu[] = [
     id: "trip",
     label: "Plan Your Trip",
     icon: "compass",
-    blurb: "Book stays, travel and explore Rajgir around race weekend.",
+    blurb: "Stays, packages, transfers and tours published by approved Rajgir partners.",
+    live: "tourism",
     columns: [
       {
-        title: "Stay & travel",
+        title: "Book your trip",
         links: [
-          l("Stays & packages", "/tourism#stays", "hotel", "Book verified hotels and race-weekend packages.", "live"),
-          l("Transfers & guided tours", "/tourism#transport", "taxi", "Shuttles, local cabs and heritage tours.", "live"),
-          l("Getting here", "/tourism#travel", "train", "Patna, Gaya and Rajgir travel routes.", "live"),
-        ],
-      },
-      {
-        title: "Explore Rajgir",
-        links: [
-          l("Temples & heritage", "/tourism#sights", "landmark", "Ancient Buddhist and Jain sites.", "live"),
-          l("Adventure & local food", "/tourism#adventure", "mountain", "Ropeway, glass bridge and restaurants.", "live"),
-          l("Emergency services", "/tourism#emergency", "sos", "Hospitals, police and helplines.", "live"),
+          l("Stays & packages", "/tourism#stays", "hotel", "Hotels, rooms and race-weekend packages from approved partners.", "live"),
+          l("Transfers & tours", "/tourism#transport", "taxi", "Cabs, shuttles and guided tours from approved partners.", "live"),
+          l("My trips", "/trips", "ticket", "Your booking requests, payments and vouchers.", "live"),
         ],
       },
     ],
-    featured: { title: "Make it a trip", description: "Bookable hotels, transport and temple visits in one place.", href: "/tourism", cta: "Open the tourism guide" },
+    featured: { title: "Make it a trip", description: "Compare every live stay, package and tour with prices, filters and a map.", href: "/tourism", cta: "Browse all listings" },
   },
   {
     id: "experience",

@@ -6,7 +6,7 @@
  * DATE columns, which Prisma returns as a Date at UTC midnight.
  */
 
-export const PACKAGE_KINDS = ['STAY', 'PACKAGE', 'TRANSPORT', 'TOUR'] as const;
+export const PACKAGE_KINDS = ['STAY', 'PACKAGE', 'TRANSPORT', 'TOUR', 'OTHER'] as const;
 export type PackageKind = (typeof PACKAGE_KINDS)[number];
 
 export const PACKAGE_STATUS = {
@@ -132,7 +132,7 @@ export type QuoteResult = { ok: true; quote: Quote } | { ok: false; error: strin
 /** What one unit is priced per, in words. */
 export function unitLabel(kind: string): string {
   if (kind === 'STAY') return 'room per night';
-  if (kind === 'PACKAGE') return 'person';
+  if (kind === 'PACKAGE' || kind === 'OTHER') return 'person';
   return 'seat';
 }
 
@@ -258,6 +258,7 @@ export interface PackageInput {
   summary: string;
   description: string;
   includes: string[];
+  amenities?: string[];
   priceInr: number;
   runnerDiscountPct: number;
   capacityPerDay: number;
@@ -292,6 +293,7 @@ export const REVIEWED_FIELDS = [
   'summary',
   'description',
   'includes',
+  'amenities',
   'priceInr',
   'runnerDiscountPct',
   'maxGuestsPerUnit',
@@ -302,3 +304,104 @@ export const REVIEWED_FIELDS = [
   'availableTo',
   'cancellationPolicy',
 ] as const;
+
+// ---------------------------------------------------------------- amenities, location, verification, reviews
+
+/** Facilities a partner can tick, for a property and for each room or offer. Guests filter on these. */
+export const TOURISM_AMENITIES = [
+  'AC',
+  'WIFI',
+  'BREAKFAST',
+  'PARKING',
+  'HOT_WATER',
+  'POWER_BACKUP',
+  'RESTAURANT',
+  'ROOM_SERVICE',
+  'TV',
+  'LIFT',
+  'WHEELCHAIR_ACCESS',
+  'LAUNDRY',
+  'AIRPORT_PICKUP',
+  'RACE_SHUTTLE',
+  'EARLY_BREAKFAST',
+  'LATE_CHECKOUT',
+] as const;
+export type TourismAmenity = (typeof TOURISM_AMENITIES)[number];
+
+/** Keeps only known amenities, once each, in the canonical order. */
+export function cleanAmenities(values: readonly string[] | undefined | null): string[] {
+  const set = new Set(values ?? []);
+  return TOURISM_AMENITIES.filter((a) => set.has(a));
+}
+
+/** Documents a partner can upload to get verified. */
+export const PARTNER_DOC_TYPES = ['GST', 'TRADE_LICENCE', 'HOTEL_REGISTRATION', 'ID_PROOF', 'FIRE_NOC', 'OTHER'] as const;
+export type PartnerDocType = (typeof PARTNER_DOC_TYPES)[number];
+export const MAX_PARTNER_DOCS = 10;
+export const MAX_PARTNER_DOC_BYTES = 5 * 1024 * 1024;
+
+/**
+ * The race start/finish (Vishwa Shanti Stupa, Ratnagiri Hills, Rajgir), used only to show an approximate
+ * straight-line distance. APPROXIMATE: confirm the exact point with the course team and edit it here.
+ */
+export const START_LINE = { name: 'Vishwa Shanti Stupa, Ratnagiri Hills', latitude: 25.0062, longitude: 85.4394 } as const;
+
+/** Rough box around Rajgir and its surroundings that a partner's pin must fall in (catches swapped lat/long). */
+export const LOCATION_BOUNDS = { minLat: 24.5, maxLat: 25.6, minLng: 84.9, maxLng: 86.0 } as const;
+
+export function locationProblem(latitude: number | null | undefined, longitude: number | null | undefined): string | null {
+  if (latitude == null && longitude == null) return null;
+  if (latitude == null || longitude == null) return 'Enter both latitude and longitude, or neither.';
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return 'Enter the location as numbers.';
+  const b = LOCATION_BOUNDS;
+  if (latitude < b.minLat || latitude > b.maxLat || longitude < b.minLng || longitude > b.maxLng) {
+    return 'That location is not near Rajgir. Check the numbers (latitude is about 25.0, longitude about 85.4).';
+  }
+  return null;
+}
+
+/** Straight-line (great-circle) distance in km, rounded to 0.1 km. */
+export function distanceKm(a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b.latitude - a.latitude);
+  const dLng = rad(b.longitude - a.longitude);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h))) * 10) / 10;
+}
+
+/** Distance from the start line, or null when the partner has not set a location. */
+export function distanceFromStart(p: { latitude: number | null; longitude: number | null }): number | null {
+  if (p.latitude == null || p.longitude == null) return null;
+  return distanceKm(START_LINE, { latitude: p.latitude, longitude: p.longitude });
+}
+
+/** A guest may review once the stay or tour has happened: checked in, or confirmed and its last day is over. */
+export function canReview(b: { status: string; endDate: Date }, today: Date): boolean {
+  if (b.status === BOOKING_STATUS.CHECKED_IN) return true;
+  return b.status === BOOKING_STATUS.CONFIRMED && b.endDate <= today;
+}
+
+/** How long a guest can write or change a review after the stay. */
+export const REVIEW_WINDOW_DAYS = 90;
+
+/** Average rating rounded to one decimal, or null without ratings. */
+export function averageRating(ratings: number[]): number | null {
+  if (!ratings.length) return null;
+  return Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10;
+}
+
+/** How a reviewer is shown publicly: first name and the initial of the last word. */
+export function reviewerName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'Guest';
+  const first = parts[0].slice(0, 30);
+  return parts.length > 1 ? `${first} ${parts[parts.length - 1][0].toUpperCase()}.` : first;
+}
+
+// ---------------------------------------------------------------- deadline timer
+
+/** Reminders go out once, this many hours before the deadline. */
+export const RESPOND_REMINDER_HOURS = 12;
+export const PAY_REMINDER_HOURS = 6;
+/** How often the deadline timer runs. */
+export const DEADLINE_SWEEP_MS = 5 * 60_000;

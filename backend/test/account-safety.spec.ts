@@ -158,7 +158,14 @@ describe('approval decisions never lift an admin suspension', () => {
       volunteer: {
         findUnique: async () => volunteer,
         findFirst: async () => volunteer,
+        findUniqueOrThrow: async () => volunteer,
         update: async ({ data }: any) => (volunteer = { ...volunteer, ...data }),
+        updateMany: async ({ where, data }: any) => {
+          if (where.status && volunteer.status !== where.status) return { count: 0 };
+          const { reappealCount, ...rest } = data;
+          volunteer = { ...volunteer, ...rest, reappealCount: (volunteer.reappealCount ?? 0) + (reappealCount?.increment ?? 0) };
+          return { count: 1 };
+        },
       },
     };
     db.$transaction = (fn: any) => fn(db);
@@ -169,7 +176,7 @@ describe('approval decisions never lift an admin suspension', () => {
     assert.equal(users.status('vu'), 'SUSPENDED');
     await service.reject('v1');
     assert.equal(users.status('vu'), 'SUSPENDED');
-    await service.reappeal('vu');
+    await service.reappeal('vu', 'I can now attend both race days.');
     assert.equal(users.status('vu'), 'SUSPENDED');
 
     users.add('vu', 'PENDING_APPROVAL');

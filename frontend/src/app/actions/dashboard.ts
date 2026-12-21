@@ -191,8 +191,11 @@ export async function reportIncident(input: IncidentInput): Promise<ActionResult
   return volunteerCall((ctx) => api.volunteers.reportIncident(data, ctx));
 }
 
-export async function reappealVolunteerApplication(): Promise<ActionResult<unknown>> {
-  return volunteerCall((ctx) => api.volunteers.reappeal(ctx));
+export async function reappealVolunteerApplication(reason: string): Promise<ActionResult<unknown>> {
+  const text = typeof reason === "string" ? reason.trim() : "";
+  if (text.length < 10) return { success: false, error: "Tell the organisers why in at least 10 characters." };
+  if (text.length > 500) return { success: false, error: "Keep it under 500 characters." };
+  return volunteerCall((ctx) => api.volunteers.reappeal(text, ctx));
 }
 
 // ---------- Support & Helpdesk ----------

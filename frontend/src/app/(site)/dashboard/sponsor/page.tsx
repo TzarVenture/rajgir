@@ -67,8 +67,8 @@ export default async function SponsorOverviewPage() {
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <StatCard label="Sponsorship Tier" value={String(p.tierInterest ?? "—")} hint="Partnership level" icon={LuAward} />
-        <StatCard label="Budget Band" value={String(p.budgetBand ?? "—")} hint="Committed package" icon={LuTicket} />
+        <StatCard label="Tier of Interest" value={String(p.tierInterest ?? "—")} hint="Final tier is agreed with the organisers" icon={LuAward} />
+        <StatCard label="Budget Band" value={String(p.budgetBand ?? "—")} hint="Range chosen when you applied" icon={LuTicket} />
         <StatCard label="Industry" value={String(p.industry ?? "—")} hint="Brand category" icon={LuBriefcase} />
         <StatCard label="Offers Submitted" value={String(offers.length)} hint={`${offers.filter((o) => o.status === "APPROVED").length} approved`} icon={LuMegaphone} />
         <StatCard label="Giveaways" value={String(giveaways.length)} hint={`${giveaways.filter((g) => g.status === "APPROVED").length} approved`} icon={LuGift} />
@@ -90,13 +90,13 @@ export default async function SponsorOverviewPage() {
         <ActivityTimeline
           title="Latest Offers & Giveaways"
           items={recentItems}
-          emptyText="Submit your first offer or giveaway from the Deliverables tab."
+          emptyText="Submit your first offer or giveaway from Offers & Giveaways."
         />
       </div>
 
       <QuickActionsCard
         actions={[
-          { label: "Offers & Giveaways", description: "Submit or track items for admin approval", href: "/dashboard/sponsor/deliverables" },
+          { label: "Offers & Giveaways", description: "Submit or track items for organiser approval", href: "/dashboard/sponsor/deliverables" },
           { label: "Brand Profile", description: "Update brand details, website & photo", href: "/dashboard/sponsor/profile" },
           { label: "Notifications", description: "Check approval alerts & updates", href: "/dashboard/notifications" },
           { label: "Sponsor Support", description: "Reach the partnerships desk", href: "/dashboard/sponsor/support" },
@@ -107,8 +107,8 @@ export default async function SponsorOverviewPage() {
         <DetailList
           rows={[
             { label: "Brand Name", value: String(p.brandName ?? "—") },
-            { label: "Tier Interest", value: String(p.tierInterest ?? "—") },
-            { label: "Proposal Deliverables", value: String(p.proposalDeliverables || "Standard branding & VIP tent") },
+            { label: "Tier of Interest", value: String(p.tierInterest ?? "—") },
+            { label: p.status === "approved" ? "Approved Proposal" : "Your Proposal", value: String(p.proposalDeliverables || "Not added yet") },
           ]}
         />
       </SectionCard>

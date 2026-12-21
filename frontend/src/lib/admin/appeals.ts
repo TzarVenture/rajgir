@@ -1,12 +1,21 @@
-import type { ApiAdminApplications, ApiAdminCommunity, ApiAdminQuotaAppeal, ApiAdminRunnerAppeal, ApiQuotaAppeal } from "@/lib/api";
+import type {
+  ApiAdminApplications,
+  ApiAdminCommunity,
+  ApiAdminQuotaAppeal,
+  ApiAdminRunnerAppeal,
+  ApiAdminSponsorOffer,
+  ApiAdminVolunteerAppeal,
+  ApiQuotaAppeal,
+} from "@/lib/api";
 
 /**
- * The admin Appeals section: every queue where a team, school, company or runner waits for a decision,
- * turned into one row shape so a single view can list, filter and decide them.
+ * The admin Appeals section: every queue where a runner, volunteer, team, school, company, community owner or
+ * sponsor waits for a decision, turned into one row shape so a single view can list, filter and decide them.
+ * Each row says which portal and screen it came from, and links to the record in its own admin page.
  */
-export type AppealKind = "profiles" | "runner-limit" | "community-limit" | "member-limit" | "late-entry";
+export type AppealKind = "profiles" | "runner-limit" | "community-limit" | "member-limit" | "late-entry" | "volunteer" | "sponsor-offer";
 
-export const APPEAL_KINDS: AppealKind[] = ["profiles", "runner-limit", "community-limit", "member-limit", "late-entry"];
+export const APPEAL_KINDS: AppealKind[] = ["profiles", "runner-limit", "community-limit", "member-limit", "late-entry", "volunteer", "sponsor-offer"];
 
 export const APPEAL_META: Record<AppealKind, { label: string; short: string; description: string; unit?: string; max?: number }> = {
   profiles: { label: "Profile approvals", short: "Profiles", description: "School and company profiles waiting for approval before they can register runners or start communities." },
@@ -14,11 +23,49 @@ export const APPEAL_META: Record<AppealKind, { label: string; short: string; des
   "community-limit": { label: "Community limit (5+)", short: "Community limit", description: "Teams, schools and companies asking to run more than their community limit (5 by default).", unit: "communities", max: 50 },
   "member-limit": { label: "Member limit (100+)", short: "Member limit", description: "Community owners asking for more than their member limit (100 by default).", unit: "members", max: 1000 },
   "late-entry": { label: "Late entry", short: "Late entry", description: "Runners asking to register for a race after its registration closed." },
+  volunteer: { label: "Volunteer re-appeals", short: "Volunteers", description: "Volunteers whose application was rejected, asking the organisers to reconsider." },
+  "sponsor-offer": {
+    label: "Sponsor offers",
+    short: "Sponsors",
+    description: "Sponsorship offers and appeals from the sponsor portal. Approve, reject, or mark them as in discussion while you talk it through.",
+  },
 };
+
+/** The portal an appeal came from (the "From" filter). */
+export type AppealSourceKey = "runner" | "volunteer" | "team" | "school" | "company" | "community" | "sponsor";
+
+export const APPEAL_SOURCES: { key: AppealSourceKey; label: string }[] = [
+  { key: "runner", label: "Runner portal" },
+  { key: "volunteer", label: "Volunteer portal" },
+  { key: "team", label: "Team portal" },
+  { key: "school", label: "School portal" },
+  { key: "company", label: "Company portal" },
+  { key: "community", label: "Community owners" },
+  { key: "sponsor", label: "Sponsor portal" },
+];
+
+export const sourceLabel = (k: AppealSourceKey): string => APPEAL_SOURCES.find((s) => s.key === k)?.label ?? k;
+
+/** Where the appeal was sent from, and where its record is managed in the admin console. */
+export interface AppealSource {
+  key: AppealSourceKey;
+  /** The screen in that portal, e.g. "Squad roster > Appeal for 50+ limit". */
+  screen: string;
+  manageHref: string;
+  manageLabel: string;
+}
+
+/** Days an open item may wait before it is flagged as overdue. */
+export const APPEAL_OVERDUE_DAYS = 3;
 
 export const isAppealKind = (v: string | undefined): v is AppealKind => !!v && (APPEAL_KINDS as string[]).includes(v);
 
-export type AppealStatus = "PENDING" | "APPROVED" | "REJECTED" | "USED";
+export type AppealStatus = "PENDING" | "IN_DISCUSSION" | "APPROVED" | "REJECTED" | "USED";
+
+/** Still waiting on the organisers (in discussion counts as open). */
+export const isOpenAppeal = (s: AppealStatus): boolean => s === "PENDING" || s === "IN_DISCUSSION";
+
+export type AppealDecisionKind = "approve" | "reject" | "discuss";
 
 /** What the decision action needs to identify the item (see app/actions/adminAppeals.ts). */
 export type AppealTarget =
@@ -26,15 +73,18 @@ export type AppealTarget =
   | { kind: "runner-limit"; type: "team" | "corporate" | "school"; id: string }
   | { kind: "community-limit"; userId: string }
   | { kind: "member-limit"; communityId: string }
-  | { kind: "late-entry"; id: string };
+  | { kind: "late-entry"; id: string }
+  | { kind: "volunteer"; id: string }
+  | { kind: "sponsor-offer"; id: string };
 
 export interface AppealRow {
   key: string;
   kind: AppealKind;
   /** Organisation, community or runner. */
   title: string;
-  /** What kind of applicant (School, Company, Team, Community, Runner). */
+  /** What kind of applicant (School, Company, Team, Community, Runner, Volunteer, Sponsor). */
   applicant: string;
+  source: AppealSource;
   contact: { name: string; email: string; phone?: string | null } | null;
   /** Limit appeals: the current limit and the number asked for. */
   current?: number;
@@ -50,8 +100,10 @@ export interface AppealRow {
   target: AppealTarget;
   /** Approve with a number other than the one asked for (limit appeals). */
   amount?: { min: number; max: number };
-  /** The decision can carry a note the applicant sees. */
-  allowsNote: boolean;
+  /** The decision can carry a note the applicant sees ("reject" = only when rejecting). */
+  allowsNote: boolean | "reject";
+  /** Decisions offered while the item is open (default approve and reject). */
+  decisions?: AppealDecisionKind[];
 }
 
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : typeof v === "number" ? String(v) : null);
@@ -62,6 +114,12 @@ const pairs = (list: Array<[string, unknown]>): Array<[string, string]> =>
   });
 const profileStatus = (s: string): AppealStatus => (s === "approved" ? "APPROVED" : s === "rejected" ? "REJECTED" : "PENDING");
 const GROUP_LABEL = { team: "Team", corporate: "Company", school: "School" } as const;
+const GROUP_SOURCE = { team: "team", corporate: "company", school: "school" } as const;
+const GROUP_ADMIN = {
+  team: { manageHref: "/admin/teams", manageLabel: "Open in Teams" },
+  corporate: { manageHref: "/admin/corporates", manageLabel: "Open in Corporates" },
+  school: { manageHref: "/admin/schools", manageLabel: "Open in Schools" },
+} as const;
 
 export function profileRows(apps: ApiAdminApplications): AppealRow[] {
   const school = apps.schools.map<AppealRow>((s) => ({
@@ -69,6 +127,7 @@ export function profileRows(apps: ApiAdminApplications): AppealRow[] {
     kind: "profiles",
     title: text(s.schoolName) ?? "School",
     applicant: "School",
+    source: { key: "school", screen: "School sign-up form", manageHref: "/admin/schools", manageLabel: "Open in Schools" },
     contact: { name: s.contact.fullName, email: s.contact.email, phone: s.contact.phone },
     reason: null,
     details: pairs([
@@ -89,6 +148,7 @@ export function profileRows(apps: ApiAdminApplications): AppealRow[] {
     kind: "profiles",
     title: text(c.companyName) ?? "Company",
     applicant: "Company",
+    source: { key: "company", screen: "Company sign-up form", manageHref: "/admin/corporates", manageLabel: "Open in Corporates" },
     contact: { name: c.contact.fullName, email: c.contact.email, phone: c.contact.phone },
     reason: null,
     details: pairs([
@@ -113,6 +173,7 @@ export function runnerLimitRows(appeals: ApiQuotaAppeal[]): AppealRow[] {
     kind: "runner-limit",
     title: a.organizationName,
     applicant: GROUP_LABEL[a.type],
+    source: { key: GROUP_SOURCE[a.type], screen: "Squad roster > Appeal for 50+ limit", ...GROUP_ADMIN[a.type] },
     contact: { name: a.contact.fullName, email: a.contact.email, phone: a.contact.phone },
     current: a.currentQuota,
     requested: a.requestedQuota,
@@ -129,6 +190,7 @@ export function runnerLimitRows(appeals: ApiQuotaAppeal[]): AppealRow[] {
 }
 
 const ROLE_APPLICANT: Record<string, string> = { TEAM_CAPTAIN: "Team", SCHOOL_COORDINATOR: "School", CORPORATE_MANAGER: "Company" };
+const ROLE_SOURCE: Record<string, AppealSourceKey> = { TEAM_CAPTAIN: "team", SCHOOL_COORDINATOR: "school", CORPORATE_MANAGER: "company" };
 
 export function communityLimitRows(appeals: ApiAdminQuotaAppeal[]): AppealRow[] {
   return appeals
@@ -138,6 +200,12 @@ export function communityLimitRows(appeals: ApiAdminQuotaAppeal[]): AppealRow[] 
       kind: "community-limit",
       title: a.organisation,
       applicant: ROLE_APPLICANT[a.owner.role ?? ""] ?? "Organiser",
+      source: {
+        key: ROLE_SOURCE[a.owner.role ?? ""] ?? "community",
+        screen: "Communities > Ask for more communities",
+        manageHref: "/admin/communities",
+        manageLabel: "Open in Communities",
+      },
       contact: { name: a.owner.name, email: a.owner.email },
       current: a.max,
       used: a.used,
@@ -162,6 +230,12 @@ export function memberLimitRows(communities: ApiAdminCommunity[]): AppealRow[] {
       kind: "member-limit",
       title: c.name,
       applicant: "Community",
+      source: {
+        key: "community",
+        screen: "Manage community > Member limit",
+        manageHref: `/admin/communities?q=${encodeURIComponent(c.name)}`,
+        manageLabel: "Open in Communities",
+      },
       contact: { name: c.owner.name, email: c.owner.email },
       current: c.maxMembers,
       used: c.memberCount,
@@ -188,6 +262,12 @@ export function lateEntryRows(appeals: ApiAdminRunnerAppeal[]): AppealRow[] {
     kind: "late-entry",
     title: a.fullName,
     applicant: "Runner",
+    source: {
+      key: "runner",
+      screen: "Race registration > Late-entry appeal",
+      manageHref: "/admin/registrations",
+      manageLabel: "Open in Runners",
+    },
     contact: { name: a.fullName, email: a.email, phone: a.phone },
     reason: a.reason,
     details: pairs([
@@ -203,13 +283,123 @@ export function lateEntryRows(appeals: ApiAdminRunnerAppeal[]): AppealRow[] {
   }));
 }
 
+const VOLUNTEER_STATUS: Record<string, AppealStatus> = { pending: "PENDING", approved: "APPROVED", rejected: "REJECTED" };
+
+export function volunteerAppealRows(appeals: ApiAdminVolunteerAppeal[]): AppealRow[] {
+  return appeals.map((a) => {
+    const status = VOLUNTEER_STATUS[a.status] ?? "PENDING";
+    return {
+      key: `volunteer-${a.id}`,
+      kind: "volunteer",
+      title: a.fullName,
+      applicant: "Volunteer",
+      source: {
+        key: "volunteer",
+        screen: "My application > Re-appeal",
+        manageHref: `/admin/volunteers?q=${encodeURIComponent(a.email)}`,
+        manageLabel: "Open in Volunteers",
+      },
+      contact: { name: a.fullName, email: a.email, phone: a.phone },
+      reason: a.reappealReason,
+      details: pairs([
+        ["Preferred role", a.rolePreference],
+        ["Appeal", a.reappealCount > 1 ? `#${a.reappealCount} (asked ${a.reappealCount} times)` : "First re-appeal"],
+        // While it waits, this is the rejection being appealed; after a new rejection it is that decision's note (shown below).
+        ["Rejected for", status === "PENDING" ? a.rejectionNote : null],
+        ["Rejected on", status === "PENDING" && a.rejectedAt ? new Date(a.rejectedAt).toLocaleDateString("en-IN") : null],
+      ]),
+      status,
+      submittedAt: a.reappealedAt,
+      decidedAt: null,
+      note: status === "REJECTED" ? a.rejectionNote : null,
+      target: { kind: "volunteer", id: a.id },
+      allowsNote: "reject",
+    };
+  });
+}
+
+const OFFER_STATUS: Record<string, AppealStatus> = { PENDING: "PENDING", IN_DISCUSSION: "IN_DISCUSSION", APPROVED: "APPROVED", REJECTED: "REJECTED" };
+
+export function sponsorOfferRows(offers: ApiAdminSponsorOffer[]): AppealRow[] {
+  return offers.map((o) => {
+    const status = OFFER_STATUS[o.status] ?? "PENDING";
+    return {
+      key: `sponsor-offer-${o.id}`,
+      kind: "sponsor-offer",
+      title: o.title,
+      applicant: "Sponsor",
+      source: {
+        key: "sponsor",
+        screen: "Offers & Appeals",
+        manageHref: "/admin/sponsors",
+        manageLabel: "Open in Sponsors",
+      },
+      contact: { name: o.contact.fullName, email: o.contact.email, phone: o.contact.phone },
+      reason: o.description,
+      details: pairs([
+        ["Brand", o.brandName],
+        ["Category", o.offerCategory],
+        ["Estimated value", o.estimatedValue],
+        ["Tier of interest", o.tierInterest],
+      ]),
+      status,
+      // An offer edited after a rejection goes back to review; it waits from that edit.
+      submittedAt: o.updatedAt ?? o.createdAt,
+      decidedAt: o.reviewedAt,
+      note: o.adminNote,
+      target: { kind: "sponsor-offer", id: o.id },
+      allowsNote: true,
+      decisions: status === "IN_DISCUSSION" ? ["approve", "reject"] : ["approve", "discuss", "reject"],
+    };
+  });
+}
+
+/** Days an open item has waited (0 = today), or null when it is decided or has no date. */
+export function waitingDays(row: Pick<AppealRow, "status" | "submittedAt">, now = Date.now()): number | null {
+  if (!isOpenAppeal(row.status) || !row.submittedAt) return null;
+  return Math.max(0, Math.floor((now - new Date(row.submittedAt).getTime()) / 86_400_000));
+}
+
+export const isOverdue = (row: Pick<AppealRow, "status" | "submittedAt">, now = Date.now()): boolean => (waitingDays(row, now) ?? 0) >= APPEAL_OVERDUE_DAYS;
+
 /** Oldest open items first (they have waited longest), then decided ones, newest first. */
 export function sortAppeals(rows: AppealRow[]): AppealRow[] {
   const time = (r: AppealRow) => (r.submittedAt ? new Date(r.submittedAt).getTime() : 0);
   return [...rows].sort((a, b) => {
-    const pa = a.status === "PENDING" ? 0 : 1;
-    const pb = b.status === "PENDING" ? 0 : 1;
+    const pa = isOpenAppeal(a.status) ? 0 : 1;
+    const pb = isOpenAppeal(b.status) ? 0 : 1;
     if (pa !== pb) return pa - pb;
     return pa === 0 ? time(a) - time(b) : time(b) - time(a);
   });
+}
+
+/** CSV of the appeals as shown (spreadsheet formulas are neutralised). */
+export function appealsCsv(rows: AppealRow[]): string {
+  const cell = (v: string | number | null | undefined) => {
+    let t = v === null || v === undefined ? "" : String(v);
+    if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+    return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const header = ["Type", "From", "Screen", "Title", "Applicant", "Contact", "Email", "Phone", "Status", "Current", "Requested", "Reason", "Submitted", "Decision note"];
+  const lines = rows.map((r) =>
+    [
+      APPEAL_META[r.kind].label,
+      sourceLabel(r.source.key),
+      r.source.screen,
+      r.title,
+      r.applicant,
+      r.contact?.name,
+      r.contact?.email,
+      r.contact?.phone,
+      r.status,
+      r.current,
+      r.requested,
+      r.reason,
+      r.submittedAt,
+      r.note,
+    ]
+      .map(cell)
+      .join(","),
+  );
+  return [header.join(","), ...lines].join("\r\n");
 }

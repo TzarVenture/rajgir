@@ -14,6 +14,9 @@ const USERS = [
   { id: "u-captain", email: "captain@example.com", password: "correct-horse", firstName: "Kiran", lastName: "Captain", phone: "9876543214", role: "TEAM_CAPTAIN", status: "ACTIVE", emailVerified: true },
   { id: "u-outsider", email: "outsider@example.com", password: "correct-horse", firstName: "Tara", lastName: "Outsider", phone: "9876543215", role: "RUNNER", status: "ACTIVE", emailVerified: true },
   // A Super Admin (results & media publishing e2e test).
+  // An approved, active sponsor (sponsor portal e2e test).
+  { id: "u-sponsor-live", email: "brand@example.com", password: "correct-horse", firstName: "Riya", lastName: "Brand", phone: "9876543217", role: "SPONSOR", status: "ACTIVE", emailVerified: true },
+  { id: "u-tourism", email: "hotel@example.com", password: "correct-horse", firstName: "Ravi", lastName: "Ratna", phone: "9876500000", role: "TOURISM_PARTNER", status: "ACTIVE", emailVerified: true },
   { id: "u-admin", email: "admin@example.com", password: "correct-horse", firstName: "Meera", lastName: "Admin", phone: "9876543216", role: "SUPER_ADMIN", status: "ACTIVE", emailVerified: true },
 ];
 
@@ -114,7 +117,7 @@ export function startMockApi(options = {}) {
     if (path === "/auth/me") return send(200, publicUser(user));
     if (path === "/auth/logout" && req.method === "POST") { state.sessions.delete(token); return send(200, { success: true }); }
     // Extra routes first, so a test can serve its own registrations/me.
-    if (options.routes && (await options.routes({ req, path, body, user, send }))) return;
+    if (options.routes && (await options.routes({ req, res, path, body, user, send }))) return;
     if (path === "/registrations/me") return send(200, { registered: false });
 
     return send(404, { statusCode: 404, message: `mock: ${req.method} ${path} not implemented` });

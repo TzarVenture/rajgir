@@ -139,6 +139,23 @@ describe('admin API validation', () => {
     assert.equal((await staff('POST', '/admin/media', { title: 'x', category: 'PHOTO', url: 'https://example.com/a.jpg' })).status, 201);
   });
 
+  it('payment analytics takes a known range or two dates, nothing else', async () => {
+    assert.equal((await staff('GET', '/admin/payments/analytics')).status, 200);
+    assert.equal(calls[0].method, 'getPaymentAnalytics');
+    assert.deepEqual({ ...(calls[0].args[0] as object) }, {});
+    assert.equal((await staff('GET', '/admin/payments/analytics?range=90d')).status, 200);
+    assert.equal((calls[1].args[0] as { range: string }).range, '90d');
+    assert.equal((await staff('GET', '/admin/payments/analytics?from=2026-11-01&to=2026-11-30')).status, 200);
+    calls.length = 0;
+    assert.equal((await staff('GET', '/admin/payments/analytics?range=5y')).status, 400);
+    assert.equal((await staff('GET', '/admin/payments/analytics?from=01-11-2026&to=2026-11-30')).status, 400);
+    assert.equal((await staff('GET', "/admin/payments/analytics?from=2026-11-01'--&to=2026-11-30")).status, 400);
+    assert.equal((await staff('GET', '/admin/payments/analytics?groupBy=status')).status, 400, 'unknown query fields are refused');
+    assert.equal(calls.length, 0);
+    const runner = await call(app, 'GET', '/admin/payments/analytics', { token: tokens.runner });
+    assert.equal(runner.status, 403);
+  });
+
   it('list limits are bounded', async () => {
     assert.equal((await staff('GET', '/admin/users?limit=100000')).status, 400);
     assert.equal((await staff('GET', '/admin/users?limit=20')).status, 200);

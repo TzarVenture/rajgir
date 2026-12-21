@@ -4,6 +4,7 @@ import { Role } from '@prisma/client';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/guards/roles.guard';
 import { AdminActor, AdminService } from './admin.service';
+import { VolunteersService } from '../volunteers/volunteers.service';
 import {
   APPEAL_TYPES,
   APPLICATION_TYPES,
@@ -17,9 +18,11 @@ import {
   DecisionDto,
   ListQueryDto,
   MediaVisibilityDto,
+  PaymentAnalyticsQueryDto,
   PaymentStatusDto,
   QuotaAppealDecisionDto,
   RunnerAppealDecisionDto,
+  VolunteerAppealDecisionDto,
   SponsorSubmissionDecisionDto,
   UpdateAdminPermissionsDto,
   UpdateAdminUserDto,
@@ -50,7 +53,10 @@ function actorOf(auth: AuthContext): AdminActor {
 @Roles(Role.SUPER_ADMIN)
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly volunteers: VolunteersService,
+  ) {}
 
   @Get('overview')
   @ApiOperation({ summary: 'Overall platform registration metrics (staff only)' })
@@ -118,6 +124,29 @@ export class AdminController {
     @Body() body: QuotaAppealDecisionDto,
   ) {
     return this.adminService.reviewQuotaAppeal(type, id, body.decision, body.approvedQuota, actorOf(auth));
+  }
+
+  @Get('volunteer-appeals')
+  @ApiOperation({ summary: 'Volunteer re-appeals (rejected applications sent back for review), latest first' })
+  listVolunteerAppeals() {
+    return this.adminService.listVolunteerAppeals();
+  }
+
+  @Post('volunteer-appeals/:id/review')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Approve or reject a volunteer re-appeal (only while it is waiting)' })
+  async reviewVolunteerAppeal(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: VolunteerAppealDecisionDto) {
+    await this.adminService.assertOpenVolunteerAppeal(id);
+    const approve = body.decision === 'approve';
+    const updated = approve ? await this.volunteers.approve(id) : await this.volunteers.reject(id, body.note);
+    await this.adminService.recordAuditLog(
+      actorOf(auth),
+      approve ? 'VOLUNTEER_APPEAL_APPROVED' : 'VOLUNTEER_APPEAL_REJECTED',
+      'VOLUNTEER',
+      `${approve ? 'Approved' : 'Rejected'} volunteer re-appeal${body.note?.trim() ? `: ${body.note.trim()}` : ''}`,
+      id,
+    );
+    return updated;
   }
 
   @Get('runner-appeals')
@@ -211,6 +240,14 @@ export class AdminController {
   @ApiOperation({ summary: 'List payment transactions' })
   listPayments(@Query() query: ListQueryDto) {
     return this.adminService.listPayments(query.limit ?? 100);
+  }
+
+  @Get('payments/analytics')
+  @ApiOperation({
+    summary: 'Payment analytics for a date range: totals with change vs the previous period, mean/median/mode, zero-filled daily/weekly/monthly series, source/method/status/category splits and exact registration revenue',
+  })
+  getPaymentAnalytics(@Query() query: PaymentAnalyticsQueryDto) {
+    return this.adminService.getPaymentAnalytics(query);
   }
 
   @Post('payments')

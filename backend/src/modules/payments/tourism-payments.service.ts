@@ -133,6 +133,9 @@ export class TourismPaymentsService {
           current?.status === BOOKING_STATUS.CONFIRMED || current?.status === BOOKING_STATUS.CHECKED_IN
             ? 'This booking was already paid.'
             : 'This booking was cancelled or declined before the payment completed.';
+      } else if (order.amountPaise !== current.totalInr * 100) {
+        // Staff changed the price after this order was created: the old amount is returned and the guest pays the new one.
+        refundReason = 'The organisers changed the booking price before this payment completed. Please pay the new amount.';
       } else if (current.packageId) {
         const pkg = await tx.tourismPackage.findUnique({ where: { id: current.packageId }, select: { capacityPerDay: true } });
         const holding = await holdingBookings(tx, current.packageId, current.startDate, current.endDate, now, { committedOnly: true, excludeId: current.id });

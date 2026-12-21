@@ -7,6 +7,7 @@ import { LuArrowRight, LuChevronDown } from "react-icons/lu";
 import { AUDIENCES, AUDIENCE_GROUPS, MEGA_MENUS } from "@/lib/navigation";
 import type { MegaLink, MegaMenu as MegaMenuData } from "@/lib/navigation";
 import { NAV_ICONS } from "@/lib/navigation/icons";
+import { TripMenuLive } from "./TripMenuLive";
 import { useDismiss } from "./useDismiss";
 
 const STATUS_DOT: Record<MegaLink["status"], string> = { live: "bg-emerald-500", partial: "bg-amber-400", planned: "bg-[#D1D5DB]" };
@@ -139,6 +140,8 @@ export function MegaNav({ onOpenChange }: { /** Tells the header when a menu pan
                     </div>
                   ))}
                 </div>
+              ) : current.live === "tourism" ? (
+                <TripMenuLive variant="desktop" />
               ) : (
                 <div className={`grid gap-8 ${current.columns.length >= 3 ? "grid-cols-3" : "grid-cols-2"}`}>
                   {current.columns.map((col) => (

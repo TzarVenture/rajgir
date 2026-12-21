@@ -27,11 +27,17 @@ export type AppealDecision =
   | { kind: "runner-limit"; type: "team" | "corporate" | "school"; id: string; decision: Decision; amount?: number }
   | { kind: "community-limit"; userId: string; decision: Decision; amount?: number; note?: string }
   | { kind: "member-limit"; communityId: string; decision: Decision; amount?: number; note?: string }
-  | { kind: "late-entry"; id: string; decision: Decision; hours?: number; note?: string };
+  | { kind: "late-entry"; id: string; decision: Decision; hours?: number; note?: string }
+  | { kind: "volunteer"; id: string; decision: Decision; note?: string }
+  | { kind: "sponsor-offer"; id: string; decision: Decision | "discuss"; note?: string };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** One entry point for every appeal queue, so the Appeals view handles each the same way. */
 export async function reviewAppealAction(d: AppealDecision): Promise<ActionResult> {
-  const note = "note" in d && d.note?.trim() ? d.note.trim().slice(0, 300) : undefined;
+  const note = "note" in d && typeof d.note === "string" && d.note.trim() ? d.note.trim().slice(0, 300) : undefined;
+  const allowed = d.kind === "sponsor-offer" ? ["approve", "reject", "discuss"] : ["approve", "reject"];
+  if (!allowed.includes(d.decision)) return { success: false, error: "Choose approve or reject." };
   switch (d.kind) {
     case "profile":
       return decide((ctx) => api.admin.reviewApplication(d.type, d.id, d.decision, ctx), "Could not save the decision.");
@@ -55,5 +61,17 @@ export async function reviewAppealAction(d: AppealDecision): Promise<ActionResul
         (ctx) => api.admin.reviewRunnerAppeal(d.id, { decision: d.decision, ...(d.decision === "approve" ? { hoursValid: d.hours ?? 48 } : {}), ...(note ? { note } : {}) }, ctx),
         "Could not save the decision.",
       );
+    case "volunteer":
+      if (!UUID.test(d.id)) return { success: false, error: "Unknown volunteer." };
+      // Only a rejection carries a note (the volunteer sees it as the reason).
+      return decide(
+        (ctx) => api.admin.reviewVolunteerAppeal(d.id, { decision: d.decision, ...(d.decision === "reject" && note ? { note } : {}) }, ctx),
+        "Could not save the decision.",
+      );
+    case "sponsor-offer":
+      if (!UUID.test(d.id)) return { success: false, error: "Unknown offer." };
+      return decide((ctx) => api.admin.reviewSponsorOffer(d.id, { decision: d.decision, ...(note ? { note } : {}) }, ctx), "Could not save the decision.");
+    default:
+      return { success: false, error: "Unknown appeal type." };
   }
 }

@@ -52,7 +52,17 @@ const PARTNER_META: Record<PartnerType, { label: string; list: keyof ApiAdminApp
     label: "Tourism",
     list: "tourism",
     name: (r) => String(r.businessName ?? "Tourism partner"),
-    detail: (r) => [r.serviceType, r.location, r.inventoryCapacity ? `Capacity ${r.inventoryCapacity}` : ""].filter(Boolean).map(String).join(" | "),
+    detail: (r) =>
+      [
+        r.serviceType,
+        r.location,
+        r.inventoryCapacity ? `Capacity ${r.inventoryCapacity}` : "",
+        // Verification documents are opened from Tourism → Verification.
+        r.verified ? "Verified business" : Number(r.documentCount ?? 0) > 0 ? `${r.documentCount} verification document${Number(r.documentCount) === 1 ? "" : "s"}` : "",
+      ]
+        .filter(Boolean)
+        .map(String)
+        .join(" | "),
   },
 };
 
@@ -657,7 +667,7 @@ function SponsorSubmissionsAdminPanel({ sponsorSubmissions }: { sponsorSubmissio
 }
 
 function renderPartnerView(
-  tab: PartnerTab | "sponsors" | "hotels" | "tourism" | "schools" | "corporates",
+  tab: PartnerTab | "sponsors" | "teams" | "hotels" | "tourism" | "schools" | "corporates",
   applications: ApiAdminApplications,
   appeals: ApiQuotaAppeal[],
   sponsorSubmissions: ApiAdminSponsorSubmissions,
@@ -684,7 +694,14 @@ function renderPartnerView(
     case "hotels":
       return <ApplicationsPanel applications={applications} types={["tourism"]} filterRow={(_, r) => isHotel(r)} title="Hotel partners" defaultStatus="all" />;
     case "tourism":
-      return <ApplicationsPanel applications={applications} types={["tourism"]} filterRow={(_, r) => !isHotel(r)} title="Tourism partners" defaultStatus="all" />;
+      return <ApplicationsPanel applications={applications} types={["tourism"]} title="Tourism & Hotel partners" defaultStatus="all" />;
+    case "teams":
+      return (
+        <div className="space-y-6">
+          <TeamsDirectoryPanel teams={applications.teams ?? []} />
+          <QuotaAppealsPanel appeals={appeals} types={["team"]} />
+        </div>
+      );
     case "schools":
       return (
         <div className="space-y-6">
@@ -709,7 +726,7 @@ export function PartnerSection({
   appeals,
   sponsorSubmissions = { offers: [], giveaways: [] },
 }: {
-  slug: "partners" | "sponsors" | "hotels" | "tourism" | "schools" | "corporates";
+  slug: "partners" | "sponsors" | "teams" | "hotels" | "tourism" | "schools" | "corporates";
   applications: ApiAdminApplications;
   appeals: ApiQuotaAppeal[];
   sponsorSubmissions?: ApiAdminSponsorSubmissions;
@@ -727,6 +744,60 @@ export function PartnerSection({
         ))}
       </div>
       {renderPartnerView(tab, applications, appeals, sponsorSubmissions)}
+    </div>
+  );
+}
+
+function TeamsDirectoryPanel({ teams }: { teams: NonNullable<ApiAdminApplications["teams"]> }) {
+  const [search, setSearch] = useState("");
+  const shown = teams.filter((t) =>
+    matches(
+      search,
+      String(t.teamName ?? ""),
+      String(t.teamJoinCode ?? ""),
+      String(t.city ?? ""),
+      String(t.clubAffiliation ?? ""),
+      t.contact.fullName,
+      t.contact.email,
+      t.contact.phone ?? "",
+    ),
+  );
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-barlow text-xl font-bold text-charcoal-900">Teams &amp; Running Clubs ({teams.length})</h3>
+      </div>
+      <Toolbar search={search} onSearch={setSearch} placeholder="Search team name, join code, city, captain..." />
+      <AdminTable
+        caption="Teams & running clubs"
+        columns={["Team / Club", "Captain / Contact", "Join Code", "Quota", "Status"]}
+        empty="No teams registered yet."
+        isEmpty={shown.length === 0}
+      >
+        {shown.map((t) => (
+          <tr key={t.id} className="hover:bg-charcoal-50/70">
+            <td className={td}>
+              <p className="font-semibold text-charcoal-900">{String(t.teamName ?? "Running Club")}</p>
+              <p className="text-xs text-charcoal-500">
+                {[String(t.city ?? ""), String(t.clubAffiliation ?? "")].filter(Boolean).join(" • ") || "Independent"}
+              </p>
+            </td>
+            <td className={td}>
+              <p className="font-medium text-charcoal-900">{t.contact.fullName}</p>
+              <p className="text-xs text-charcoal-500">{[t.contact.email, t.contact.phone].filter(Boolean).join(" | ")}</p>
+            </td>
+            <td className={`${td} font-mono text-xs font-semibold text-charcoal-800`}>{String(t.teamJoinCode ?? "—")}</td>
+            <td className={`${td} text-xs text-charcoal-700`}>
+              {String(t.maxRunnerQuota ?? 50)} max runners
+              {t.estimatedMembers ? <p className="text-charcoal-400">Est. {String(t.estimatedMembers)}</p> : null}
+            </td>
+            <td className={td}>
+              <StatusBadge status={t.status} />
+            </td>
+          </tr>
+        ))}
+      </AdminTable>
     </div>
   );
 }

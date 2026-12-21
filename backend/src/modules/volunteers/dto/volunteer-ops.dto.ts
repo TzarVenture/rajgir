@@ -128,3 +128,21 @@ export class UpdateIncidentDto {
   @MaxLength(1000)
   resolutionNote?: string;
 }
+
+/** A rejected volunteer asks the organisers to look at their application again. */
+export class ReappealVolunteerDto {
+  @ApiProperty({ description: 'Why the application should be reconsidered', minLength: 10, maxLength: 500 })
+  @IsString()
+  @MinLength(10)
+  @MaxLength(500)
+  reason: string;
+}
+
+/** Staff rejection of a volunteer application, with an optional reason the volunteer sees. */
+export class RejectVolunteerDto {
+  @ApiPropertyOptional({ maxLength: 300 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
+}

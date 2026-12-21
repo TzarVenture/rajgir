@@ -45,6 +45,7 @@ const SOURCE_BY_ROLE: Record<string, RegistrationSource> = {
 };
 
 type VendorRow = Prisma.VendorProfileGetPayload<object>;
+type SponsorRow = Prisma.SponsorProfileGetPayload<object>;
 
 @Injectable()
 export class GroupOpsService {
@@ -706,6 +707,21 @@ export class GroupOpsService {
     }
   }
 
+  /**
+   * What a sponsor's profile edit changes. The proposal (deliverables) is what the organisers approved, so it
+   * cannot be rewritten after approval; brand name or website changes on an approved sponsor are flagged to admins.
+   */
+  private sponsorProfileChange(p: SponsorRow, dto: UpdatePartnerProfileDto) {
+    const proposal = dto.proposalDeliverables !== undefined ? dto.proposalDeliverables.trim() || null : undefined;
+    const approved = p.status === 'approved';
+    if (approved && proposal !== undefined && proposal !== (p.proposalDeliverables ?? null)) {
+      throw new BadRequestException('Your proposal was approved and is now locked. Contact the partnerships desk to change the agreed deliverables.');
+    }
+    const brandName = dto.businessName?.trim() || p.brandName;
+    const website = dto.brandWebsite !== undefined ? dto.brandWebsite.trim() || null : p.brandWebsite;
+    return { brandName, brandChanged: approved && (brandName !== p.brandName || website !== p.brandWebsite) };
+  }
+
   /** Fetch Partner Dashboard (Sponsor, Vendor, Tourism). */
   async getPartnerDashboard(userId: string) {
     const user = await this.prisma.user.findUnique({
@@ -753,6 +769,7 @@ export class GroupOpsService {
       throw new BadRequestException('Enter a valid 10-digit mobile number.');
     }
     const vendorChange = current.role === Role.VENDOR ? this.vendorProfileChange(current.profile as VendorRow, dto) : null;
+    const sponsorChange = current.role === Role.SPONSOR ? this.sponsorProfileChange(current.profile as SponsorRow, dto) : null;
 
     try {
       const updated = await this.prisma.$transaction(async (tx) => {
@@ -790,6 +807,14 @@ export class GroupOpsService {
         return { identity: user, profile };
       });
 
+      if (sponsorChange?.brandChanged) {
+        await this.notifications?.notifyAdmins({
+          category: 'APPROVAL',
+          title: `Sponsor brand details changed: ${sponsorChange.brandName}`,
+          message: 'An approved sponsor changed their brand name or website. Check it before it is used on event material.',
+          href: '/admin/sponsors',
+        });
+      }
       if (vendorChange?.complianceChanged) {
         const p = current.profile as VendorRow;
         await this.notifications?.notifyAdmins({
@@ -867,6 +892,16 @@ export class GroupOpsService {
     return user.sponsorProfile;
   }
 
+  /** Tells the partnerships team about a sponsor's new or changed submission. Never blocks the sponsor's request. */
+  private async notifySponsorDesk(brandName: string, what: string, title: string) {
+    await this.notifications?.notifyAdmins({
+      category: 'APPROVAL',
+      title: `Sponsor ${what}: ${brandName}`,
+      message: `${brandName} ${what === 'offer' || what === 'giveaway' ? 'submitted' : 'updated'} "${title}" for review.`,
+      href: '/admin/sponsors',
+    });
+  }
+
   async listSponsorSubmissions(userId: string) {
     const sponsor = await this.resolveSponsorProfile(userId);
     const [offers, giveaways] = await Promise.all([
@@ -884,7 +919,7 @@ export class GroupOpsService {
 
   async createSponsorOffer(userId: string, dto: CreateSponsorOfferDto) {
     const sponsor = await this.resolveSponsorProfile(userId);
-    return this.prisma.sponsorOffer.create({
+    const offer = await this.prisma.sponsorOffer.create({
       data: {
         sponsorId: sponsor.id,
         title: dto.title.trim(),
@@ -894,8 +929,14 @@ export class GroupOpsService {
         status: 'PENDING',
       },
     });
+    await this.notifySponsorDesk(sponsor.brandName, 'offer', offer.title);
+    return offer;
   }
 
+  /**
+   * Edit an offer that is not approved. The status check is part of the write (updateMany ... status not APPROVED),
+   * so an edit racing an admin approval can never change the approved terms. Editing a rejected offer re-submits it.
+   */
   async updateSponsorOffer(userId: string, offerId: string, dto: UpdateSponsorOfferDto) {
     const sponsor = await this.resolveSponsorProfile(userId);
     const existing = await this.prisma.sponsorOffer.findUnique({ where: { id: offerId } });
@@ -905,16 +946,21 @@ export class GroupOpsService {
     if (existing.status === 'APPROVED') {
       throw new BadRequestException('Approved offers cannot be edited directly. Submit a new offer or contact admin.');
     }
-    return this.prisma.sponsorOffer.update({
-      where: { id: offerId },
+    const resubmit = existing.status === 'REJECTED';
+    const { count } = await this.prisma.sponsorOffer.updateMany({
+      where: { id: offerId, sponsorId: sponsor.id, status: existing.status },
       data: {
         ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
         ...(dto.offerCategory !== undefined ? { offerCategory: dto.offerCategory.trim() } : {}),
         ...(dto.description !== undefined ? { description: dto.description.trim() } : {}),
         ...(dto.estimatedValue !== undefined ? { estimatedValue: dto.estimatedValue.trim() || null } : {}),
-        ...(existing.status === 'REJECTED' ? { status: 'PENDING', adminNote: null, reviewedAt: null, reviewedById: null } : {}),
+        ...(resubmit ? { status: 'PENDING', adminNote: null, reviewedAt: null, reviewedById: null } : {}),
       },
     });
+    if (count === 0) throw new ConflictException('This offer was just reviewed by the organisers. Reload to see its status.');
+    const updated = await this.prisma.sponsorOffer.findUniqueOrThrow({ where: { id: offerId } });
+    await this.notifySponsorDesk(sponsor.brandName, resubmit ? 'offer resubmitted' : 'offer edited', updated.title);
+    return updated;
   }
 
   async deleteSponsorOffer(userId: string, offerId: string) {
@@ -926,13 +972,14 @@ export class GroupOpsService {
     if (existing.status === 'APPROVED') {
       throw new BadRequestException('Approved offers cannot be deleted directly. Contact admin to cancel.');
     }
-    await this.prisma.sponsorOffer.delete({ where: { id: offerId } });
+    const { count } = await this.prisma.sponsorOffer.deleteMany({ where: { id: offerId, sponsorId: sponsor.id, status: { not: 'APPROVED' } } });
+    if (count === 0) throw new ConflictException('This offer was just approved by the organisers. Contact them to cancel it.');
     return { success: true };
   }
 
   async createSponsorGiveaway(userId: string, dto: CreateSponsorGiveawayDto) {
     const sponsor = await this.resolveSponsorProfile(userId);
-    return this.prisma.sponsorGiveaway.create({
+    const giveaway = await this.prisma.sponsorGiveaway.create({
       data: {
         sponsorId: sponsor.id,
         title: dto.title.trim(),
@@ -944,36 +991,37 @@ export class GroupOpsService {
         status: 'PENDING',
       },
     });
+    await this.notifySponsorDesk(sponsor.brandName, 'giveaway', giveaway.title);
+    return giveaway;
   }
 
+  /** Edit a giveaway that is not approved; an approved one can only be paused or resumed. Race-safe like offers. */
   async updateSponsorGiveaway(userId: string, giveawayId: string, dto: UpdateSponsorGiveawayDto) {
     const sponsor = await this.resolveSponsorProfile(userId);
     const existing = await this.prisma.sponsorGiveaway.findUnique({ where: { id: giveawayId } });
     if (!existing || existing.sponsorId !== sponsor.id) {
       throw new NotFoundException('Sponsor giveaway not found.');
     }
+    const editsTerms =
+      dto.title !== undefined ||
+      dto.distributionChannel !== undefined ||
+      dto.quantity !== undefined ||
+      dto.targetAudience !== undefined ||
+      dto.description !== undefined ||
+      dto.couponCode !== undefined;
     if (existing.status === 'APPROVED') {
-      if (
-        dto.title !== undefined ||
-        dto.distributionChannel !== undefined ||
-        dto.quantity !== undefined ||
-        dto.targetAudience !== undefined ||
-        dto.description !== undefined ||
-        dto.couponCode !== undefined
-      ) {
-        throw new BadRequestException('Approved giveaways cannot be edited directly (you can only toggle active status).');
+      if (editsTerms) {
+        throw new BadRequestException('Approved giveaways cannot be edited directly (you can only pause or resume them).');
       }
-      if (dto.isActive !== undefined) {
-        return this.prisma.sponsorGiveaway.update({
-          where: { id: giveawayId },
-          data: { isActive: dto.isActive },
-        });
-      }
-      return existing;
+      if (dto.isActive === undefined || dto.isActive === existing.isActive) return existing;
+      const updated = await this.prisma.sponsorGiveaway.update({ where: { id: giveawayId }, data: { isActive: dto.isActive } });
+      await this.notifySponsorDesk(sponsor.brandName, dto.isActive ? 'giveaway resumed' : 'giveaway paused', updated.title);
+      return updated;
     }
 
-    return this.prisma.sponsorGiveaway.update({
-      where: { id: giveawayId },
+    const resubmit = existing.status === 'REJECTED';
+    const { count } = await this.prisma.sponsorGiveaway.updateMany({
+      where: { id: giveawayId, sponsorId: sponsor.id, status: existing.status },
       data: {
         ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
         ...(dto.distributionChannel !== undefined ? { distributionChannel: dto.distributionChannel.trim() } : {}),
@@ -982,9 +1030,13 @@ export class GroupOpsService {
         ...(dto.description !== undefined ? { description: dto.description.trim() } : {}),
         ...(dto.couponCode !== undefined ? { couponCode: dto.couponCode.trim().toUpperCase() || null } : {}),
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
-        ...(existing.status === 'REJECTED' ? { status: 'PENDING', adminNote: null, reviewedAt: null, reviewedById: null } : {}),
+        ...(resubmit ? { status: 'PENDING', adminNote: null, reviewedAt: null, reviewedById: null } : {}),
       },
     });
+    if (count === 0) throw new ConflictException('This giveaway was just reviewed by the organisers. Reload to see its status.');
+    const updated = await this.prisma.sponsorGiveaway.findUniqueOrThrow({ where: { id: giveawayId } });
+    if (editsTerms || resubmit) await this.notifySponsorDesk(sponsor.brandName, resubmit ? 'giveaway resubmitted' : 'giveaway edited', updated.title);
+    return updated;
   }
 
   async deleteSponsorGiveaway(userId: string, giveawayId: string) {
@@ -996,7 +1048,8 @@ export class GroupOpsService {
     if (existing.status === 'APPROVED') {
       throw new BadRequestException('Approved giveaways cannot be deleted directly. Contact admin to cancel.');
     }
-    await this.prisma.sponsorGiveaway.delete({ where: { id: giveawayId } });
+    const { count } = await this.prisma.sponsorGiveaway.deleteMany({ where: { id: giveawayId, sponsorId: sponsor.id, status: { not: 'APPROVED' } } });
+    if (count === 0) throw new ConflictException('This giveaway was just approved by the organisers. Contact them to cancel it.');
     return { success: true };
   }
   // The vendor stall marketplace lives in VendorPortalService (partners/vendor/*).

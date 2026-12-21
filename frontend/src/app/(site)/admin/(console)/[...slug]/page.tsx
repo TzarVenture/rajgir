@@ -3,9 +3,13 @@ import { notFound, redirect } from "next/navigation";
 import { authContext, requireUser } from "@/lib/auth/session";
 import { findAdminNavItem } from "@/lib/navigation";
 import { SECTION_DATA, loadAdminSection } from "@/lib/admin/sectionData";
+import { parseAnalyticsRange } from "@/lib/admin/analyticsRange";
 import { AdminSectionView } from "@/components/admin/AdminSectionView";
 
-type Params = { params: Promise<{ slug: string[] }> };
+type Params = {
+  params: Promise<{ slug: string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
 
 /** Only single-segment slugs that are in the admin navigation are console pages. */
 function sectionFor(slug: string[]) {
@@ -24,8 +28,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
  * Every admin console page. The staff-only check is in admin/layout.tsx (and enforced again by the
  * API on every admin endpoint); this page loads only the data its section needs.
  */
-export default async function AdminSectionPage({ params }: Params) {
-  const { slug } = await params;
+export default async function AdminSectionPage({ params, searchParams }: Params) {
+  const [{ slug }, search] = await Promise.all([params, searchParams]);
   // Sign-in first, so signed-out visitors learn nothing about which admin paths exist.
   const user = await requireUser(`/admin/${slug.join("/")}`);
   const item = sectionFor(slug);
@@ -34,7 +38,8 @@ export default async function AdminSectionPage({ params }: Params) {
   const ctx = await authContext();
   if (!ctx) redirect("/login");
 
-  const { data, failed } = await loadAdminSection(slug[0], ctx);
+  // Revenue and Analytics read their date range from the URL (?range=30d or ?from=..&to=..).
+  const { data, failed } = await loadAdminSection(slug[0], ctx, { analyticsRange: parseAnalyticsRange(search) });
 
   return (
     <AdminSectionView
