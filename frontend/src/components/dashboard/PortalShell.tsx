@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LuLogOut } from "react-icons/lu";
+import { logout } from "@/app/actions/auth";
 import { NotificationBell } from "@/components/layout/NotificationBell";
 import { PortalIcon } from "@/components/icons/portal/PortalIcon";
 import { CommandPalette } from "@/components/dashboard/CommandPalette";
@@ -23,9 +25,9 @@ function daysUntil(iso: string, now: number): number {
 }
 
 /**
- * Frame of every role portal: a dark navigation rail (collapsible on desktop, a drawer below lg), a slim top bar with
- * breadcrumbs, command search, race countdown and notifications, and the page content. Replaces the public site header
- * on dashboard routes.
+ * Frame of every role portal: a dark navigation rail (curtain toggle on desktop & mobile via hamburger),
+ * a slim top bar with breadcrumbs, command search, race countdown and notifications, and the page content.
+ * Replaces the public site header on dashboard routes.
  */
 export function PortalShell({
   groups,
@@ -42,18 +44,15 @@ export function PortalShell({
 }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [locked, setLocked] = useState(true);
-  const [hovered, setHovered] = useState(false);
+  const [desktopOpen, setDesktopOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [now, setNow] = useState<number | null>(null);
 
-  const toggleSidebar = () => {
-    if (locked) {
-      setLocked(false);
-      setHovered(false);
+  const toggleMenu = () => {
+    if (typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches) {
+      setDesktopOpen((v) => !v);
     } else {
-      setLocked(true);
-      setHovered(false);
+      setMobileOpen((v) => !v);
     }
   };
 
@@ -90,20 +89,23 @@ export function PortalShell({
   const overview = groups[0]?.items[0];
   const days = now == null ? null : daysUntil(raceIso, now);
 
-  const hoverOpen = !locked && hovered;
-
   return (
-    <div className="pt-app" data-locked={locked} data-hover-open={hoverOpen}>
+    <div className="pt-app" data-desktop-open={desktopOpen}>
       <aside
         className="pt-rail"
         data-open={mobileOpen}
         aria-label="Portal navigation"
-        onMouseEnter={() => {
-          if (!locked) setHovered(true);
-        }}
-        onMouseLeave={() => setHovered(false)}
       >
         <div className="pt-rail__head">
+          <button
+            type="button"
+            className="pt-rail__burger"
+            onClick={toggleMenu}
+            aria-label={desktopOpen ? "Close sidebar" : "Open sidebar"}
+            title={desktopOpen ? "Close sidebar" : "Open sidebar"}
+          >
+            <PortalIcon name="menu" size={20} />
+          </button>
           <Link href={overview?.href ?? "/dashboard"} className="pt-rail__brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/images/rajgir_new_logo.png" alt="Rajgir Marathon" className="pt-rail__logo" />
@@ -122,6 +124,8 @@ export function PortalShell({
                       <Link
                         href={item.href}
                         className="pt-nav"
+                        title={item.label}
+                        aria-label={item.label}
                         aria-current={item.href === activeHref ? "page" : undefined}
                       >
                         <PortalIcon name={item.icon} size={20} />
@@ -136,17 +140,17 @@ export function PortalShell({
         </div>
 
         <div className="pt-rail__foot">
-          <button
-            type="button"
-            className="pt-rail__toggle pt-desktop-only"
-            onClick={toggleSidebar}
-            aria-pressed={locked}
-            aria-label={locked ? "Collapse sidebar" : "Lock sidebar open"}
-            title={locked ? "Collapse sidebar" : "Lock sidebar open"}
-          >
-            <PortalIcon name="chevron" size={18} style={{ transform: locked ? "rotate(180deg)" : "none" }} />
-            <span>{locked ? "Collapse" : "Pin sidebar"}</span>
-          </button>
+          <form action={logout}>
+            <button
+              type="submit"
+              className="pt-rail__signout"
+              title="Sign out"
+              aria-label="Sign out"
+            >
+              <LuLogOut size={18} aria-hidden />
+              <span>Sign out</span>
+            </button>
+          </form>
         </div>
       </aside>
 
@@ -164,9 +168,10 @@ export function PortalShell({
           <button
             type="button"
             className={cn("pt-iconbtn", "pt-mobile-only")}
-            onClick={() => setMobileOpen((v) => !v)}
+            onClick={toggleMenu}
             aria-label="Open menu"
-            aria-expanded={mobileOpen}
+            title="Open sidebar"
+            aria-expanded={mobileOpen || desktopOpen}
           >
             <PortalIcon name="menu" size={20} />
           </button>
