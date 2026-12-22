@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
+import { Avatar } from "@/components/profile/Avatar";
 import {
   LuCheck,
   LuCopy,
@@ -515,11 +516,14 @@ export function GroupRosterManager({
                       <span className="font-mono text-xs font-bold text-charcoal-900">{r.registrationNumber}</span>
                       <Badge tone="success">{r.paymentStatus ?? "CONFIRMED"}</Badge>
                     </div>
-                    <div>
-                      <p className="font-bold text-charcoal-900">{r.fullName}</p>
-                      <p className="break-all text-xs text-charcoal-500">
-                        {r.email} {r.phone ? `• ${r.phone}` : ""}
-                      </p>
+                    <div className="flex items-start gap-3">
+                      <Avatar name={r.fullName} src={r.avatarUrl} size="xs" />
+                      <div className="min-w-0">
+                        <p className="font-bold text-charcoal-900">{r.fullName}</p>
+                        <p className="break-all text-xs text-charcoal-500">
+                          {r.email} {r.phone ? `• ${r.phone}` : ""}
+                        </p>
+                      </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-charcoal-700">
                       <span className="font-semibold">{r.distance}</span>
@@ -595,10 +599,15 @@ export function GroupRosterManager({
                       <tr key={r.id} className="hover:bg-charcoal-50/50">
                         <td className="px-4 py-3 font-mono text-xs font-bold text-charcoal-900">{r.registrationNumber}</td>
                         <td className="px-4 py-3">
-                          <p className="font-semibold text-charcoal-900">{r.fullName}</p>
-                          <p className="text-xs text-charcoal-500">
-                            {r.email} {r.phone ? `• ${r.phone}` : ""}
-                          </p>
+                          <div className="flex items-start gap-3">
+                            <Avatar name={r.fullName} src={r.avatarUrl} size="xs" />
+                            <div className="min-w-0">
+                              <p className="font-semibold text-charcoal-900">{r.fullName}</p>
+                              <p className="text-xs text-charcoal-500">
+                                {r.email} {r.phone ? `• ${r.phone}` : ""}
+                              </p>
+                            </div>
+                          </div>
                         </td>
                         <td className="px-4 py-3 font-medium text-charcoal-700">
                           {r.distance} <span className="text-xs text-charcoal-500">({r.ageOnRaceDay} yrs)</span>

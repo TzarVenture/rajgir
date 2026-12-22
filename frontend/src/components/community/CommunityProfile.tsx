@@ -167,7 +167,7 @@ function MemberList({ community: c, members, canManage }: { community: ApiCommun
         <ul className="divide-y divide-[var(--rd-line)]">
           {shown.map((m) => (
             <li key={m.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
-              <Avatar id={m.id} name={m.name} size="sm" src={m.avatarUrl} />
+              <Avatar name={m.name} size="sm" src={m.avatarUrl} />
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="truncate text-[14px] font-medium text-[var(--rd-ink)]">{m.name}</span>

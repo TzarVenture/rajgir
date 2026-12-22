@@ -346,7 +346,7 @@ export default function ChatApp({ me }: { me: ChatMe }) {
                 <LuArrowLeft className="h-4 w-4" aria-hidden />
               </button>
               {active.kind === "DIRECT" ? (
-                <Avatar name={active.name} src={active.peer?.avatarUrl} letters={1} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--rd-ink)] text-[13px] font-semibold uppercase text-white">
+                <Avatar name={active.name} src={active.peer?.avatarUrl} letters={1} size="sm">
                   {peerOnline ? <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#12B76A]" /> : null}
                 </Avatar>
               ) : active.kind === "COMMUNITY" ? (
@@ -588,7 +588,7 @@ function ConversationRow({ channel, active, online, typing, onOpen }: { channel:
         className={`flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[14px] transition-colors ${active ? "bg-white font-semibold text-[var(--rd-ink)] shadow-[0_1px_2px_rgba(22,22,26,.06)]" : "text-[var(--rd-text)] hover:bg-white"}`}
       >
         {channel.kind === "DIRECT" ? (
-          <Avatar name={channel.name} src={channel.peer?.avatarUrl} letters={1} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--rd-ink)] text-[13px] font-semibold uppercase text-white">
+          <Avatar name={channel.name} src={channel.peer?.avatarUrl} letters={1} size="sm">
             {online ? <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--rd-soft)] bg-[#12B76A]" /> : null}
           </Avatar>
         ) : channel.kind === "COMMUNITY" ? (
@@ -715,7 +715,7 @@ function MessageList({ me, thread, direct, canModerate = false, onReport, peerRe
               <div className={`group flex items-end gap-1.5 ${mine ? "flex-row-reverse" : ""}`}>
                 {!direct && !mine ? (
                   firstOfGroup ? (
-                    <Avatar name={name} src={m.sender?.avatarUrl} letters={1} className="flex h-7 w-7 shrink-0 items-center justify-center self-start rounded-full bg-[var(--rd-ink)] text-[11px] font-semibold uppercase text-white" />
+                    <Avatar name={name} src={m.sender?.avatarUrl} letters={1} size="xs" className="self-start" />
                   ) : (
                     <span className="h-7 w-7 shrink-0" aria-hidden />
                   )
@@ -842,7 +842,7 @@ function PeopleSearch({ query, setQuery, onPick }: { query: string; setQuery: (q
             ? people.map((p) => (
                 <li key={p.id}>
                   <button type="button" onClick={() => onPick(p)} className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-white">
-                    <Avatar name={p.name} src={p.avatarUrl} letters={1} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--rd-ink)] text-[12px] font-semibold uppercase text-white" />
+                    <Avatar name={p.name} src={p.avatarUrl} letters={1} size="xs" />
                     <span className="min-w-0">
                       <span className="block truncate text-[14px] font-medium text-[var(--rd-ink)]">{p.name}</span>
                       {p.role ? <span className="block text-[12px] capitalize text-[var(--rd-mute)]">{p.role.replace(/_/g, " ").toLowerCase()}</span> : null}

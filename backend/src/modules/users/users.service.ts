@@ -70,6 +70,8 @@ export interface UserIdentity {
   fullName: string;
   email: string;
   phone: string | null;
+  /** Profile photo address, or null when the person has none or photo storage is not configured. */
+  avatarUrl: string | null;
 }
 
 /** Display name derived from the stored name parts. */
@@ -77,18 +79,19 @@ export function displayName(user: Pick<User, 'firstName' | 'lastName'>): string 
   return [user.firstName, user.lastName].map((part) => part?.trim()).filter(Boolean).join(' ');
 }
 
-export function identityOf(user: Pick<User, 'firstName' | 'lastName' | 'email' | 'phone'>): UserIdentity {
+export function identityOf(user: Pick<User, 'firstName' | 'lastName' | 'email' | 'phone'> & { avatarKey?: string | null }): UserIdentity {
   return {
     firstName: user.firstName,
     lastName: user.lastName,
     fullName: displayName(user),
     email: user.email ?? '',
     phone: user.phone,
+    avatarUrl: publicFileUrl(user.avatarKey),
   };
 }
 
 /** Prisma select for the identity columns, for `include: { user: { select: IDENTITY_SELECT } }`. */
-export const IDENTITY_SELECT = { firstName: true, lastName: true, email: true, phone: true } satisfies Prisma.UserSelect;
+export const IDENTITY_SELECT = { firstName: true, lastName: true, email: true, phone: true, avatarKey: true } satisfies Prisma.UserSelect;
 
 type IdentityRow = Prisma.UserGetPayload<{ select: typeof IDENTITY_SELECT }>;
 

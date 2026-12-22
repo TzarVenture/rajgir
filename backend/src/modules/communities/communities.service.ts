@@ -23,6 +23,7 @@ export interface EligibleRunnerView {
   email: string;
   registrationNumber: string | null;
   distance: string | null;
+  avatarUrl: string | null;
 }
 
 /** One live signal for every community change; pages simply reload their data when they get it. */
@@ -313,6 +314,7 @@ export class CommunitiesService {
         firstName: true,
         lastName: true,
         email: true,
+        avatarKey: true,
         runnerRegistrations: {
           take: 1,
           orderBy: { createdAt: 'desc' },
@@ -326,6 +328,7 @@ export class CommunitiesService {
         id: u.id,
         name: fullName(u),
         email: u.email,
+        avatarUrl: publicFileUrl(u.avatarKey),
         registrationNumber: u.runnerRegistrations[0]?.registrationNumber ?? null,
         distance: u.runnerRegistrations[0]?.raceCategory?.distance ?? null,
       }));

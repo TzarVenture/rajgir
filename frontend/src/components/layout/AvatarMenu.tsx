@@ -73,7 +73,7 @@ export function AvatarMenu({
         aria-label="Account menu"
         className={`flex items-center gap-2 rounded-full border border-charcoal-200 bg-white py-1 pl-1 hover:bg-charcoal-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-red ${compact ? "pr-1" : "pr-3"}`}
       >
-        <Avatar name={name} src={avatarUrl} className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-red text-xs font-bold text-white" />
+        <Avatar name={name} src={avatarUrl} size="xs" tone="brand" />
         {!compact ? <span className="hidden max-w-[110px] truncate text-xs font-bold text-charcoal-800 xl:block">{name.split(" ")[0]}</span> : null}
       </button>
 
@@ -83,7 +83,7 @@ export function AvatarMenu({
           className={`absolute top-full z-[60] mt-2 w-72 rounded-feature border border-charcoal-200 bg-white p-2 shadow-[0_12px_32px_rgba(17,24,39,0.16)] ${align === "right" ? "right-0" : "left-0"}`}
         >
           <div className="flex items-center gap-3 rounded-btn bg-surface-soft p-3">
-            <Avatar name={name} src={avatarUrl} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-red text-sm font-bold text-white" />
+            <Avatar name={name} src={avatarUrl} size="md" tone="brand" />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-charcoal-900">{name}</p>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">

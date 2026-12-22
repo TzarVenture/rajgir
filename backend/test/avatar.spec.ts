@@ -87,3 +87,22 @@ describe('profile photo', () => {
     await assert.rejects(off.service.set('u1', { buffer: JPEG }), ServiceUnavailableException);
   });
 });
+
+describe('photo in lists (identityOf)', () => {
+  const person = { firstName: 'Sam', lastName: 'Runner', email: 's@example.test', phone: '9876543210' };
+
+  it('adds the photo address next to the identity when there is a key and a base URL', async () => {
+    const { identityOf } = await import('../src/modules/users/users.service');
+    process.env.R2_PUBLIC_BASE_URL = 'https://cdn.example.test/';
+    assert.equal(identityOf({ ...person, avatarKey: 'avatars/u1/a.jpg' }).avatarUrl, 'https://cdn.example.test/avatars/u1/a.jpg');
+  });
+
+  it('is null with no key, no key column in the query, or no base URL (the screen then shows initials)', async () => {
+    const { identityOf } = await import('../src/modules/users/users.service');
+    process.env.R2_PUBLIC_BASE_URL = 'https://cdn.example.test/';
+    assert.equal(identityOf({ ...person, avatarKey: null }).avatarUrl, null);
+    assert.equal(identityOf(person).avatarUrl, null);
+    delete process.env.R2_PUBLIC_BASE_URL;
+    assert.equal(identityOf({ ...person, avatarKey: 'avatars/u1/a.jpg' }).avatarUrl, null);
+  });
+});

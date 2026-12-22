@@ -57,7 +57,7 @@ export function PortalAccountMenu({
         aria-expanded={open}
         aria-label={`Account menu for ${name}`}
       >
-        <Avatar name={name} src={avatarUrl} className="pt-avatar" />
+        <Avatar name={name} src={avatarUrl} size="xs" tone="brand" />
         <span className="pt-acct__text">
           <span className="pt-acct__name">{name.split(" ")[0]}</span>
           <span className="pt-acct__role">{roleLabel}</span>
@@ -68,7 +68,7 @@ export function PortalAccountMenu({
       {open ? (
         <div ref={panelRef} className="pt-acct__panel" role="menu" aria-label="Account" onKeyDown={onPanelKey}>
           <div className="pt-acct__who">
-            <Avatar name={name} src={avatarUrl} className="pt-avatar pt-avatar--lg" />
+            <Avatar name={name} src={avatarUrl} size="md" tone="brand" />
             <div style={{ minWidth: 0 }}>
               <div className="pt-acct__fullname">{name}</div>
               <div className="pt-acct__meta">{email || roleLabel}</div>

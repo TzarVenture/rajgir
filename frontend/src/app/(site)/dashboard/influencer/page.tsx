@@ -88,8 +88,6 @@ export default async function InfluencerDashboard() {
     creatorId,
     promoCode,
     mediaPassNumber,
-    initials,
-    brand,
     todo,
     deliverablesList,
   } = data;
@@ -103,13 +101,7 @@ export default async function InfluencerDashboard() {
           <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             {/* Identity & Status */}
             <div className="flex items-start gap-4 sm:gap-5">
-              <Avatar
-                name={initials}
-                src={user?.avatarUrl}
-                fallback={initials}
-                className="flex h-16 w-16 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-2xl text-xl sm:text-2xl font-bold text-white shadow-md"
-                style={{ backgroundColor: brand.accent }}
-              />
+              <Avatar name={user?.name ?? inf.fullName} src={user?.avatarUrl} size="lg" tone="brand" />
 
               <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">

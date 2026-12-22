@@ -59,7 +59,7 @@ export function ProfileMenu({ name, role, status, avatarUrl }: { name: string; r
           open ? "border-[#C78A12]" : "border-[#E3D5B4] hover:border-[#C78A12]"
         }`}
       >
-        <Avatar name={name} src={avatarUrl} className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-b from-[#F0343C] to-[#CF1018] text-xs font-bold text-white" />
+        <Avatar name={name} src={avatarUrl} size="sm" tone="brand" />
         <span className="hidden max-w-[120px] truncate text-[13px] font-bold text-[#2B2417] sm:block">{name.split(" ")[0]}</span>
         <LuChevronDown className={`h-4 w-4 text-[#7A6A4F] transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
       </button>
@@ -67,7 +67,7 @@ export function ProfileMenu({ name, role, status, avatarUrl }: { name: string; r
       {open ? (
         <div role="menu" aria-label="Profile" className="rj-search-pop absolute right-0 top-full z-[60] mt-2 w-[300px] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border border-[#EFE6D2] bg-white shadow-[0_8px_24px_rgba(60,40,10,0.10)]">
           <div className="flex items-center gap-3 border-b border-[#EFE6D2] bg-[#FBF8F1] p-4">
-            <Avatar name={name} src={avatarUrl} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#F0343C] to-[#CF1018] text-sm font-bold text-white" />
+            <Avatar name={name} src={avatarUrl} size="md" tone="brand" />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-charcoal-900">{name}</p>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">

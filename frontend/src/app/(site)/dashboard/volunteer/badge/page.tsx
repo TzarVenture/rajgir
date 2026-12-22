@@ -3,6 +3,7 @@ import { LuAward, LuCheck, LuIdCard, LuPrinter, LuQrCode, LuShieldCheck } from "
 import { getVolunteerDashboardContext } from "@/lib/volunteerDashboard";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { Badge, Card, Notice } from "@/components/ui";
+import { Avatar } from "@/components/profile/Avatar";
 import { SectionCard } from "@/components/dashboard/DashboardParts";
 import { CertificateModal } from "@/components/dashboard/CertificateModal";
 import { VolunteerSubpageHeader } from "@/components/dashboard/volunteer/VolunteerSubpageHeader";
@@ -76,6 +77,7 @@ export default async function VolunteerBadgePage() {
               )}
 
               <div className="min-w-0 space-y-1.5 text-center sm:text-left">
+                <Avatar name={v.fullName} src={v.avatarUrl} size="lg" className="mx-auto sm:mx-0" />
                 <p className="text-xl sm:text-2xl font-bold text-charcoal-900">{v.fullName}</p>
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                   <Badge tone="brand">{role}</Badge>

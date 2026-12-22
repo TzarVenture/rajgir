@@ -13,7 +13,7 @@ import {
 } from "@/app/actions/adminOps";
 import type { ApiCmsBlock, ApiNotificationCampaign, ApiNotificationFeed, ApiSupportTicket } from "@/lib/api";
 import { Badge, Button, Checkbox, ChoiceChip, Field, Modal, Notice, Select, TextInput, Textarea } from "@/components/ui";
-import { AdminTable, EmptyRow, FormActions, Panel, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
+import { AdminTable, EmptyRow, FormActions, Panel, PersonCell, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
 
 /** Said plainly on pages whose records are not yet wired to the public site or a delivery service. */
 function RecordsOnly({ children }: { children: React.ReactNode }) {
@@ -398,9 +398,13 @@ export function SupportSection({ support }: { support: ApiSupportTicket[] }) {
                     <span className="font-bold text-charcoal-900">{t.subject}</span>
                   </div>
                   <p className="mt-1 whitespace-pre-line break-words text-sm text-charcoal-700">{t.message}</p>
-                  <p className="mt-1 text-xs text-charcoal-500">
+                  <div className="mt-2">
+                  <PersonCell name={t.requesterName} src={t.requesterAvatarUrl}>
+                  <p className="text-xs text-charcoal-500">
                     {t.requesterName} ({t.requesterEmail}){t.requesterRole ? ` | ${t.requesterRole.replace(/_/g, " ").toLowerCase()}` : ""}{t.registrationNumber ? ` | ${t.registrationNumber}` : ""} | {formatDateTime(t.createdAt)}
                   </p>
+                  </PersonCell>
+                  </div>
                   {t.resolutionNote ? <p className="mt-1 text-xs italic text-charcoal-600">Resolution: {t.resolutionNote}</p> : null}
                 </div>
                 {t.status !== "RESOLVED" ? (

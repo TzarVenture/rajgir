@@ -10,7 +10,7 @@ import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { INCIDENT_STATUSES, isVolunteerCheckInOpen } from '../../common/constants/event';
-import { IDENTITY_SELECT, UsersService, displayName, withIdentity } from '../users/users.service';
+import { IDENTITY_SELECT, UsersService, displayName, identityOf, withIdentity } from '../users/users.service';
 import { CreateVolunteerDto, RegisterVolunteerWithAccountDto } from './dto/create-volunteer.dto';
 import {
   AssignVolunteerDto,
@@ -429,7 +429,7 @@ export class VolunteersService {
       .map(({ volunteer, ...incident }) => ({
         ...incident,
         volunteer: volunteer
-          ? { fullName: displayName(volunteer.user), phone: volunteer.user.phone, assignedStation: volunteer.assignedStation }
+          ? { fullName: displayName(volunteer.user), phone: volunteer.user.phone, assignedStation: volunteer.assignedStation, avatarUrl: identityOf(volunteer.user).avatarUrl }
           : null,
       }));
   }

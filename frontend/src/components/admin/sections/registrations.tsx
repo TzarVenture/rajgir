@@ -11,7 +11,7 @@ import {
 } from "@/app/actions/adminOps";
 import type { ApiRunnerRegistration } from "@/lib/api";
 import { Badge, Button, ChoiceChip, Field, Modal, Notice, TextInput } from "@/components/ui";
-import { AdminTable, FormActions, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
+import { AdminTable, FormActions, PersonCell, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
 import { downloadBibTemplate, downloadRunnersWorkbook, readBibRows } from "@/components/admin/exports";
 import { registeredToday } from "@/components/admin/sections/overview";
 
@@ -155,10 +155,12 @@ export function RegistrationsSection({
           <tr key={r.id}>
             <td className={`${td} font-mono text-xs font-bold`}>{r.registrationNumber}</td>
             <td className={td}>
-              <p className="font-semibold text-charcoal-900">{r.fullName}</p>
-              <p className="text-xs text-charcoal-500">
-                {r.email} | {r.phone || "-"}
-              </p>
+              <PersonCell name={r.fullName ?? ""} src={r.avatarUrl}>
+                <p className="font-semibold text-charcoal-900">{r.fullName}</p>
+                <p className="text-xs text-charcoal-500">
+                  {r.email} | {r.phone || "-"}
+                </p>
+              </PersonCell>
             </td>
             <td className={`${td} text-xs`}>
               {r.distance}

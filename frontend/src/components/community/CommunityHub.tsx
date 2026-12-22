@@ -201,7 +201,7 @@ function CommunityRow({ community: c, children }: { community: ApiCommunity; chi
   return (
     <article className="relative flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-[var(--rd-soft)]/60 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
       <div className="flex min-w-0 flex-1 items-start gap-3.5 sm:items-center">
-        <Avatar id={c.id} name={c.name} />
+        <Avatar name={c.name} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="truncate text-[15px] font-semibold text-[var(--rd-ink)] sm:text-[16px]">

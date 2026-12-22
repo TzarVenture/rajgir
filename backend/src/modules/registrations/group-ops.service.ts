@@ -143,6 +143,7 @@ export class GroupOpsService {
         lastName: true,
         email: true,
         phone: true,
+        avatarKey: true,
         initialTempPassword: true,
         passwordChangedAt: true,
         registrationSource: true,
