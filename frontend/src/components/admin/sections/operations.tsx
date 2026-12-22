@@ -6,10 +6,11 @@ import { useSearchParams } from "next/navigation";
 import { adminApproveVolunteerAction, adminAssignVolunteerAction, adminRejectVolunteerAction, adminUpdateIncidentAction } from "@/app/actions/adminOps";
 import type { ApiIncident, ApiVolunteer } from "@/lib/api";
 import { Badge, Button, ChoiceChip, Field, Modal, TextInput, Textarea } from "@/components/ui";
-import { AdminTable, EmptyRow, FormActions, Panel, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
+import { AdminTable, EmptyRow, FormActions, Panel, PersonCell, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
+import { Avatar } from "@/components/profile/Avatar";
 
 type AdminIncident = ApiIncident & {
-  volunteer?: { fullName?: string; phone?: string | null; assignedStation?: string | null } | null;
+  volunteer?: { fullName?: string; phone?: string | null; assignedStation?: string | null; avatarUrl?: string | null } | null;
 };
 
 /** Live race control: incidents and SOS alerts, unresolved SOS first (order comes from the API). */
@@ -51,8 +52,16 @@ export function LiveRaceSection({ incidents }: { incidents: AdminIncident[] }) {
                   <p className="mt-1 text-xs text-charcoal-500">
                     {inc.location}
                     {inc.runnerBib ? ` | Runner bib ${inc.runnerBib}` : ""} | {formatDateTime(inc.createdAt)}
-                    {inc.volunteer?.fullName ? ` | Reported by ${inc.volunteer.fullName}${inc.volunteer.phone ? ` (${inc.volunteer.phone})` : ""}` : ""}
                   </p>
+                  {inc.volunteer?.fullName ? (
+                    <p className="mt-2 flex items-center gap-2 text-xs text-charcoal-600">
+                      <Avatar name={inc.volunteer.fullName} src={inc.volunteer.avatarUrl} size="xs" />
+                      <span>
+                        Reported by {inc.volunteer.fullName}
+                        {inc.volunteer.phone ? ` (${inc.volunteer.phone})` : ""}
+                      </span>
+                    </p>
+                  ) : null}
                   {inc.resolutionNote ? <p className="mt-1 text-xs italic text-charcoal-600">Resolution: {inc.resolutionNote}</p> : null}
                 </div>
                 {inc.status !== "RESOLVED" ? (
@@ -150,10 +159,12 @@ export function VolunteersSection({ volunteers }: { volunteers: ApiVolunteer[] }
           return (
             <tr key={v.id}>
               <td className={td}>
-                <p className="font-semibold text-charcoal-900">{v.fullName}</p>
-                <p className="text-xs text-charcoal-500">
-                  {v.email} | {v.phone || "-"}
-                </p>
+                <PersonCell name={v.fullName} src={v.avatarUrl}>
+                  <p className="font-semibold text-charcoal-900">{v.fullName}</p>
+                  <p className="text-xs text-charcoal-500">
+                    {v.email} | {v.phone || "-"}
+                  </p>
+                </PersonCell>
                 {status === "pending" && v.reappealReason ? (
                   <p className="mt-1 max-w-sm text-xs text-charcoal-700">
                     <span className="font-semibold">Re-appeal:</span> {v.reappealReason}

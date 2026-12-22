@@ -34,6 +34,7 @@ export type AdminInfluencer = Record<string, unknown> & {
   id: string;
   fullName: string;
   email: string;
+  avatarUrl?: string | null;
   primaryPlatform: string;
   followerCount: string;
   status: string | null;

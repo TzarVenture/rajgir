@@ -25,7 +25,7 @@ import type {
 } from "@/lib/api";
 import { Badge, Button, Checkbox, ChoiceChip, Field, Modal, Notice, Select, TextInput, Textarea } from "@/components/ui";
 import { formatIstDate, istInputToIso, isoToIstInput, registrationStateOf } from "@/lib/raceCategory";
-import { AdminTable, EmptyRow, FormActions, Panel, StatusBadge, Toolbar, formatDateTime, formatINR, matches, td, useAdminAction } from "@/components/admin/shared";
+import { AdminTable, EmptyRow, FormActions, Panel, PersonCell, StatusBadge, Toolbar, formatDateTime, formatINR, matches, td, useAdminAction } from "@/components/admin/shared";
 
 // ------------------------------------------------------------------------------------------------
 // Events (race categories)
@@ -592,13 +592,15 @@ export function UsersSection({ users, currentUserId }: { users: ApiAdminUser[]; 
           return (
             <tr key={u.id}>
               <td className={td}>
-                <p className="font-semibold text-charcoal-900">
-                  {name}
-                  {u.id === currentUserId ? <span className="font-normal text-charcoal-500"> (you)</span> : null}
-                </p>
-                <p className="text-xs text-charcoal-500">
-                  {u.email ?? "-"} | {u.phone || "-"}
-                </p>
+                <PersonCell name={name} src={u.avatarUrl}>
+                  <p className="font-semibold text-charcoal-900">
+                    {name}
+                    {u.id === currentUserId ? <span className="font-normal text-charcoal-500"> (you)</span> : null}
+                  </p>
+                  <p className="text-xs text-charcoal-500">
+                    {u.email ?? "-"} | {u.phone || "-"}
+                  </p>
+                </PersonCell>
               </td>
               <td className={td}>
                 <Badge tone={u.role === "SUPER_ADMIN" ? "brand" : "neutral"}>{roleName(u.role)}</Badge>

@@ -34,6 +34,7 @@ import {
 } from './payment-analytics';
 import { releaseVendorStall } from '../registrations/vendor-stalls.util';
 import { cancelTourismBookingsForDeletedAccount } from '../tourism/tourism.util';
+import { publicFileUrl } from '../storage/public-url';
 
 import { IDENTITY_SELECT, cleanNamePart, displayName, identityOf, normalizeEmail, normalizeMobile } from '../users/users.service';
 import type {
@@ -201,7 +202,7 @@ export class AdminService {
   }
 
   async listUsers(limit = 500) {
-    return this.prisma.user.findMany({
+    const users = await this.prisma.user.findMany({
       take: limit,
       orderBy: [{ role: 'asc' }, { firstName: 'asc' }, { createdAt: 'desc' }],
       select: {
@@ -214,8 +215,10 @@ export class AdminService {
         status: true,
         registrationSource: true,
         createdAt: true,
+        avatarKey: true,
       },
     });
+    return users.map(({ avatarKey, ...user }) => ({ ...user, avatarUrl: publicFileUrl(avatarKey) }));
   }
 
   async createUser(dto: CreateAdminUserDto, actor: AdminActor) {
@@ -1549,7 +1552,12 @@ export class AdminService {
   // -------------------------------------------------------------------------
 
   async listSupportTickets() {
-    return this.prisma.supportTicket.findMany({ orderBy: { createdAt: 'desc' } });
+    // The requester's photo comes from their account (guest tickets have none, so the screen shows initials).
+    const tickets = await this.prisma.supportTicket.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: { user: { select: { avatarKey: true } } },
+    });
+    return tickets.map(({ user, ...ticket }) => ({ ...ticket, requesterAvatarUrl: publicFileUrl(user?.avatarKey) }));
   }
 
   /** Next ticket number, TKT-000001 upwards (the old Date.now()-based number could repeat). */

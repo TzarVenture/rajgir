@@ -149,7 +149,7 @@ export default function RunnerPicker({ runners, selected, onChange, limit, disab
                 <li key={r.id}>
                   <label className={`flex cursor-pointer items-center gap-3 px-3 py-2.5 transition ${on ? "bg-[var(--rd-accent)]/5" : "hover:bg-[var(--rd-soft)]"}`}>
                     <input type="checkbox" checked={on} disabled={disabled} onChange={() => toggle(r.id)} className="h-4 w-4 shrink-0 accent-[var(--rd-accent)]" />
-                    <Avatar id={r.id} name={r.name} size="sm" />
+                    <Avatar name={r.name} src={r.avatarUrl} size="sm" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14px] font-medium text-[var(--rd-ink)]">{r.name}</span>
                       <span className="block truncate text-[12px] text-[var(--rd-mute)]">{[r.distance, r.registrationNumber, r.email].filter(Boolean).join(" · ")}</span>

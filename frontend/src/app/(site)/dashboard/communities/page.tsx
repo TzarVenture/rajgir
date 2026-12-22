@@ -101,7 +101,7 @@ export default async function DashboardCommunitiesPage() {
               <li key={c.id}>
                 <article className="relative flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-charcoal-50/80 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
                   <div className="flex min-w-0 flex-1 items-start gap-3.5 sm:items-center">
-                    <Avatar id={c.id} name={c.name} />
+                    <Avatar name={c.name} />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="truncate text-base font-bold text-charcoal-900">

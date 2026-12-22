@@ -55,7 +55,7 @@ export class StorageService {
       this.store = new R2Store(R2_ACCOUNT_ID.trim(), R2_ACCESS_KEY_ID.trim(), R2_SECRET_ACCESS_KEY.trim());
       this.logger.log(`Cloudflare R2 storage ready (public bucket ${this.bucket('public')})`);
     } else {
-      this.logger.warn('R2 storage is not configured (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_BUCKET, R2_PUBLIC_BASE_URL): uploads are disabled.');
+      this.logger.warn('R2 storage is not configured (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_BUCKET, R2_PUBLIC_BASE_URL): uploads are disabled and profile photos will not show (people appear with their initials).');
     }
   }
 

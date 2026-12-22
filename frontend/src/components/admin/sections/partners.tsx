@@ -17,7 +17,7 @@ import {
 import type { ApiAdminApplications, ApiAdminRunnerAppeal, ApiAdminSponsorSubmissions, ApiQuotaAppeal, ApiVolunteer } from "@/lib/api";
 import type { AdminInfluencer } from "@/lib/admin/sectionData";
 import { Badge, Button, ChoiceChip } from "@/components/ui";
-import { AdminTable, EmptyRow, Panel, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
+import { AdminTable, EmptyRow, Panel, PersonCell, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
 
 export type PartnerType = "corporate" | "school" | "sponsor" | "vendor" | "tourism";
 type AppRow = ApiAdminApplications["corporates"][number];
@@ -134,9 +134,11 @@ export function ApplicationsPanel({
               {detail ? <p className="text-xs text-charcoal-500">{detail}</p> : null}
             </td>
             <td className={`${td} text-xs text-charcoal-600`}>
-              {row.contact.fullName}
-              <br />
-              {row.contact.email} | {row.contact.phone || "-"}
+              <PersonCell name={row.contact.fullName} src={row.contact.avatarUrl}>
+                {row.contact.fullName}
+                <br />
+                {row.contact.email} | {row.contact.phone || "-"}
+              </PersonCell>
             </td>
             <td className={`${td} text-xs text-charcoal-600`}>{formatDateTime(String(row.submittedAt ?? ""))}</td>
             <td className={td}>
@@ -784,8 +786,10 @@ function TeamsDirectoryPanel({ teams }: { teams: NonNullable<ApiAdminApplication
               </p>
             </td>
             <td className={td}>
-              <p className="font-medium text-charcoal-900">{t.contact.fullName}</p>
-              <p className="text-xs text-charcoal-500">{[t.contact.email, t.contact.phone].filter(Boolean).join(" | ")}</p>
+              <PersonCell name={t.contact.fullName} src={t.contact.avatarUrl}>
+                <p className="font-medium text-charcoal-900">{t.contact.fullName}</p>
+                <p className="text-xs text-charcoal-500">{[t.contact.email, t.contact.phone].filter(Boolean).join(" | ")}</p>
+              </PersonCell>
             </td>
             <td className={`${td} font-mono text-xs font-semibold text-charcoal-800`}>{String(t.teamJoinCode ?? "—")}</td>
             <td className={`${td} text-xs text-charcoal-700`}>
@@ -817,11 +821,13 @@ export function InfluencersSection({ influencers }: { influencers: AdminInfluenc
           return (
             <tr key={inf.id}>
               <td className={td}>
-                <p className="font-semibold text-charcoal-900">
-                  {inf.fullName}
-                  {inf.stageName ? <span className="font-normal text-charcoal-500"> ({String(inf.stageName)})</span> : null}
-                </p>
-                <p className="text-xs text-charcoal-500">{inf.email}</p>
+                <PersonCell name={inf.fullName} src={inf.avatarUrl}>
+                  <p className="font-semibold text-charcoal-900">
+                    {inf.fullName}
+                    {inf.stageName ? <span className="font-normal text-charcoal-500"> ({String(inf.stageName)})</span> : null}
+                  </p>
+                  <p className="text-xs text-charcoal-500">{inf.email}</p>
+                </PersonCell>
               </td>
               <td className={`${td} text-xs`}>
                 {inf.primaryPlatform}

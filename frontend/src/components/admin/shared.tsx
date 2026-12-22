@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useMemo, useState, useTransitio
 import { useRouter } from "next/navigation";
 import { LuSearch } from "react-icons/lu";
 import { Badge, Button, Modal, Notice, TextInput, type BadgeTone } from "@/components/ui";
+import { Avatar } from "@/components/profile/Avatar";
 
 /* ------------------------------------------------------------------------------------------------
  * Action runner: one place for pending state, success / error messages and refreshing server data.
@@ -176,6 +177,16 @@ export function AdminTable({
 }
 
 export const td = "px-4 py-3 align-top";
+
+/** A person in a table or card: their photo (or initials) beside whatever is passed as children (name, contact lines). */
+export function PersonCell({ name, src, children }: { name: string; src?: string | null; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-3">
+      <Avatar name={name} src={src} size="xs" />
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
 
 /** A titled panel used for lists that are not tables (incidents, tickets, settings...). */
 export function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {

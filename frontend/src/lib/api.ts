@@ -241,6 +241,8 @@ export interface ApiRunnerRegistration {
   firstName: string;
   lastName: string;
   fullName?: string;
+  /** Profile photo address; null or missing means show initials. */
+  avatarUrl?: string | null;
   email: string;
   phone: string;
   dateOfBirth: string;
@@ -280,6 +282,8 @@ export interface ApiRunnerRegistration {
 export interface ApiVolunteer {
   id: string;
   fullName: string;
+  /** Profile photo address; null or missing means show initials. */
+  avatarUrl?: string | null;
   email: string;
   phone: string;
   tShirtSize: string;
@@ -1066,7 +1070,7 @@ export const api = {
       ctx: CallContext
     ) => send<ApiVolunteer>("PATCH", `volunteers/${id}/assignment`, payload, ctx),
     influencers: (ctx: CallContext, limit = 200) =>
-      get<{ total: number; count: number; influencers: Array<Record<string, unknown> & { id: string; fullName: string; email: string; primaryPlatform: string; followerCount: string; status: string | null }> }>(`influencers?limit=${limit}`, ctx),
+      get<{ total: number; count: number; influencers: Array<Record<string, unknown> & { id: string; fullName: string; email: string; avatarUrl?: string | null; primaryPlatform: string; followerCount: string; status: string | null }> }>(`influencers?limit=${limit}`, ctx),
     reviewInfluencer: (id: string, decision: "approve" | "reject", ctx: CallContext) =>
       post(`admin/influencers/${id}/review`, { decision }, ctx),
     incidents: (ctx: CallContext) => get<Array<ApiIncident & { volunteer?: { assignedStation: string | null; user?: { firstName: string; lastName: string; phone: string | null } } }>>("incidents", ctx),
@@ -1484,6 +1488,8 @@ export interface ApiSupportTicket {
   id: string;
   ticketNumber: string;
   requesterName: string;
+  /** The requester's account photo (admin list); null or missing means show initials. */
+  requesterAvatarUrl?: string | null;
   requesterEmail: string;
   category: string;
   subject: string;
@@ -1740,6 +1746,8 @@ export interface ApiCommunityMember {
 export interface ApiEligibleCommunityRunner {
   id: string;
   name: string;
+  /** Profile photo address; null or missing means show initials. */
+  avatarUrl?: string | null;
   email: string;
   registrationNumber: string | null;
   distance: string | null;
@@ -1777,6 +1785,8 @@ export interface ApiAdminUser {
   lastName: string;
   email: string | null;
   phone: string | null;
+  /** Profile photo address; null or missing means show initials. */
+  avatarUrl?: string | null;
   role: ApiRole | null;
   status: "PENDING_ONBOARDING" | "PENDING_APPROVAL" | "ACTIVE" | "SUSPENDED";
   registrationSource: "SELF_REGISTERED" | "SCHOOL_REGISTERED" | "CORPORATE_REGISTERED" | "TEAM_REGISTERED";
@@ -1811,6 +1821,8 @@ export interface ApiManagedRunner {
   firstName: string;
   lastName: string;
   fullName: string;
+  /** Profile photo address; null or missing means show initials. */
+  avatarUrl?: string | null;
   email: string;
   phone: string | null;
   initialTempPassword: string | null;
@@ -1878,7 +1890,7 @@ export interface ApiQuotaAppeal {
   type: "team" | "corporate" | "school";
   id: string;
   organizationName: string;
-  contact: { firstName: string; lastName: string; fullName: string; email: string; phone: string | null };
+  contact: { firstName: string; lastName: string; fullName: string; email: string; phone: string | null; avatarUrl?: string | null };
   currentQuota: number;
   requestedQuota: number | null;
   reason: string | null;
@@ -1920,6 +1932,8 @@ export interface ApiAdminVolunteerAppeal {
   id: string;
   userId: string;
   fullName: string;
+  /** Profile photo address; null or missing means show initials. */
+  avatarUrl?: string | null;
   email: string;
   phone: string | null;
   rolePreference: string;
@@ -1934,12 +1948,12 @@ export interface ApiAdminVolunteerAppeal {
 }
 
 export interface ApiAdminApplications {
-  corporates: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
-  schools: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
-  sponsors: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
-  vendors: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
-  tourism: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
-  teams?: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null } }>;
+  corporates: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null; avatarUrl?: string | null } }>;
+  schools: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null; avatarUrl?: string | null } }>;
+  sponsors: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null; avatarUrl?: string | null } }>;
+  vendors: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null; avatarUrl?: string | null } }>;
+  tourism: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null; avatarUrl?: string | null } }>;
+  teams?: Array<Record<string, unknown> & { id: string; status: string; contact: { fullName: string; email: string; phone: string | null; avatarUrl?: string | null } }>;
 }
 
 export type SponsorSubmissionStatus = "PENDING" | "IN_DISCUSSION" | "APPROVED" | "REJECTED";
@@ -1978,13 +1992,13 @@ export interface ApiSponsorGiveaway {
 export interface ApiAdminSponsorOffer extends ApiSponsorOffer {
   brandName: string;
   tierInterest: string;
-  contact: { fullName: string; email: string; phone: string | null };
+  contact: { fullName: string; email: string; phone: string | null; avatarUrl?: string | null };
 }
 
 export interface ApiAdminSponsorGiveaway extends ApiSponsorGiveaway {
   brandName: string;
   tierInterest: string;
-  contact: { fullName: string; email: string; phone: string | null };
+  contact: { fullName: string; email: string; phone: string | null; avatarUrl?: string | null };
 }
 
 export interface ApiAdminSponsorSubmissions {

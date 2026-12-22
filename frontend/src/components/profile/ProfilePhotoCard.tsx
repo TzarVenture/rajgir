@@ -27,7 +27,9 @@ export function ProfilePhotoCard({
         <Avatar
           name={name}
           src={avatarUrl}
-          className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#F0343C] to-[#CF1018] text-lg font-bold text-white ring-2 ring-charcoal-100"
+          size="lg"
+          tone="brand"
+          className="ring-2 ring-charcoal-100"
         />
         <div className="min-w-0">
           <h2 className="text-base font-bold text-charcoal-900">Profile photo</h2>

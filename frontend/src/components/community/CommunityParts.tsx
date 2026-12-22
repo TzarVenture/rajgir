@@ -36,7 +36,7 @@ export function CommunityHeader({ community: c, actions, notice }: { community: 
       <header className="rounded-xl border border-[var(--rd-line)] bg-white p-4 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex min-w-0 items-start gap-4">
-            <Avatar id={c.id} name={c.name} size="lg" />
+            <Avatar name={c.name} size="lg" />
             <div className="min-w-0">
               <h1 className="break-words text-[20px] font-semibold leading-7 tracking-[-0.01em] sm:text-[24px] sm:leading-8">{c.name}</h1>
               <p className="mt-0.5 break-words text-[14px] text-[var(--rd-text)]">{c.clubName}</p>

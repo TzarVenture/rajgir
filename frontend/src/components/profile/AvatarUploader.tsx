@@ -119,7 +119,7 @@ function UploaderBody({ open, onClose, name, currentUrl }: Props) {
       }
     >
       <div className="flex flex-col items-center gap-4 py-2">
-        <Avatar name={name} src={shownUrl} className="flex h-32 w-32 items-center justify-center rounded-full bg-gradient-to-b from-[#F0343C] to-[#CF1018] text-4xl font-bold text-white" />
+        <Avatar name={name} src={shownUrl} size="xl" tone="brand" />
         <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Choose a photo" onChange={(e) => void pick(e.target.files?.[0])} />
         <button type="button" onClick={() => input.current?.click()} className={buttonClasses({ variant: "secondary", size: "md" })}>
           {currentUrl || blob ? "Choose a different photo" : "Choose a photo"}
