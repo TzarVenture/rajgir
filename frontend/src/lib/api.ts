@@ -1031,12 +1031,6 @@ export const api = {
       get<{ total: number; count: number; runners: ApiRunnerRegistration[] }>(`runners?limit=${limit}`, ctx),
     allotBib: (registrationNumber: string, payload: { bibNumber: string }, ctx: CallContext) =>
       send<ApiRunnerRegistration>("PATCH", `runners/${encodeURIComponent(registrationNumber)}/bib`, payload, ctx),
-    autoAllotBibs: (payload: { distance?: string; startFrom?: number }, ctx: CallContext) =>
-      post<{ assignedCount: number; assignments: Array<{ registrationNumber: string; bibNumber: string }> }>(
-        "runners/bibs/auto-allot",
-        payload,
-        ctx
-      ),
     bulkAllotBibs: (
       items: Array<{ registrationNumber: string; bibNumber: string }>,
       ctx: CallContext

@@ -37,3 +37,7 @@ export const INCIDENT_SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 export const INCIDENT_STATUSES = ['OPEN', 'ACKNOWLEDGED', 'RESOLVED'];
 export const DUTY_STATUSES = ['OFF_DUTY', 'ON_DUTY', 'ON_BREAK'];
 export const RESULT_STATUSES = ['FINISHED', 'DNF', 'DNS', 'DSQ'];
+
+/** Fixed choices the runner form offers. The API accepts only these, so reports and T-shirt counts group cleanly. */
+export const RUNNER_GENDERS = ['Male', 'Female', 'Other'];
+export const TSHIRT_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];

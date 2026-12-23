@@ -36,17 +36,6 @@ export async function adminAllotBibAction(registrationNumber: string, bibNumber:
   return adminAction((ctx) => api.admin.allotBib(registrationNumber, { bibNumber }, ctx), "Could not allot bib.");
 }
 
-export async function adminAutoAllotBibsAction(payload: { distance?: string; startFrom?: number }): Promise<{
-  success: boolean;
-  error?: string;
-  assignedCount?: number;
-  assignments?: Array<{ registrationNumber: string; bibNumber: string }>;
-}> {
-  const res = await adminCall((ctx) => api.admin.autoAllotBibs(payload, ctx), "Could not auto-allot bibs.");
-  if (!res.success) return res;
-  return { success: true, assignedCount: res.data?.assignedCount ?? 0, assignments: res.data?.assignments ?? [] };
-}
-
 export async function adminBulkAllotBibsAction(items: Array<{ registrationNumber: string; bibNumber: string }>): Promise<{
   success: boolean;
   error?: string;

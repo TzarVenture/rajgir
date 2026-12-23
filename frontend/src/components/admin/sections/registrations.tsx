@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { LuDownload, LuUpload } from "react-icons/lu";
 import {
   adminAllotBibAction,
-  adminAutoAllotBibsAction,
   adminBulkAllotBibsAction,
   adminMarkKitCollectedAction,
   adminUndoKitCollectedAction,
@@ -14,12 +13,14 @@ import { Badge, Button, ChoiceChip, Field, Modal, Notice, TextInput } from "@/co
 import { AdminTable, FormActions, PersonCell, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
 import { downloadBibTemplate, downloadRunnersWorkbook, readBibRows } from "@/components/admin/exports";
 import { registeredToday } from "@/components/admin/sections/overview";
+import { isPaid } from "@/lib/payments";
 
-type KitFilter = "all" | "today" | "pending" | "collected";
+type KitFilter = "all" | "today" | "pending" | "collected" | "no-bib";
 
 /**
  * Registrations (all), Today's Registrations (created today) and Check-ins (kit pickup focus) share
- * this one table. Bib allotment (single, automatic, bulk upload) and kit pickup live here.
+ * this one table. Bib numbers are entered here (one by one, or a bulk upload) once the organisers have them at the
+ * expo, and kit pickup is marked here too. Numbers are never generated automatically.
  */
 export function RegistrationsSection({
   slug,
@@ -45,7 +46,8 @@ export function RegistrationsSection({
   const base = useMemo(() => (slug === "todays-registrations" ? registeredToday(runners) : runners), [slug, runners]);
   const todaySet = useMemo(() => new Set(registeredToday(base).map((r) => r.id)), [base]);
   const collected = base.filter((r) => r.kitCollectedAt).length;
-  const unassigned = base.filter((r) => !r.bibNumber).length;
+  // Only a paid entry can get a bib, so "no bib yet" counts paid entries.
+  const unassigned = base.filter((r) => isPaid(r.paymentStatus) && !r.bibNumber).length;
 
   const rows = useMemo(
     () =>
@@ -53,20 +55,11 @@ export function RegistrationsSection({
         if (kitFilter === "today" && !todaySet.has(r.id)) return false;
         if (kitFilter === "pending" && r.kitCollectedAt) return false;
         if (kitFilter === "collected" && !r.kitCollectedAt) return false;
+        if (kitFilter === "no-bib" && !(isPaid(r.paymentStatus) && !r.bibNumber)) return false;
         return matches(search, r.fullName, r.registrationNumber, r.bibNumber, r.email, r.phone, r.distance);
       }),
     [base, todaySet, kitFilter, search],
   );
-
-  const autoAllot = () =>
-    confirmRun(
-      `Give a bib number to all ${unassigned} registrations without one? Each category uses its own number range, in order of registration, skipping numbers already allotted.`,
-      async () => {
-        const res = await adminAutoAllotBibsAction({});
-        return res.success ? { success: true, message: `Allotted ${res.assignedCount ?? 0} bib numbers.` } : res;
-      },
-      "Bibs allotted.",
-    );
 
   const onBulkFile = async (file: File | undefined) => {
     setBulkRows([]);
@@ -109,7 +102,7 @@ export function RegistrationsSection({
       ) : null}
       <div className="flex flex-wrap gap-2 text-sm">
         <Badge tone="neutral">{base.length} registrations</Badge>
-        <Badge tone={unassigned ? "warning" : "success"}>{unassigned} without bib</Badge>
+        <Badge tone={unassigned ? "warning" : "success"}>{unassigned} paid, no bib yet</Badge>
         <Badge tone="success">{collected} kits collected</Badge>
         <Badge tone={base.length - collected ? "warning" : "success"}>{base.length - collected} kits pending</Badge>
       </div>
@@ -117,9 +110,6 @@ export function RegistrationsSection({
       <Toolbar search={search} onSearch={setSearch} placeholder="Search name, registration no., bib, phone...">
         {slug !== "check-ins" ? (
           <>
-            <Button type="button" size="sm" variant="primary" disabled={pending || unassigned === 0} onClick={autoAllot}>
-              Auto-allot bibs
-            </Button>
             <Button type="button" size="sm" variant="secondary" icon={LuUpload} onClick={() => setBulkOpen(true)}>
               Bulk upload bibs
             </Button>
@@ -135,6 +125,7 @@ export function RegistrationsSection({
           [
             ["all", "All"],
             ...(slug !== "todays-registrations" ? ([["today", "Registered today"]] as const) : []),
+            ["no-bib", "Paid, no bib yet"],
             ["pending", "Kit pending"],
             ["collected", "Kit collected"],
           ] as const

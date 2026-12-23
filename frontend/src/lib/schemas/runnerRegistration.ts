@@ -57,12 +57,13 @@ const runnerDetailsSchema = z.object({
   }),
 
   // Bib & Apparel
+  // Optional: the printed name defaults to the runner's first name (the API fills it in).
   bibName: z
     .string()
     .trim()
-    .min(2, "Bib name must be at least 2 characters")
     .max(16, "Bib name cannot exceed 16 characters")
-    .regex(/^[A-Za-z0-9 ]+$/, "Only letters, numbers, and spaces allowed on Bib"),
+    .regex(/^[A-Za-z0-9 ]*$/, "Only letters, numbers, and spaces allowed on Bib")
+    .optional(),
   bloodGroup: z.enum(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"], {
     errorMap: () => ({ message: "Select your blood group" }),
   }),

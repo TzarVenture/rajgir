@@ -5,6 +5,7 @@ import {
   IsBoolean,
   IsArray,
   IsEmail,
+  IsIn,
   IsUUID,
   Matches,
   MaxLength,
@@ -15,6 +16,7 @@ import {
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PASSWORD_RULE } from '../../auth/dto/auth.dto';
+import { BLOOD_GROUPS, RUNNER_GENDERS, TSHIRT_SIZES } from '../../../common/constants/event';
 
 export class CreateRunnerDto {
   @ApiPropertyOptional({
@@ -41,27 +43,27 @@ export class CreateRunnerDto {
 
   @ApiProperty({ example: 'Male' })
   @IsString()
-  @IsNotEmpty()
+  @IsIn(RUNNER_GENDERS, { message: 'Choose Male, Female or Other.' })
   @MaxLength(16)
   gender: string;
 
   @ApiProperty({ example: 'B+' })
   @IsString()
-  @IsNotEmpty()
+  @IsIn(BLOOD_GROUPS, { message: 'Choose a valid blood group.' })
   @MaxLength(8)
   bloodGroup: string;
 
   @ApiProperty({ example: 'L' })
   @IsString()
-  @IsNotEmpty()
+  @IsIn(TSHIRT_SIZES, { message: 'Choose a valid T-shirt size.' })
   @MaxLength(8)
   tshirtSize: string;
 
-  @ApiProperty({ example: 'RAHUL K' })
+  @ApiPropertyOptional({ example: 'RAHUL K', description: "Name printed on the bib. Optional: the runner's first name is used when empty." })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(20)
-  bibName: string;
+  bibName?: string;
 
   @ApiProperty({ example: 'Ramesh Kumar' })
   @IsString()

@@ -7,7 +7,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/guards/roles.guard';
 import { RunnersService } from './runners.service';
 import { ChooseRaceDto, CreateRunnerAppealDto, CreateRunnerDto, RegisterRunnerWithAccountDto } from './dto/create-runner.dto';
-import { AllotBibDto, AutoAllotBibsDto, BulkAllotBibsDto, KitCollectedDto, UpdateMedicalDto, UpdateRunnerProfileDto, UpsertResultDto } from './dto/runner-ops.dto';
+import { AllotBibDto, BulkAllotBibsDto, KitCollectedDto, UpdateMedicalDto, UpdateRunnerProfileDto, UpsertResultDto } from './dto/runner-ops.dto';
 
 @ApiTags('Runners')
 @ApiBearerAuth()
@@ -101,14 +101,6 @@ export class RunnersController {
   listRunners(@Query('limit') limit = 50, @Query('offset') offset = 0) {
     const page = clampPage(limit, offset);
     return this.runnersService.listRunners(page.limit, page.offset);
-  }
-
-  @Post('bibs/auto-allot')
-  @Roles(Role.SUPER_ADMIN)
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Auto-allot sequential bib numbers to unassigned runners (staff only)' })
-  autoAllotBibs(@Body() dto: AutoAllotBibsDto) {
-    return this.runnersService.autoAllotBibs(dto);
   }
 
   @Post('bibs/bulk-allot')

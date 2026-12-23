@@ -160,7 +160,8 @@ describe('choose my race later (PostgreSQL)', { skip: !url && 'set TEST_DATABASE
 
     const reg = await prisma.runnerRegistration.findFirstOrThrow({ where: { userId: user.id } });
     assert.equal(reg.raceCategoryId, cat.id);
-    assert.deepEqual([reg.baseFee, reg.grossAmount, reg.discountAmount, reg.netAmount, reg.couponCode], [1400, 2299, 200, 2099, 'EARLYBIRD']);
+    // Add-ons and coupons are switched off (pricing.ts): they are ignored and the runner pays the race fee.
+    assert.deepEqual([reg.baseFee, reg.grossAmount, reg.discountAmount, reg.netAmount, reg.couponCode], [1400, 1400, 0, 1400, null]);
     assert.deepEqual([reg.bibName, reg.city, reg.emergencyPhone, reg.estimatedFinishTime], ['ASHA', 'Patna', '9876543211', '1:55']);
     assert.equal(reg.dateOfBirth.toISOString().slice(0, 10), '1995-08-15');
     assert.equal(await prisma.runnerDraft.count({ where: { userId: user.id } }), 0);
