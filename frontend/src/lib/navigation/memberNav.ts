@@ -18,6 +18,7 @@ export const MEMBER_ROUTES: MemberRoute[] = [
   { href: "/training", label: "Training", icon: "training" },
   { href: "/chat", label: "Chat", icon: "chat" },
   { href: "/community", label: "Community", icon: "community" },
+  { href: "/tourism", label: "Tourism", icon: "compass" },
   { href: "/results", label: "Results", icon: "trophy" },
   { href: "/media", label: "Media", icon: "camera" },
 ];

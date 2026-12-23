@@ -6,33 +6,40 @@ import type {
   ApiAdminSponsorOffer,
   ApiAdminVolunteerAppeal,
   ApiQuotaAppeal,
+  ApiTourismAdminPackage,
 } from "@/lib/api";
 
 /**
- * The admin Appeals section: every queue where a runner, volunteer, team, school, company, community owner or
- * sponsor waits for a decision, turned into one row shape so a single view can list, filter and decide them.
+ * The admin Appeals section: every queue where a runner, volunteer, team, school, company, community owner,
+ * sponsor or tourism partner waits for a decision, turned into one row shape so a single view can list, filter and decide them.
  * Each row says which portal and screen it came from, and links to the record in its own admin page.
  */
-export type AppealKind = "profiles" | "runner-limit" | "community-limit" | "member-limit" | "late-entry" | "volunteer" | "sponsor-offer";
+export type AppealKind = "profiles" | "runner-limit" | "community-limit" | "member-limit" | "late-entry" | "volunteer" | "sponsor-offer" | "tourism-package";
 
-export const APPEAL_KINDS: AppealKind[] = ["profiles", "runner-limit", "community-limit", "member-limit", "late-entry", "volunteer", "sponsor-offer"];
+export const APPEAL_KINDS: AppealKind[] = [
+  "profiles",
+  "runner-limit",
+  "community-limit",
+  "member-limit",
+  "late-entry",
+  "volunteer",
+  "sponsor-offer",
+  "tourism-package",
+];
 
-export const APPEAL_META: Record<AppealKind, { label: string; short: string; description: string; unit?: string; max?: number }> = {
-  profiles: { label: "Profile approvals", short: "Profiles", description: "School and company profiles waiting for approval before they can register runners or start communities." },
-  "runner-limit": { label: "Runner limit (50+)", short: "Runner limit", description: "Teams, schools and companies asking to register more than their runner limit (50 by default).", unit: "runners" },
-  "community-limit": { label: "Community limit (5+)", short: "Community limit", description: "Teams, schools and companies asking to run more than their community limit (5 by default).", unit: "communities", max: 50 },
-  "member-limit": { label: "Member limit (100+)", short: "Member limit", description: "Community owners asking for more than their member limit (100 by default).", unit: "members", max: 1000 },
-  "late-entry": { label: "Late entry", short: "Late entry", description: "Runners asking to register for a race after its registration closed." },
-  volunteer: { label: "Volunteer re-appeals", short: "Volunteers", description: "Volunteers whose application was rejected, asking the organisers to reconsider." },
-  "sponsor-offer": {
-    label: "Sponsor offers",
-    short: "Sponsors",
-    description: "Sponsorship offers and appeals from the sponsor portal. Approve, reject, or mark them as in discussion while you talk it through.",
-  },
+export const APPEAL_META: Record<AppealKind, { label: string; short: string; unit?: string; max?: number }> = {
+  profiles: { label: "Profile approvals", short: "Profiles" },
+  "runner-limit": { label: "Runner limit (50+)", short: "Runner limit", unit: "runners" },
+  "community-limit": { label: "Community limit (5+)", short: "Community limit", unit: "communities", max: 50 },
+  "member-limit": { label: "Member limit (100+)", short: "Member limit", unit: "members", max: 1000 },
+  "late-entry": { label: "Late entry", short: "Late entry" },
+  volunteer: { label: "Volunteer re-appeals", short: "Volunteers" },
+  "sponsor-offer": { label: "Sponsor offers", short: "Sponsors" },
+  "tourism-package": { label: "Tourism packages", short: "Tourism" },
 };
 
 /** The portal an appeal came from (the "From" filter). */
-export type AppealSourceKey = "runner" | "volunteer" | "team" | "school" | "company" | "community" | "sponsor";
+export type AppealSourceKey = "runner" | "volunteer" | "team" | "school" | "company" | "community" | "sponsor" | "tourism";
 
 export const APPEAL_SOURCES: { key: AppealSourceKey; label: string }[] = [
   { key: "runner", label: "Runner portal" },
@@ -42,6 +49,7 @@ export const APPEAL_SOURCES: { key: AppealSourceKey; label: string }[] = [
   { key: "company", label: "Company portal" },
   { key: "community", label: "Community owners" },
   { key: "sponsor", label: "Sponsor portal" },
+  { key: "tourism", label: "Tourism portal" },
 ];
 
 export const sourceLabel = (k: AppealSourceKey): string => APPEAL_SOURCES.find((s) => s.key === k)?.label ?? k;
@@ -75,7 +83,9 @@ export type AppealTarget =
   | { kind: "member-limit"; communityId: string }
   | { kind: "late-entry"; id: string }
   | { kind: "volunteer"; id: string }
-  | { kind: "sponsor-offer"; id: string };
+  | { kind: "sponsor-offer"; id: string }
+  // version: the package as staff saw it, so an approval never publishes a newer, unreviewed edit.
+  | { kind: "tourism-package"; id: string; version?: string };
 
 export interface AppealRow {
   key: string;
@@ -350,6 +360,51 @@ export function sponsorOfferRows(offers: ApiAdminSponsorOffer[]): AppealRow[] {
       target: { kind: "sponsor-offer", id: o.id },
       allowsNote: true,
       decisions: status === "IN_DISCUSSION" ? ["approve", "reject"] : ["approve", "discuss", "reject"],
+    };
+  });
+}
+
+const TOURISM_PKG_STATUS: Record<string, AppealStatus> = {
+  DRAFT: "PENDING",
+  PENDING: "PENDING",
+  APPROVED: "APPROVED",
+  REJECTED: "REJECTED",
+  HIDDEN: "REJECTED",
+};
+
+export function tourismPackageRows(packages: ApiTourismAdminPackage[]): AppealRow[] {
+  return packages.map((p) => {
+    const status = TOURISM_PKG_STATUS[p.status] ?? "PENDING";
+    return {
+      key: `tourism-package-${p.id}`,
+      kind: "tourism-package",
+      title: p.title,
+      applicant: "Tourism partner",
+      source: {
+        key: "tourism",
+        screen: "Listing and runner offers",
+        manageHref: "/admin/tourism",
+        manageLabel: "Open in Tourism",
+      },
+      contact: {
+        name: p.partner.contactName || p.partner.businessName,
+        email: p.partner.contactEmail || "",
+        phone: p.partner.contactPhone,
+      },
+      reason: p.summary,
+      details: pairs([
+        ["Partner", p.partner.businessName],
+        ["Location", p.partner.location],
+        ["Kind", p.kind],
+        ["Price", `₹${p.priceInr} / ${p.unitLabel}`],
+        ["Status", p.status],
+      ]),
+      status,
+      submittedAt: p.submittedAt ?? p.updatedAt,
+      decidedAt: p.reviewedAt ?? null,
+      note: p.adminNote,
+      target: { kind: "tourism-package", id: p.id, version: p.updatedAt },
+      allowsNote: "reject",
     };
   });
 }

@@ -1,50 +1,36 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { AdminSectionView } from "@/components/admin/AdminSectionView";
-import { TourismAdminView, type TourismAdminTab } from "@/components/admin/TourismAdminView";
-import { loadAdminSection } from "@/lib/admin/sectionData";
+import { TourismAdminView } from "@/components/admin/TourismAdminView";
 import { api } from "@/lib/api";
 import { authContext, requireUser } from "@/lib/auth/session";
 
-export const metadata: Metadata = { title: "Tourism | Admin | Rajgir Marathon" };
+export const metadata: Metadata = { title: "Tourism Packages | Admin | Rajgir Marathon" };
+
+/** Where the old tabbed page's ?tab= links now live: each job has its own sidebar page. */
+const MOVED: Record<string, string> = {
+  bookings: "/admin/bookings",
+  verification: "/admin/tourism/verification",
+  reviews: "/admin/tourism/reviews",
+  partners: "/admin/tourism/partners",
+};
 
 /**
- * Tourism marketplace for staff: review partner packages before they go public, and oversee every booking
- * (cancel, record refunds). The staff-only check is in admin/layout.tsx and enforced again by the API.
+ * Partner packages for staff: review them before they go public, correct, feature, hide or delete them.
+ * The staff-only check is in admin/layout.tsx and enforced again by the API.
  */
-export default async function AdminTourismPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const user = await requireUser("/admin/tourism");
+export default async function AdminTourismPackagesPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
+  if (tab && MOVED[tab]) redirect(MOVED[tab]);
+  await requireUser("/admin/tourism");
   const ctx = await authContext();
   if (!ctx) redirect("/login");
 
-  const { tab } = await searchParams;
-  const [packages, bookings, verifications, reviews, section] = await Promise.all([
-    api.tourism.adminPackages(ctx),
-    api.tourism.adminBookings(ctx),
-    api.tourism.adminPartners(ctx),
-    api.tourism.adminReviews(ctx),
-    loadAdminSection("tourism", ctx),
-  ]);
-  const tabs: TourismAdminTab[] = ["packages", "bookings", "verification", "reviews", "partners"];
-
+  const packages = await api.tourism.adminPackages(ctx);
   return (
     <TourismAdminView
-      initialTab={tabs.includes(tab as TourismAdminTab) ? (tab as TourismAdminTab) : "packages"}
+      section="packages"
       packages={packages.success ? (packages.data ?? []) : null}
-      bookings={bookings.success ? (bookings.data ?? []) : null}
-      verifications={verifications.success ? (verifications.data ?? []) : null}
-      reviews={reviews.success ? (reviews.data ?? []) : null}
-      partners={
-        <AdminSectionView
-          slug="tourism"
-          title="Partner applications"
-          description="Hotels, transport and guides who applied as tourism partners. Approve a partner before their packages can go live."
-          data={section.data}
-          failed={section.failed}
-          currentUserId={user.id}
-        />
-      }
-      error={!packages.success ? (packages.error ?? "Could not load packages.") : !bookings.success ? (bookings.error ?? "Could not load bookings.") : null}
+      error={packages.success ? null : (packages.error ?? "Could not load packages.")}
     />
   );
 }

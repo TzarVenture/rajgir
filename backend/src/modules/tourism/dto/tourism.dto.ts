@@ -116,7 +116,13 @@ export class CreateTourismPackageDto {
   cancellationPolicy!: string;
 }
 
-export class UpdateTourismPackageDto extends PartialType(CreateTourismPackageDto) {}
+export class UpdateTourismPackageDto extends PartialType(CreateTourismPackageDto) {
+  @ApiPropertyOptional({ description: 'updatedAt of the package as the editor last saw it; a newer save makes this one fail with 409.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  version?: string;
+}
 
 export class CreateTourismBookingDto {
   @ApiProperty()
@@ -193,6 +199,12 @@ export class ReviewTourismPackageDto {
   @IsString()
   @MaxLength(1000)
   note?: string;
+
+  @ApiPropertyOptional({ description: 'updatedAt of the package as the editor last saw it; a newer save makes this one fail with 409.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  version?: string;
 }
 
 export class FeatureTourismPackageDto {
@@ -268,10 +280,22 @@ export class AdminUpdateTourismPackageDto extends PartialType(CreateTourismPacka
   @MinLength(3)
   @MaxLength(500)
   reason!: string;
+
+  @ApiPropertyOptional({ description: 'updatedAt of the package as the editor last saw it; a newer save makes this one fail with 409.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  version?: string;
 }
 
 /** Staff correction of a booking: dates, rooms, guests, price (unpaid only) and guest details. */
 export class AdminEditTourismBookingDto {
+  @ApiPropertyOptional({ description: 'updatedAt of the booking as staff last saw it; a newer change makes this edit fail with 409.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  version?: string;
+
   @ApiPropertyOptional({ example: '2027-11-20' })
   @IsOptional()
   @Matches(DAY, { message: DAY_MESSAGE })

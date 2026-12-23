@@ -30,14 +30,14 @@ export const ADMIN_NAV: DashNavItem[] = [
   ]),
   // One inbox for every request that waits on the organisers, each labelled with the portal it came from.
   ...group("Appeals")([
-    ["appeals", "All Appeals", "checklist", "Every appeal waiting for a decision, from every portal, oldest first."],
-    ["appeals/profiles", "Profile Approvals", "check", "School and company profiles waiting for approval."],
-    ["appeals/runner-limit", "Runner Limit (50+)", "users", "Teams, schools and companies asking to register more than 50 runners."],
-    ["appeals/community-limit", "Community Limit (5+)", "community", "Teams, schools and companies asking to run more than 5 communities."],
-    ["appeals/member-limit", "Member Limit (100+)", "userplus", "Communities asking for more than 100 members."],
-    ["appeals/late-entry", "Late Entry", "flag", "Runners asking to register after a race closed."],
-    ["appeals/volunteer", "Volunteer Re-appeals", "heart", "Rejected volunteers asking to be reconsidered."],
-    ["appeals/sponsor-offer", "Sponsor Offers", "handshake", "Sponsorship offers and appeals waiting for a decision."],
+    ["appeals", "Appeals", "checklist", "Every appeal waiting for a decision, from every portal, oldest first."],
+    ["appeals/profiles", "Profile Approvals", "check", "School and company profiles waiting for approval.", true],
+    ["appeals/runner-limit", "Runner Limit (50+)", "users", "Teams, schools and companies asking to register more than 50 runners.", true],
+    ["appeals/community-limit", "Community Limit (5+)", "community", "Teams, schools and companies asking to run more than 5 communities.", true],
+    ["appeals/member-limit", "Member Limit (100+)", "userplus", "Communities asking for more than 100 members.", true],
+    ["appeals/late-entry", "Late Entry", "flag", "Runners asking to register after a race closed.", true],
+    ["appeals/volunteer", "Volunteer Re-appeals", "heart", "Rejected volunteers asking to be reconsidered.", true],
+    ["appeals/sponsor-offer", "Sponsor Offers", "handshake", "Sponsorship offers and appeals waiting for a decision.", true],
   ]),
   ...group("Participants")([
     ["registrations", "Runners", "registration", "Registrations, edits, bibs, kit check-ins and late-entry appeals."],
@@ -49,10 +49,18 @@ export const ADMIN_NAV: DashNavItem[] = [
     ["schools", "Schools", "school", "School accounts, student uploads and quota appeals."],
     ["corporates", "Corporates", "building", "Corporate accounts, employee registrations and quota appeals."],
   ]),
+  // One page per tourism job: packages, bookings (the only place bookings and refunds are handled), verification,
+  // reviews and partner applications.
+  ...group("Tourism")([
+    ["tourism", "Tourism Packages", "compass", "Review partner packages before they go live; correct, feature, hide or delete them."],
+    ["bookings", "Tourism Bookings", "bookings", "Every tourism booking: edit, cancel, record refunds, export, and booking/revenue analytics."],
+    ["tourism/verification", "Partner Verification", "shield", "Check partner documents before they get the verified badge."],
+    ["tourism/reviews", "Guest Reviews", "star", "Moderate guest reviews of tourism partners."],
+    ["tourism/partners", "Partner Applications", "userplus", "Hotels, transport and guides applying as tourism partners."],
+  ]),
   ...group("Partners & Commerce")([
     ["sponsors", "Sponsors", "handshake", "Sponsor accounts, offers, giveaways and deliverables."],
     ["vendors", "Vendors", "store", "Approve vendors, check FSSAI compliance and allocate stalls."],
-    ["tourism", "Tourism", "compass", "Review partner packages before they go live; oversee guest bookings and refunds."],
     ["events", "Race Categories", "flag", "Edit race categories, fees, capacity, images and dates."],
     ["payments", "Payments", "payment", "Payments ledger: every transaction, manual entries and refund status."],
     // Retired from sidebar (kept accessible so existing links never 404).

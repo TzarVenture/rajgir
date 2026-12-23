@@ -482,7 +482,7 @@ export class AdminService {
    */
   async appealsSummary() {
     const pendingQuota = { appealStatus: 'PENDING' as const };
-    const [schools, corporates, teams, corporateQuota, schoolQuota, communityLimit, memberLimit, lateEntry, volunteer, sponsorOffers] = await Promise.all([
+    const [schools, corporates, teams, corporateQuota, schoolQuota, communityLimit, memberLimit, lateEntry, volunteer, sponsorOffers, tourismPackages] = await Promise.all([
       this.prisma.schoolProfile.count({ where: { status: 'pending' } }),
       this.prisma.corporateProfile.count({ where: { status: 'pending' } }),
       this.prisma.teamProfile.count({ where: pendingQuota }),
@@ -493,8 +493,18 @@ export class AdminService {
       this.prisma.runnerLateAppeal.count({ where: { status: 'PENDING' } }),
       this.prisma.volunteer.count({ where: { status: 'pending', reappealCount: { gt: 0 } } }),
       this.prisma.sponsorOffer.count({ where: { status: { in: [...OPEN_SPONSOR_OFFER] } } }),
+      this.prisma.tourismPackage.count({ where: { status: { in: ['DRAFT', 'PENDING'] } } }),
     ]);
-    const counts = { profiles: schools + corporates, runnerLimit: teams + corporateQuota + schoolQuota, communityLimit, memberLimit, lateEntry, volunteer, sponsorOffers };
+    const counts = {
+      profiles: schools + corporates,
+      runnerLimit: teams + corporateQuota + schoolQuota,
+      communityLimit,
+      memberLimit,
+      lateEntry,
+      volunteer,
+      sponsorOffers,
+      tourismPackages,
+    };
     return { ...counts, total: Object.values(counts).reduce((a, b) => a + b, 0) };
   }
 

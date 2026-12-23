@@ -168,6 +168,8 @@ export function BookingEditDialog({ booking, onClose, onDone }: { booking: ApiTo
     if (f.guestPhone.trim() !== booking.guestPhone) payload.guestPhone = f.guestPhone.trim();
     if (f.specialRequests.trim() !== (booking.specialRequests ?? "")) payload.specialRequests = f.specialRequests.trim();
     if (Object.keys(payload).length === 1) return setError("Nothing changed.");
+    // Sent along so the API refuses the edit if the guest, partner or another staff member changed the booking meanwhile.
+    if (booking.updatedAt) payload.version = booking.updatedAt;
     setBusy(true);
     const res = await adminEditTourismBookingAction(booking.id, payload);
     setBusy(false);

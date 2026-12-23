@@ -35,6 +35,7 @@ const COUNT_KEY: Record<AppealKind, keyof ApiAppealsSummary> = {
   "late-entry": "lateEntry",
   volunteer: "volunteer",
   "sponsor-offer": "sponsorOffers",
+  "tourism-package": "tourismPackages",
 };
 
 const STATUS_TONE: Record<AppealStatus, BadgeTone> = { PENDING: "warning", IN_DISCUSSION: "info", APPROVED: "success", REJECTED: "error", USED: "neutral" };
@@ -97,11 +98,6 @@ export function AppealsView({ view, rows, status, counts, error }: Props) {
     <div className="space-y-5">
       <div>
         <h1 className="font-barlow text-2xl font-bold text-charcoal-900 sm:text-3xl">{meta ? meta.label : "Appeals"}</h1>
-        <p className="mt-1 max-w-3xl text-sm text-charcoal-600">
-          {meta
-            ? meta.description
-            : "Everything runners, volunteers, teams, schools, companies, community owners and sponsors are waiting on you for, oldest first. Each item shows the portal it came from. Open a queue to see decided items too."}
-        </p>
       </div>
 
       <nav aria-label="Appeal queues" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
@@ -129,23 +125,15 @@ export function AppealsView({ view, rows, status, counts, error }: Props) {
         })}
       </nav>
 
-      {view === "all" && counts ? (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7">
+      {counts ? (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {APPEAL_KINDS.map((k) => {
             const n = countOf(counts, k);
             return (
-              <li key={k}>
-                <Link
-                  href={viewHref(k)}
-                  className="group flex h-full flex-col rounded-xl border border-charcoal-200 bg-white p-4 transition hover:border-charcoal-400 hover:shadow-sm"
-                >
-                  <span className="text-sm font-semibold text-charcoal-700">{APPEAL_META[k].label}</span>
-                  <span className={`mt-1 font-barlow text-3xl font-bold tabular-nums ${n ? "text-brand-red-dark" : "text-charcoal-400"}`}>{n ?? "-"}</span>
-                  <span className="text-xs text-charcoal-500">waiting</span>
-                  <span className="mt-auto inline-flex items-center gap-1 pt-3 text-xs font-semibold text-charcoal-700 group-hover:text-charcoal-900">
-                    Open queue <LuArrowRight className="h-3.5 w-3.5" aria-hidden />
-                  </span>
-                </Link>
+              <li key={k} className="flex h-full flex-col rounded-xl border border-charcoal-200 bg-white p-4">
+                <span className="text-sm font-semibold text-charcoal-700">{APPEAL_META[k].label}</span>
+                <span className={`mt-1 font-barlow text-3xl font-bold tabular-nums ${n ? "text-brand-red-dark" : "text-charcoal-400"}`}>{n ?? "-"}</span>
+                <span className="text-xs text-charcoal-500">waiting</span>
               </li>
             );
           })}
@@ -363,6 +351,10 @@ function explain(row: AppealRow, decision: AppealDecisionKind): string {
         : approve
           ? "The offer is approved and locked. The sponsor is told."
           : "The offer is rejected. The sponsor is told and can edit it to send it back for review.";
+    case "tourism-package":
+      return approve
+        ? "The package is approved and published live on the Tourism page."
+        : "The package is sent back to the tourism partner with your note.";
     default:
       return approve ? `The limit goes from ${row.current} to the number below.` : `The limit stays at ${row.current}. They can ask again.`;
   }
@@ -404,6 +396,9 @@ function DecisionDialog({ row, decision, onClose }: { row: AppealRow; decision: 
         break;
       case "sponsor-offer":
         d = { ...t, decision, note };
+        break;
+      case "tourism-package":
+        d = { ...t, decision: yesNo, note };
         break;
       default:
         d = { ...t, decision: yesNo, amount: n, note };

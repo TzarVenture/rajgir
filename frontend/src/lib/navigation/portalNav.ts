@@ -23,6 +23,8 @@ export interface PortalNav {
 }
 
 const NOTIFICATIONS: PortalNavItem = { href: "/dashboard/notifications", label: "Notifications", icon: "bell" };
+const MY_BOOKINGS: PortalNavItem = { href: "/dashboard/bookings", label: "My bookings", icon: "bookings" };
+const MY_PAYMENTS: PortalNavItem = { href: "/dashboard/payments", label: "Booking payments", icon: "payment" };
 const COMMUNITIES: PortalNavItem = { href: "/dashboard/communities", label: "Communities", icon: "community" };
 const NEW_COMMUNITY: PortalNavItem = { href: "/dashboard/communities/new", label: "Create community", icon: "userplus" };
 const HOME: PortalNavItem = { href: "/", label: "Marathon home", icon: "home" };
@@ -60,6 +62,8 @@ export function portalNavForRole(role: string): PortalNav {
               { href: "/dashboard/runner/training", label: "Training plan", icon: "training" },
               { href: "/dashboard/runner/medical", label: "Medical profile", icon: "medical" },
               { href: "/dashboard/runner/invoice", label: "Invoice and certificate", icon: "invoice" },
+              MY_BOOKINGS,
+              MY_PAYMENTS,
               COMMUNITIES,
             ],
           },
@@ -80,6 +84,8 @@ export function portalNavForRole(role: string): PortalNav {
               { href: "/dashboard/volunteer/checklist", label: "Station checklist", icon: "checklist" },
               { href: "/dashboard/volunteer/incidents", label: "Incident desk", icon: "incidents" },
               { href: "/dashboard/volunteer/sop", label: "Field manual", icon: "sop" },
+              MY_BOOKINGS,
+              MY_PAYMENTS,
             ],
           },
         ],
@@ -101,6 +107,8 @@ export function portalNavForRole(role: string): PortalNav {
               { href: "/dashboard/influencer/pass", label: "Media pass", icon: "pass" },
               { href: "/dashboard/influencer/deliverables", label: "Deliverables", icon: "deliverables" },
               { href: "/dashboard/influencer/brand-kit", label: "Brand kit and promo code", icon: "brand" },
+              MY_BOOKINGS,
+              MY_PAYMENTS,
             ],
           },
         ],
@@ -120,6 +128,8 @@ export function portalNavForRole(role: string): PortalNav {
             items: [
               { href: "/dashboard/team", label: "Overview", icon: "overview" },
               { href: "/dashboard/team/roster", label: "Squad roster", icon: "users" },
+              MY_BOOKINGS,
+              MY_PAYMENTS,
               COMMUNITIES,
               NEW_COMMUNITY,
             ],
@@ -138,6 +148,8 @@ export function portalNavForRole(role: string): PortalNav {
               { href: "/dashboard/corporate", label: "Overview", icon: "overview" },
               { href: "/dashboard/corporate/roster", label: "Employee roster", icon: "users" },
               { href: "/dashboard/corporate/billing", label: "GST and billing", icon: "invoice" },
+              MY_BOOKINGS,
+              MY_PAYMENTS,
               COMMUNITIES,
               NEW_COMMUNITY,
             ],
@@ -156,6 +168,8 @@ export function portalNavForRole(role: string): PortalNav {
               { href: "/dashboard/school", label: "Overview", icon: "overview" },
               { href: "/dashboard/school/roster", label: "Student roster", icon: "users" },
               { href: "/dashboard/school/compliance", label: "Consent and compliance", icon: "checklist" },
+              MY_BOOKINGS,
+              MY_PAYMENTS,
               COMMUNITIES,
               NEW_COMMUNITY,
             ],
@@ -173,6 +187,8 @@ export function portalNavForRole(role: string): PortalNav {
             items: [
               { href: "/dashboard/sponsor", label: "Overview", icon: "overview" },
               { href: "/dashboard/sponsor/deliverables", label: "Offers and giveaways", icon: "deliverables" },
+              MY_BOOKINGS,
+              MY_PAYMENTS,
             ],
           },
         ],
@@ -191,6 +207,8 @@ export function portalNavForRole(role: string): PortalNav {
               { href: "/dashboard/vendor/stall", label: "My stall and move-in", icon: "flag" },
               { href: "/dashboard/vendor/compliance", label: "Food-safety compliance", icon: "checklist" },
               { href: "/dashboard/vendor/payments", label: "Payments and receipts", icon: "invoice" },
+              MY_BOOKINGS,
+              MY_PAYMENTS,
             ],
           },
         ],
@@ -205,12 +223,14 @@ export function portalNavForRole(role: string): PortalNav {
             label: "Listings",
             items: [
               { href: "/dashboard/tourism", label: "Overview", icon: "overview" },
-              { href: "/dashboard/tourism/offers", label: "Listing and runner offers", icon: "hotel" },
+              { href: "/dashboard/tourism/packages", label: "Packages and listings", icon: "hotel" },
+              { href: "/dashboard/tourism/bookings", label: "Bookings", icon: "bookings" },
+              { href: "/dashboard/tourism/payments", label: "Payments", icon: "payment" },
               { href: "/dashboard/tourism/reviews", label: "Guest reviews", icon: "star" },
             ],
           },
         ],
-        menu: accountMenu("/dashboard/tourism", "Partner profile", "Hospitality desk"),
+        menu: accountMenu("/dashboard/tourism", "Partner profile", "Hospitality desk", MY_BOOKINGS, MY_PAYMENTS),
       };
     default:
       return {
@@ -222,6 +242,8 @@ export function portalNavForRole(role: string): PortalNav {
             items: [
               { href: "/dashboard", label: "Overview", icon: "overview" },
               { href: registerPathForRole(role), label: "My registration", icon: "registration" },
+              MY_BOOKINGS,
+              MY_PAYMENTS,
             ],
           },
         ],

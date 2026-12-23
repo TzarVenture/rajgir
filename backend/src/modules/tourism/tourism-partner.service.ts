@@ -41,7 +41,8 @@ export class TourismPartnerService {
 
   private notifyAdmins(title: string, message: string) {
     if (!this.notifications) return Promise.resolve();
-    return this.notifications.notifyAdmins({ category: 'APPROVAL', title, message, href: '/admin/tourism' }).then(() => undefined);
+    // Only verification requests notify staff from here, so they open the verification page.
+    return this.notifications.notifyAdmins({ category: 'APPROVAL', title, message, href: '/admin/tourism/verification' }).then(() => undefined);
   }
 
   private async audit(actor: TourismActor, action: string, summary: string, targetId: string) {
@@ -113,7 +114,7 @@ export class TourismPartnerService {
       throw e;
     }
     if (p.verifiedAt || p.verificationRequestedAt) {
-      await this.notifyAdmins(`Verification document added: ${p.businessName}`, 'A tourism partner uploaded a new document. Check it in Tourism → Partners.');
+      await this.notifyAdmins(`Verification document added: ${p.businessName}`, 'A tourism partner uploaded a new document. Check it in Tourism → Partner Verification.');
     }
     return this.getDetails(userId);
   }

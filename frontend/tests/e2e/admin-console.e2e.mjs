@@ -323,7 +323,7 @@ describe("cleaned-up sections", () => {
 
   it("hotels and tourism are different lists", async () => {
     const hotels = text((await staff.visit("/admin/hotels")).html);
-    const tourism = text((await staff.visit("/admin/tourism")).html);
+    const tourism = text((await staff.visit("/admin/tourism/partners")).html);
     assert.match(hotels, /Rajgir Residency/);
     assert.doesNotMatch(hotels, /Gaya Cabs/);
     assert.match(tourism, /Gaya Cabs/);

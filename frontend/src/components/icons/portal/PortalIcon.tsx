@@ -197,6 +197,26 @@ const GLYPHS = {
       <path className={A} d="M6.5 15.5v-3a1.5 1.5 0 0 1 1.5-1.5h2.5a1.5 1.5 0 0 1 1.5 1.5v3" />
     </>
   ),
+  bookings: (
+    <>
+      <rect x="4" y="5.5" width="16" height="14.5" rx="2.5" />
+      <path d="M8 3.5v3.5M16 3.5v3.5M4 10h16" />
+      <path className={A} d="M9 15l2 2 4-4" />
+    </>
+  ),
+  payment: (
+    <>
+      <rect x="3.5" y="5.5" width="17" height="13" rx="2.2" />
+      <path d="M3.5 10h17" />
+      <path className={A} d="M7.5 14.5h4" />
+    </>
+  ),
+  star: (
+    <>
+      <path d="M12 3.8l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z" />
+      <circle className={F} cx="12" cy="12" r="1.1" />
+    </>
+  ),
   sos: (
     <>
       <circle cx="12" cy="12" r="8.5" />

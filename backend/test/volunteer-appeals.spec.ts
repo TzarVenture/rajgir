@@ -146,6 +146,7 @@ describe('admin appeals: volunteer queue and counts', () => {
       runnerLateAppeal: { count: async () => 1 },
       volunteer: { count: async (a: any) => ((volunteerWhere = a.where), 2) },
       sponsorOffer: { count: async (a: any) => ((offerWhere = a.where), 3) },
+      tourismPackage: zero,
     } as any);
     const s = await admin.appealsSummary();
     assert.equal(s.volunteer, 2);

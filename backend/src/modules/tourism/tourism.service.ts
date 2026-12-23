@@ -95,6 +95,8 @@ const OPEN_STATUSES: string[] = [BOOKING_STATUS.REQUESTED, BOOKING_STATUS.AWAITI
  * The tourism marketplace: partners publish packages, staff review them, guests book, partners accept, guests pay
  * (TourismPaymentsService), and staff oversee cancellations and refunds.
  */
+const STALE_PACKAGE = 'This package was changed by someone else after you opened it. Reload to see the latest version, then try again.';
+
 @Injectable()
 export class TourismService {
   constructor(
@@ -203,7 +205,9 @@ export class TourismService {
 
   private notifyAdmins(title: string, message: string, category: 'APPROVAL' | 'PAYMENT' | 'SYSTEM' = 'APPROVAL') {
     if (!this.notifications) return Promise.resolve();
-    return this.notifications.notifyAdmins({ category, title, message, href: '/admin/tourism' }).then(() => undefined);
+    // Money matters are handled in the Bookings section; everything else is package review.
+    const href = category === 'PAYMENT' ? '/admin/bookings' : '/admin/tourism';
+    return this.notifications.notifyAdmins({ category, title, message, href }).then(() => undefined);
   }
 
   /** Where a package is visible to the public: approved, partner approved and active, not finished yet. */
@@ -337,6 +341,91 @@ export class TourismService {
     };
   }
 
+  /**
+   * Rejects a save made from an out-of-date screen: `version` is the updatedAt the editor loaded, and someone
+   * (the partner, another staff member, a review) saved the row after that. Callers without a version skip this.
+   */
+  private static assertVersion(current: Date, version: string | undefined, what: 'package' | 'booking' = 'package') {
+    if (version === undefined) return;
+    if (Date.parse(version) !== current.getTime()) {
+      throw new ConflictException(`This ${what} was changed by someone else after you opened it. Reload to see the latest version, then try again.`);
+    }
+  }
+
+  /** Writes a package only if nobody saved it since `pkg` was read (compare-and-set on updatedAt). */
+  private static async writePackage(db: Prisma.TransactionClient, pkg: TourismPackage, data: Prisma.TourismPackageUpdateManyMutationInput) {
+    const res = await db.tourismPackage.updateMany({ where: { id: pkg.id, updatedAt: pkg.updatedAt }, data });
+    if (res.count === 0) throw new ConflictException(STALE_PACKAGE);
+    const fresh = await db.tourismPackage.findUnique({ where: { id: pkg.id } });
+    if (!fresh) throw new NotFoundException('Package not found.');
+    return fresh;
+  }
+
+  /**
+   * A package edit must not strand guests who already booked. Fewer rooms/places than paid or accepted guests hold
+   * on some day, or dates that leave an open booking outside the new window, are refused with the clashing bookings.
+   * Must run inside a transaction that holds the package lock.
+   */
+  private static async assertFitsBookings(tx: Prisma.TransactionClient, pkg: TourismPackage, next: PackageInput) {
+    const from = parseDay(next.availableFrom)!;
+    const to = parseDay(next.availableTo)!;
+    const lowered = next.capacityPerDay < pkg.capacityPerDay;
+    const narrowed = from > pkg.availableFrom || to < pkg.availableTo;
+    if (!lowered && !narrowed) return;
+
+    const now = new Date();
+    const today = todayInIndia();
+    const rows = await tx.tourismBooking.findMany({
+      where: { packageId: pkg.id, status: { in: [...OPEN_STATUSES, BOOKING_STATUS.CHECKED_IN] }, endDate: { gt: today } },
+      select: { reference: true, status: true, startDate: true, endDate: true, units: true, respondBy: true, payBy: true },
+    });
+    const open = rows.filter((b) => holdsCapacity(b, now));
+
+    if (narrowed) {
+      const outside = open.filter((b) => {
+        const days = eachDay(b.startDate > today ? b.startDate : today, b.endDate);
+        return days.some((d) => d < from || d > to);
+      });
+      if (outside.length) {
+        throw new ConflictException(
+          `These bookings fall outside the new dates: ${TourismService.refs(outside)}. Keep the dates that cover them, or cancel those bookings first.`,
+        );
+      }
+    }
+    if (lowered) {
+      const committed = open.filter((b) => holdsCapacity(b, now, true));
+      if (!committed.length) return;
+      const last = committed.reduce((m, b) => (b.endDate > m ? b.endDate : m), today);
+      const over = eachDay(today, last).find((d) => committed.reduce((n, b) => (b.startDate <= d && d < b.endDate ? n + b.units : n), 0) > next.capacityPerDay);
+      const full = over ? dayKey(over) : null;
+      if (full) {
+        const clash = committed.filter((b) => dayKey(b.startDate) <= full && full < dayKey(b.endDate));
+        throw new ConflictException(
+          `Guests already hold more than ${next.capacityPerDay} on ${full} (${TourismService.refs(clash)}). Keep at least that many, or cancel bookings first.`,
+        );
+      }
+    }
+  }
+
+  private static refs(rows: { reference: string }[]) {
+    const shown = rows.slice(0, 5).map((b) => b.reference).join(', ');
+    return rows.length > 5 ? `${shown} and ${rows.length - 5} more` : shown;
+  }
+
+  /** One partner cannot list the same thing twice: same kind and same title (ignoring case and spaces). */
+  private async assertNotDuplicate(partnerId: string, input: PackageInput, exceptId?: string) {
+    const same = await this.prisma.tourismPackage.findFirst({
+      where: {
+        partnerId,
+        kind: input.kind,
+        title: { equals: input.title, mode: 'insensitive' },
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (same) throw new ConflictException(`You already have a package called "${input.title}". Edit that one instead, or use a different title.`);
+  }
+
   private static dataOf(input: PackageInput) {
     return { ...input, availableFrom: parseDay(input.availableFrom)!, availableTo: parseDay(input.availableTo)! };
   }
@@ -371,6 +460,7 @@ export class TourismService {
     if (problem) throw new BadRequestException(problem);
     const count = await this.prisma.tourismPackage.count({ where: { partnerId: profile.id } });
     if (count >= 50) throw new BadRequestException('You can have at most 50 packages. Delete old drafts first.');
+    await this.assertNotDuplicate(profile.id, input);
     const created = await this.prisma.tourismPackage.create({ data: { partnerId: profile.id, status: PACKAGE_STATUS.DRAFT, ...TourismService.dataOf(input) } });
     return packageOwnerView(created);
   }
@@ -381,19 +471,25 @@ export class TourismService {
    */
   async updatePackage(userId: string, id: string, dto: UpdateTourismPackageDto) {
     const { profile, pkg } = await this.ownPackage(userId, id);
+    const { version, ...fields } = dto;
+    TourismService.assertVersion(pkg.updatedAt, version);
     const before = TourismService.inputOf(pkg);
-    const merged = TourismService.clean({ ...before, ...(dto as Partial<PackageInput>) });
+    const merged = TourismService.clean({ ...before, ...(fields as Partial<PackageInput>) });
     const problem = packageProblem(merged);
     if (problem) throw new BadRequestException(problem);
+    if (merged.title.toLowerCase() !== before.title.toLowerCase() || merged.kind !== before.kind) {
+      await this.assertNotDuplicate(profile.id, merged, id);
+    }
 
     const changed = REVIEWED_FIELDS.some((f) => JSON.stringify(merged[f]) !== JSON.stringify(before[f]));
     const backToReview = changed && pkg.status === PACKAGE_STATUS.APPROVED;
-    const updated = await this.prisma.tourismPackage.update({
-      where: { id },
-      data: {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await lockPackage(tx, id);
+      await TourismService.assertFitsBookings(tx, pkg, merged);
+      return TourismService.writePackage(tx, pkg, {
         ...TourismService.dataOf(merged),
-        ...(backToReview ? { status: PACKAGE_STATUS.PENDING, submittedAt: new Date(), adminNote: null } : {}),
-      },
+        ...(backToReview ? { status: PACKAGE_STATUS.PENDING, submittedAt: new Date(), adminNote: null, featured: false } : {}),
+      });
     });
     if (backToReview) {
       await this.notifyAdmins(`Tourism package changed: ${updated.title}`, `${profile.businessName} edited a live package; it is hidden until you approve it again.`);
@@ -438,7 +534,7 @@ export class TourismService {
   }
 
   async setPackagePhoto(userId: string, id: string, file: { buffer?: Buffer } | undefined) {
-    const { pkg } = await this.ownPackage(userId, id);
+    const { profile, pkg } = await this.ownPackage(userId, id);
     if (!this.storage.configured) throw new ServiceUnavailableException('Photo upload is not set up yet. Please try again later.');
     if (!file?.buffer || file.buffer.length === 0) throw new BadRequestException('Choose a photo to upload.');
     if (file.buffer.length > MAX_PACKAGE_PHOTO_BYTES) throw new BadRequestException('The photo must be 3 MB or smaller.');
@@ -447,23 +543,36 @@ export class TourismService {
 
     const key = `tourism/${pkg.partnerId}/${randomUUID()}.${image.ext}`;
     await this.storage.put('public', key, file.buffer, image.contentType);
+    const backToReview = pkg.status === PACKAGE_STATUS.APPROVED;
     try {
-      await this.prisma.tourismPackage.update({ where: { id }, data: { imageKey: key } });
+      await this.prisma.tourismPackage.update({ where: { id }, data: { imageKey: key, ...(backToReview ? TourismService.REREVIEW() : {}) } });
     } catch (e) {
       await this.storage.delete('public', key);
       throw e;
     }
     if (pkg.imageKey) await this.storage.delete('public', pkg.imageKey);
-    return { imageUrl: publicFileUrl(key) };
+    if (backToReview) await this.photoChanged(profile.businessName, pkg.title);
+    return { imageUrl: publicFileUrl(key), backToReview };
   }
 
   async removePackagePhoto(userId: string, id: string) {
-    const { pkg } = await this.ownPackage(userId, id);
+    const { profile, pkg } = await this.ownPackage(userId, id);
+    const backToReview = Boolean(pkg.imageKey) && pkg.status === PACKAGE_STATUS.APPROVED;
     if (pkg.imageKey) {
-      await this.prisma.tourismPackage.update({ where: { id }, data: { imageKey: null } });
+      await this.prisma.tourismPackage.update({ where: { id }, data: { imageKey: null, ...(backToReview ? TourismService.REREVIEW() : {}) } });
       await this.storage.delete('public', pkg.imageKey);
     }
-    return { imageUrl: null };
+    if (backToReview) await this.photoChanged(profile.businessName, pkg.title);
+    return { imageUrl: null, backToReview };
+  }
+
+  /** What a live package goes back to when guests would see something staff have not checked. */
+  private static REREVIEW() {
+    return { status: PACKAGE_STATUS.PENDING, submittedAt: new Date(), adminNote: null, featured: false };
+  }
+
+  private photoChanged(businessName: string, title: string) {
+    return this.notifyAdmins(`Tourism package changed: ${title}`, `${businessName} changed the photo of a live package; it is hidden until you approve it again.`);
   }
 
   // ================================================================ guest: bookings
@@ -499,17 +608,41 @@ export class TourismService {
     const q = quoted.quote;
 
     const now = new Date();
-    const open = await this.prisma.tourismBooking.findMany({
-      where: { userId, status: { in: [BOOKING_STATUS.REQUESTED, BOOKING_STATUS.AWAITING_PAYMENT] } },
-      select: { status: true, startDate: true, endDate: true, units: true, respondBy: true, payBy: true },
-    });
-    if (open.filter((b) => holdsCapacity(b, now)).length >= MAX_OPEN_REQUESTS_PER_GUEST) {
-      throw new BadRequestException(`You already have ${MAX_OPEN_REQUESTS_PER_GUEST} open requests. Wait for answers or cancel one first.`);
-    }
-
     const respondBy = new Date(Math.min(now.getTime() + RESPOND_HOURS * 3_600_000, istInstant(q.startDate).getTime()));
     const booking = await this.prisma.$transaction(async (tx) => {
+      // Lock order is always guest, then package. The guest lock makes the open-request limit hold for parallel requests.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+      const open = await tx.tourismBooking.findMany({
+        where: { userId, status: { in: [BOOKING_STATUS.REQUESTED, BOOKING_STATUS.AWAITING_PAYMENT] } },
+        select: { status: true, startDate: true, endDate: true, units: true, respondBy: true, payBy: true },
+      });
+      if (open.filter((b) => holdsCapacity(b, now)).length >= MAX_OPEN_REQUESTS_PER_GUEST) {
+        throw new BadRequestException(`You already have ${MAX_OPEN_REQUESTS_PER_GUEST} open requests. Wait for answers or cancel one first.`);
+      }
       await lockPackage(tx, pkg.id);
+      // The partner or staff may have saved the package since the guest's quote: book only what is live right now.
+      const current = await tx.tourismPackage.findFirst({ where: { id: pkg.id, ...this.publicWhere(today) }, select: { updatedAt: true } });
+      if (!current) throw new NotFoundException('This offer is not available.');
+      if (current.updatedAt.getTime() !== pkg.updatedAt.getTime()) {
+        throw new ConflictException('This offer was just updated by the partner or the organisers. Reload the page to see the latest price and dates.');
+      }
+      const samePackage = await tx.tourismBooking.findMany({
+        where: {
+          userId,
+          packageId: pkg.id,
+          status: { in: [BOOKING_STATUS.REQUESTED, BOOKING_STATUS.AWAITING_PAYMENT, BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.CHECKED_IN] },
+        },
+        select: { reference: true, status: true, startDate: true, endDate: true, units: true, respondBy: true, payBy: true },
+        orderBy: { createdAt: 'desc' },
+      });
+      const existing = samePackage.find(
+        (b) => b.status === BOOKING_STATUS.CONFIRMED || b.status === BOOKING_STATUS.CHECKED_IN || holdsCapacity(b, now),
+      );
+      if (existing) {
+        throw new ConflictException(
+          `You already have an active booking (${existing.reference}) for this package. Manage or cancel it in My bookings before booking it again.`,
+        );
+      }
       const holding = await holdingBookings(tx, pkg.id, q.startDate, q.endDate, now);
       const full = firstFullDay(q.days, pkg.capacityPerDay, holding, q.units);
       if (full) throw new ConflictException(`Not enough ${pkg.kind === 'STAY' ? 'rooms' : 'places'} left on ${full}. Try other dates or fewer ${pkg.kind === 'STAY' ? 'rooms' : 'places'}.`);
@@ -705,7 +838,16 @@ export class TourismService {
     const { b } = await this.partnerBooking(userId, id);
     if (b.status !== BOOKING_STATUS.CONFIRMED) throw new BadRequestException('Only confirmed bookings can be checked in or marked as no-show.');
     if (b.startDate > todayInIndia()) throw new BadRequestException('You can do this from the start date of the booking.');
-    await this.prisma.tourismBooking.update({ where: { id: b.id }, data: { status: outcome } });
+    const moved = await this.prisma.tourismBooking.updateMany({ where: { id: b.id, status: BOOKING_STATUS.CONFIRMED }, data: { status: outcome } });
+    if (moved.count === 0) throw new ConflictException('This booking changed meanwhile. Refresh and try again.');
+    if (outcome === BOOKING_STATUS.NO_SHOW) {
+      await this.notifyUser(
+        b.userId,
+        `Booking ${b.reference} marked as no-show`,
+        `${b.partnerName} recorded that you did not arrive for "${b.packageTitle}". If this is wrong, contact the organisers.`,
+        '/trips',
+      );
+    }
     return { success: true };
   }
 
@@ -745,27 +887,43 @@ export class TourismService {
     }));
   }
 
-  async reviewPackage(actor: TourismActor, id: string, decision: PackageDecision, note?: string) {
+  async reviewPackage(actor: TourismActor, id: string, decision: PackageDecision, note?: string, version?: string) {
     const pkg = await this.prisma.tourismPackage.findUnique({ where: { id }, include: { partner: true } });
     if (!pkg) throw new NotFoundException('Package not found.');
+    // Approving must approve exactly what staff looked at, not a newer edit the partner saved meanwhile.
+    TourismService.assertVersion(pkg.updatedAt, version);
     const reason = note?.trim() || null;
 
     let status: string;
     if (decision === 'approve') {
-      if (pkg.status !== PACKAGE_STATUS.PENDING && pkg.status !== PACKAGE_STATUS.HIDDEN) throw new BadRequestException('Only pending or hidden packages can be approved.');
+      if (
+        pkg.status !== PACKAGE_STATUS.DRAFT &&
+        pkg.status !== PACKAGE_STATUS.PENDING &&
+        pkg.status !== PACKAGE_STATUS.HIDDEN &&
+        pkg.status !== PACKAGE_STATUS.REJECTED
+      ) {
+        throw new BadRequestException('Only draft, pending, hidden, or rejected packages can be approved.');
+      }
       if (pkg.partner.status !== 'approved') throw new BadRequestException('Approve the tourism partner first.');
       status = PACKAGE_STATUS.APPROVED;
     } else {
       if (!reason) throw new BadRequestException('Tell the partner why (it is shown to them).');
-      if (decision === 'reject' && pkg.status !== PACKAGE_STATUS.PENDING) throw new BadRequestException('Only pending packages can be rejected.');
+      if (decision === 'reject' && pkg.status !== PACKAGE_STATUS.PENDING && pkg.status !== PACKAGE_STATUS.DRAFT) {
+        throw new BadRequestException('Only draft or pending packages can be rejected.');
+      }
       if (decision === 'hide' && pkg.status !== PACKAGE_STATUS.APPROVED) throw new BadRequestException('Only live packages can be hidden.');
       status = decision === 'reject' ? PACKAGE_STATUS.REJECTED : PACKAGE_STATUS.HIDDEN;
     }
 
-    const updated = await this.prisma.tourismPackage.update({
-      where: { id },
-      data: { status, adminNote: reason, reviewedAt: new Date(), reviewedById: actor.id, ...(status === PACKAGE_STATUS.APPROVED ? {} : { featured: false }) },
-    });
+    const updated = await this.prisma.$transaction((tx) =>
+      TourismService.writePackage(tx, pkg, {
+        status,
+        adminNote: reason,
+        reviewedAt: new Date(),
+        reviewedById: actor.id,
+        ...(status === PACKAGE_STATUS.APPROVED ? {} : { featured: false }),
+      }),
+    );
     await this.audit(actor, `TOURISM_PACKAGE_${status}`, `${status} tourism package "${pkg.title}" of ${pkg.partner.businessName}${reason ? `: ${reason}` : ''}`, id);
     const words = status === PACKAGE_STATUS.APPROVED ? 'is now live on the website' : status === PACKAGE_STATUS.REJECTED ? 'was not approved' : 'was taken off the website';
     await this.notifyUser(pkg.partner.userId, `Package ${words}: ${pkg.title}`, reason ?? 'Guests can now find and book it on the Tourism page.', '/dashboard/tourism/packages', 'APPROVAL');
@@ -784,7 +942,7 @@ export class TourismService {
   async adminDeletePackage(actor: TourismActor, id: string) {
     const pkg = await this.prisma.tourismPackage.findUnique({
       where: { id },
-      include: { partner: { select: { businessName: true } } },
+      include: { partner: { select: { businessName: true, userId: true } } },
     });
     if (!pkg) throw new NotFoundException('Package not found.');
     const activeBookings = await this.prisma.tourismBooking.count({
@@ -796,6 +954,7 @@ export class TourismService {
     await this.prisma.tourismPackage.delete({ where: { id } });
     if (pkg.imageKey) await this.storage.delete('public', pkg.imageKey);
     await this.audit(actor, 'DELETE_TOURISM_PACKAGE', `Deleted package "${pkg.title}" (${pkg.partner.businessName})`, id);
+    await this.notifyUser(pkg.partner.userId, `Package removed: ${pkg.title}`, 'The organisers removed this package from your account. Contact them if you have questions.', '/dashboard/tourism/packages', 'APPROVAL');
     return { success: true };
   }
 
@@ -858,8 +1017,9 @@ export class TourismService {
     const reason = requireReason(dto.reason);
     const pkg = await this.prisma.tourismPackage.findUnique({ where: { id }, include: { partner: { select: { userId: true, businessName: true } } } });
     if (!pkg) throw new NotFoundException('Package not found.');
-    const { reason: _reason, ...fields } = dto;
+    const { reason: _reason, version, ...fields } = dto;
     void _reason;
+    TourismService.assertVersion(pkg.updatedAt, version);
     const before = TourismService.inputOf(pkg);
     const merged = TourismService.clean({ ...before, ...(fields as Partial<PackageInput>), capacityPerDay: fields.capacityPerDay ?? pkg.capacityPerDay });
     const problem = packageProblem(merged);
@@ -867,11 +1027,38 @@ export class TourismService {
     const changed = (Object.keys(merged) as (keyof PackageInput)[]).filter((k) => JSON.stringify(merged[k]) !== JSON.stringify(before[k]));
     if (!changed.length) throw new BadRequestException('Nothing changed.');
 
-    const updated = await this.prisma.tourismPackage.update({ where: { id }, data: TourismService.dataOf(merged) });
+    if (merged.title.toLowerCase() !== before.title.toLowerCase() || merged.kind !== before.kind) {
+      await this.assertNotDuplicate(pkg.partnerId, merged, id);
+    }
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await lockPackage(tx, id);
+      await TourismService.assertFitsBookings(tx, pkg, merged);
+      return TourismService.writePackage(tx, pkg, TourismService.dataOf(merged));
+    });
     const summary = changed.map((k) => `${k}: ${TourismService.short(before[k])} → ${TourismService.short(merged[k])}`).join('; ');
     await this.audit(actor, 'TOURISM_PACKAGE_EDITED', `Edited "${pkg.title}" (${pkg.partner.businessName}): ${summary}. Reason: ${reason}`, id);
     await this.notifyUser(pkg.partner.userId, `The organisers updated "${updated.title}"`, `Changed: ${changed.join(', ')}. ${reason}`, '/dashboard/tourism/packages', 'APPROVAL');
     return packageOwnerView(updated);
+  }
+
+  /** Package rules a staff edit of a booking must still meet (the guest booking flow checks the same in quoteBooking). */
+  private static bookingRuleProblem(
+    pkg: TourismPackage,
+    b: { start: Date; end: Date; nights: number; units: number; guests: number; datesChanged: boolean },
+  ): string | null {
+    if (b.datesChanged) {
+      const days = eachDay(b.start, b.end);
+      if (days[0] < pkg.availableFrom || days[days.length - 1] > pkg.availableTo) {
+        return `The package is only available from ${dayKey(pkg.availableFrom)} to ${dayKey(pkg.availableTo)}.`;
+      }
+      if (pkg.kind === 'STAY' && (b.nights < pkg.minNights || b.nights > pkg.maxNights)) {
+        return `This stay must be between ${pkg.minNights} and ${pkg.maxNights} nights.`;
+      }
+    }
+    if (pkg.kind === 'STAY' && b.guests > b.units * pkg.maxGuestsPerUnit) {
+      return `At most ${pkg.maxGuestsPerUnit} guests per room: add rooms or reduce guests.`;
+    }
+    return null;
   }
 
   private static short(v: unknown): string {
@@ -889,6 +1076,7 @@ export class TourismService {
     await this.expireStale();
     const b = await this.prisma.tourismBooking.findUnique({ where: { id }, include: { partner: { select: { userId: true } } } });
     if (!b) throw new NotFoundException('Booking not found.');
+    TourismService.assertVersion(b.updatedAt, dto.version, 'booking');
     const editable: string[] = [...OPEN_STATUSES, BOOKING_STATUS.CHECKED_IN];
     if (!editable.includes(b.status)) throw new BadRequestException('Only open bookings can be edited.');
     const paid = b.status === BOOKING_STATUS.CONFIRMED || b.status === BOOKING_STATUS.CHECKED_IN;
@@ -965,16 +1153,25 @@ export class TourismService {
     }
     if (!changes.length) throw new BadRequestException('Nothing changed.');
 
-    const stayChanged = start.getTime() !== b.startDate.getTime() || end.getTime() !== b.endDate.getTime() || units > b.units;
+    const datesChanged = start.getTime() !== b.startDate.getTime() || end.getTime() !== b.endDate.getTime();
+    const stayChanged = datesChanged || units > b.units;
+    const rulesApply = datesChanged || units !== b.units || guests !== b.guests;
     await this.prisma.$transaction(async (tx) => {
-      if (stayChanged && b.packageId) {
+      if ((stayChanged || rulesApply) && b.packageId) {
         await lockPackage(tx, b.packageId);
-        const pkg = await tx.tourismPackage.findUnique({ where: { id: b.packageId }, select: { capacityPerDay: true } });
-        const holding = await holdingBookings(tx, b.packageId, start, end, new Date(), { excludeId: b.id });
-        const full = pkg ? firstFullDay(eachDay(start, end), pkg.capacityPerDay, holding, units) : null;
-        if (full) throw new ConflictException(`Not enough capacity left on ${full} for this change.`);
+        const pkg = await tx.tourismPackage.findUnique({ where: { id: b.packageId } });
+        if (pkg) {
+          // The same rules a guest booking meets: dates inside the package window, stay length, guests per room.
+          const rule = TourismService.bookingRuleProblem(pkg, { start, end, nights, units, guests, datesChanged });
+          if (rule) throw new BadRequestException(rule);
+          if (stayChanged) {
+            const holding = await holdingBookings(tx, b.packageId, start, end, new Date(), { excludeId: b.id });
+            const full = firstFullDay(eachDay(start, end), pkg.capacityPerDay, holding, units);
+            if (full) throw new ConflictException(`Not enough capacity left on ${full} for this change.`);
+          }
+        }
       }
-      const moved = await tx.tourismBooking.updateMany({ where: { id: b.id, status: b.status }, data: next });
+      const moved = await tx.tourismBooking.updateMany({ where: { id: b.id, status: b.status, updatedAt: b.updatedAt }, data: next });
       if (moved.count === 0) throw new ConflictException('This booking changed meanwhile. Refresh and try again.');
     });
 
