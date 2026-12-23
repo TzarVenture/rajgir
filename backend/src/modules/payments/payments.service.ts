@@ -10,6 +10,7 @@ import { VerifyPaymentDto } from './dto/payments.dto';
 import { EXPO_STALL_LEDGER_LABEL, STALL_HOLD_MINUTES, STALL_ORDER_STATUS, categoryAllowed, isFoodVendor } from '../../common/constants/vendors';
 import { stallMirror } from '../registrations/vendor-stalls.util';
 import { TourismPaymentsService } from './tourism-payments.service';
+import { SponsorPaymentsService } from './sponsor-payments.service';
 
 /** What the browser needs to open Razorpay Checkout. */
 export interface RunnerOrderResponse {
@@ -59,6 +60,7 @@ export class PaymentsService {
     private readonly gateway: PaymentGateway,
     private readonly notifications: NotificationsService,
     @Optional() private readonly tourism?: TourismPaymentsService,
+    @Optional() private readonly sponsor?: SponsorPaymentsService,
   ) {}
 
   private assertConfigured() {
@@ -253,7 +255,13 @@ export class PaymentsService {
               await this.tourism.markPaid(orderId, paymentId, payment?.method ?? null);
             } catch (tourErr) {
               if (!(tourErr instanceof NotFoundException)) throw tourErr;
-              this.logger.warn(`Webhook ${type} for unknown order ${orderId}; ignored.`);
+              try {
+                if (!this.sponsor) throw new NotFoundException();
+                await this.sponsor.markPaid(orderId, paymentId, payment?.method ?? null);
+              } catch (sponsorErr) {
+                if (!(sponsorErr instanceof NotFoundException)) throw sponsorErr;
+                this.logger.warn(`Webhook ${type} for unknown order ${orderId}; ignored.`);
+              }
             }
           }
         }
@@ -267,6 +275,7 @@ export class PaymentsService {
           data: { failureReason },
         });
         await this.tourism?.markFailed(orderId, failureReason);
+        await this.sponsor?.markFailed(orderId, failureReason);
         // A failed stall payment frees the stall at once instead of keeping it held for the full checkout window.
         const stallOrder = await this.prisma.vendorStallOrder.findUnique({ where: { providerOrderId: orderId }, select: { id: true, status: true, stallId: true, vendorId: true } });
         if (stallOrder && stallOrder.status === STALL_ORDER_STATUS.CREATED) {

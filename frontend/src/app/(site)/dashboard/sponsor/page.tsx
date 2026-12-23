@@ -96,6 +96,9 @@ export default async function SponsorOverviewPage() {
 
       <QuickActionsCard
         actions={[
+          { label: "Deal & Messages", description: "Talk to the organisers and answer their terms", href: "/dashboard/sponsor/deal" },
+          { label: "Sponsorship Payments", description: "Pay amounts the organisers released and keep receipts", href: "/dashboard/sponsor/payments" },
+          { label: "Deliverables Checklist", description: "Track what was promised and what you still send", href: "/dashboard/sponsor/checklist" },
           { label: "Offers & Giveaways", description: "Submit or track items for organiser approval", href: "/dashboard/sponsor/deliverables" },
           { label: "Brand Profile", description: "Update brand details, website & photo", href: "/dashboard/sponsor/profile" },
           { label: "Notifications", description: "Check approval alerts & updates", href: "/dashboard/notifications" },

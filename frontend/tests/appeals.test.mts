@@ -128,7 +128,8 @@ describe("appeals: where each one came from", () => {
         ["runner-limit", "company", "/admin/corporates"],
         ["late-entry", "runner", "/admin/registrations"],
         ["volunteer", "volunteer", "/admin/volunteers"],
-        ["sponsor-offer", "sponsor", "/admin/sponsors"],
+        // A sponsor offer opens that sponsor's deal page (messages, terms, payments) rather than a generic list.
+        ["sponsor-offer", "sponsor", "/admin/sponsor-deals/sp1"],
       ],
     );
     for (const r of rows) assert.ok(r.source.screen.length > 3, `${r.kind} names its screen`);

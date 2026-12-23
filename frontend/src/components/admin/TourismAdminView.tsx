@@ -5,10 +5,10 @@ import { useState, type ReactNode } from "react";
 import { adminDeleteTourismPackageAction, adminUpdateTourismPackageAction, featureTourismPackageAction, reviewTourismPackageAction } from "@/app/actions/tourism";
 import { PackageEditor, inputOf } from "@/components/dashboard/tourism/PackageManager";
 import { Badge, Button, Field, Modal, Notice, Textarea } from "@/components/ui";
-import type { ApiTourismAdminPackage, ApiTourismAdminPartner, ApiTourismManagedReview, ApiTourismPackageStatus } from "@/lib/api";
+import type { ApiTourismAdminPackage, ApiTourismAdminPartner, ApiTourismManagedReview, ApiTourismPackageStatus, ApiTourismReviewReport } from "@/lib/api";
 import { PACKAGE_STATUS, amenityLabel, formatDay, kindLabel, priceLine, toCsv } from "@/lib/tourismPackages";
 import { AdminTable, formatDateTime, td } from "./shared";
-import { EMPTY_QUERY, ListToolbar, ReviewsPanel, VerificationPanel, downloadCsv, matchesText, overlapsRange, type ListQuery } from "./TourismAdminExtras";
+import { EMPTY_QUERY, ListToolbar, ReviewReportsPanel, ReviewsPanel, VerificationPanel, downloadCsv, matchesText, overlapsRange, type ListQuery } from "./TourismAdminExtras";
 
 /**
  * Each tourism job has its own sidebar page: packages, partner verification, guest reviews and partner
@@ -44,12 +44,14 @@ export function TourismAdminView({
   partners = null,
   verifications = null,
   reviews = null,
+  reports = [],
 }: {
   section: TourismAdminSection;
   packages?: ApiTourismAdminPackage[] | null;
   error?: string | null;
   verifications?: ApiTourismAdminPartner[] | null;
   reviews?: ApiTourismManagedReview[] | null;
+  reports?: ApiTourismReviewReport[];
   /** The partner-applications section, rendered by the server. */
   partners?: ReactNode;
 }) {
@@ -128,9 +130,19 @@ export function TourismAdminView({
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="font-barlow text-2xl font-bold text-charcoal-900 sm:text-3xl">{HEADINGS[section].title}</h1>
-        <p className="mt-1 text-sm text-charcoal-600">{HEADINGS[section].description}</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="font-barlow text-2xl font-bold text-charcoal-900 sm:text-3xl">{HEADINGS[section].title}</h1>
+          <p className="mt-1 text-sm text-charcoal-600">{HEADINGS[section].description}</p>
+        </div>
+        <a
+          href="/tourism"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex shrink-0 items-center justify-center rounded-btn border border-charcoal-300 bg-white px-3.5 py-2 text-sm font-semibold text-charcoal-800 hover:border-charcoal-500"
+        >
+          Open public Tourism page
+        </a>
       </div>
 
       {error ? <Notice tone="warning">{error}</Notice> : null}
@@ -141,7 +153,10 @@ export function TourismAdminView({
       ) : section === "verification" ? (
         <VerificationPanel partners={verifications} onDone={announce} />
       ) : section === "reviews" ? (
-        <ReviewsPanel reviews={reviews} onDone={announce} />
+        <div className="space-y-5">
+          <ReviewReportsPanel reports={reports} onDone={announce} />
+          <ReviewsPanel reviews={reviews} onDone={announce} />
+        </div>
       ) : (
         <>
           <ListToolbar
@@ -229,6 +244,14 @@ export function TourismAdminView({
                       ) : null}
                       {p.status === "APPROVED" ? (
                         <>
+                          <a
+                            href={`/tourism/${p.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center rounded-btn border border-charcoal-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-charcoal-700 hover:border-charcoal-500"
+                          >
+                            View live
+                          </a>
                           <Button
                             size="sm"
                             variant="secondary"

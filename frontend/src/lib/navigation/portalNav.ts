@@ -79,7 +79,8 @@ export function portalNavForRole(role: string): PortalNav {
             label: "Duty",
             items: [
               { href: "/dashboard/volunteer", label: "Overview", icon: "overview" },
-              { href: "/dashboard/volunteer/shift", label: "Shift control", icon: "shift" },
+              { href: "/dashboard/volunteer/shift", label: "Shifts and check-in", icon: "shift" },
+              { href: "/dashboard/volunteer/messages", label: "Messages", icon: "messages" },
               { href: "/dashboard/volunteer/badge", label: "Accreditation badge", icon: "badge" },
               { href: "/dashboard/volunteer/checklist", label: "Station checklist", icon: "checklist" },
               { href: "/dashboard/volunteer/incidents", label: "Incident desk", icon: "incidents" },
@@ -186,6 +187,9 @@ export function portalNavForRole(role: string): PortalNav {
             label: "Partnership",
             items: [
               { href: "/dashboard/sponsor", label: "Overview", icon: "overview" },
+              { href: "/dashboard/sponsor/deal", label: "Deal and messages", icon: "messages" },
+              { href: "/dashboard/sponsor/payments", label: "Sponsorship payments", icon: "wallet" },
+              { href: "/dashboard/sponsor/checklist", label: "Deliverables checklist", icon: "checklist" },
               { href: "/dashboard/sponsor/deliverables", label: "Offers and giveaways", icon: "deliverables" },
               MY_BOOKINGS,
               MY_PAYMENTS,

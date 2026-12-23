@@ -187,7 +187,6 @@ export const SECTION_DATA: Record<string, AdminDataKey[]> = {
   approvals: ["appeals", "runnerAppeals", "sponsorSubmissions", "applications", "volunteers", "influencers"],
   events: ["events"],
   registrations: ["runners", "runnerAppeals"],
-  volunteers: ["volunteers"],
   payments: ["payments"],
   partners: ["applications", "appeals", "sponsorSubmissions"],
   sponsors: ["applications", "sponsorSubmissions"],

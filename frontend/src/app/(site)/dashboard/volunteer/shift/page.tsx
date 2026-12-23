@@ -8,7 +8,8 @@ import { SectionCard } from "@/components/dashboard/DashboardParts";
 import { ShiftControl } from "@/components/dashboard/volunteer/ShiftControl";
 import { SosPanel } from "@/components/dashboard/volunteer/SosPanel";
 import { VolunteerSubpageHeader } from "@/components/dashboard/volunteer/VolunteerSubpageHeader";
-import { EVENT, formatDate, formatTime } from "@/lib/event";
+import { MyShifts } from "@/components/volunteerOps/MyShifts";
+import { EVENT, nowMs } from "@/lib/event";
 
 export const metadata = {
   title: "Duty & Shift Attendance | Volunteer Dashboard",
@@ -27,7 +28,7 @@ export default async function VolunteerShiftPage() {
     );
   }
 
-  const { v, attendance, checkInOpen, opsEnabled, approved, role, color, shiftLabel, duty } = data;
+  const { v, attendance, checkInOpen, opsEnabled, approved, role, color, shiftLabel, duty, shifts, nextShift } = data;
 
   return (
     <div className="space-y-6">
@@ -43,13 +44,26 @@ export default async function VolunteerShiftPage() {
         activeHref="/dashboard/volunteer/shift"
       />
 
+      {approved ? (
+        <SectionCard
+          title="My shifts"
+          description="Each shift is a station, a race and a time from the volunteer desk. Confirm the ones you can do; decline with a reason if you cannot."
+        >
+          <MyShifts shifts={shifts} now={nowMs()} />
+        </SectionCard>
+      ) : null}
+
       {opsEnabled ? (
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* Shift Attendance Control Card */}
           <SectionCard
             title="Shift Attendance and Duty Control"
             tag={<Badge tone={checkInOpen ? "success" : "neutral"}>{checkInOpen ? "Check-in Open" : "Opens Race Week"}</Badge>}
-            description="Toggle your live duty status. Records verified GPS location timestamp upon check-in and checkout."
+            description={
+              nextShift
+                ? "Check-in opens 2 hours before your shift starts. Your location is recorded at check-in, so the desk knows you are at your station."
+                : "You need a shift from the volunteer desk before you can check in."
+            }
           >
             <div className="space-y-4">
               <ShiftControl attendance={attendance} dutyStatus={v.dutyStatus} checkInOpen={checkInOpen} shiftLabel={shiftLabel} />

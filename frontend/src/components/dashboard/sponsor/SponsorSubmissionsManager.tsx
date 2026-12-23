@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { LuGift, LuMegaphone, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
+import { LuGift, LuMegaphone, LuMessageSquare, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
+import { appealSponsorItemAction } from "@/app/actions/sponsorDeals";
 import {
   createSponsorGiveawayAction,
   createSponsorOfferAction,
@@ -41,6 +42,11 @@ const STATUS_BADGE: Record<SponsorSubmissionStatus, { label: string; tone: Badge
   REJECTED: { label: "Rejected", tone: "error" },
 };
 
+/** What asking the organisers means for an item in this status. */
+function appealLabel(status: string) {
+  return status === "REJECTED" ? "Appeal decision" : status === "APPROVED" ? "Ask for a change" : "Ask the organisers";
+}
+
 function channelLabel(value: string) {
   return GIVEAWAY_CHANNELS.find((c) => c.value === value)?.label ?? value;
 }
@@ -55,6 +61,8 @@ export function SponsorSubmissionsManager({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [tab, setTab] = useState<"offers" | "giveaways">("offers");
+  const [appeal, setAppeal] = useState<{ kind: "offer" | "giveaway"; id: string; title: string; status: string } | null>(null);
+  const [appealText, setAppealText] = useState("");
   const [feedback, setFeedback] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
   // Offer Modal State
@@ -124,6 +132,33 @@ export function SponsorSubmissionsManager({
       setFeedback({
         tone: "success",
         text: editingOffer ? "Offer updated and sent for Admin review." : "Offer appeal submitted to Admin.",
+      });
+      router.refresh();
+    });
+  }
+
+  function submitAppeal() {
+    if (!appeal) return;
+    const text = appealText.trim();
+    if (text.length < 5) {
+      setFeedback({ tone: "error", text: "Write a few words for the organisers." });
+      return;
+    }
+    const target = appeal;
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await appealSponsorItemAction(target.kind, target.id, text);
+      setAppeal(null);
+      setAppealText("");
+      if (!res.success) {
+        setFeedback({ tone: "error", text: res.error ?? "Could not send your request." });
+        return;
+      }
+      setFeedback({
+        tone: "success",
+        text: res.data?.reopened
+          ? `"${target.title}" is back with the organisers for review. They have been told why.`
+          : `Sent to the organisers. Their reply will appear in Deal & Messages.`,
       });
       router.refresh();
     });
@@ -313,6 +348,18 @@ export function SponsorSubmissionsManager({
                       <span className="font-semibold text-charcoal-900">Admin Note:</span> {offer.adminNote}
                     </div>
                   )}
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="tertiary"
+                      icon={LuMessageSquare}
+                      disabled={pending}
+                      onClick={() => (setAppealText(""), setAppeal({ kind: "offer", id: offer.id, title: offer.title, status: offer.status }))}
+                    >
+                      {appealLabel(offer.status)}
+                    </Button>
+                  </div>
                 </div>
               );
             })
@@ -373,6 +420,18 @@ export function SponsorSubmissionsManager({
                       <span className="font-semibold text-charcoal-900">Admin Note:</span> {g.adminNote}
                     </div>
                   )}
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="tertiary"
+                      icon={LuMessageSquare}
+                      disabled={pending}
+                      onClick={() => (setAppealText(""), setAppeal({ kind: "giveaway", id: g.id, title: g.title, status: g.status }))}
+                    >
+                      {appealLabel(g.status)}
+                    </Button>
+                  </div>
                 </div>
               );
             })
@@ -542,6 +601,38 @@ export function SponsorSubmissionsManager({
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={appeal !== null}
+        onClose={() => setAppeal(null)}
+        title={appeal ? `${appealLabel(appeal.status)}: ${appeal.title}` : ""}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setAppeal(null)} disabled={pending}>
+              Cancel
+            </Button>
+            <Button type="button" onClick={submitAppeal} loading={pending} disabled={pending}>
+              Send
+            </Button>
+          </div>
+        }
+      >
+        {appeal ? (
+          <Field
+            label={appeal.status === "REJECTED" ? "Why should the organisers reconsider?" : appeal.status === "APPROVED" ? "What would you like to change?" : "Your question"}
+            htmlFor="appeal-text"
+            hint={
+              appeal.status === "REJECTED"
+                ? "The item goes back to the organisers for review."
+                : appeal.status === "APPROVED"
+                  ? "The approved terms stay as they are until the organisers agree to the change."
+                  : "Sent to the organisers with this item attached."
+            }
+          >
+            <Textarea id="appeal-text" rows={4} maxLength={1000} value={appealText} onChange={(e) => setAppealText(e.target.value)} />
+          </Field>
+        ) : null}
       </Modal>
     </div>
   );

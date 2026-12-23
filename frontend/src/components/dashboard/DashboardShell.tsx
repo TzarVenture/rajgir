@@ -93,16 +93,22 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+const SEEN_KEY = "rajgir:admin-sidebar-seen";
+
 function NavList({
   items,
   pathname,
   collapsed = false,
   onNavigate,
+  seen,
+  onMarkSeen,
 }: {
   items: DashboardNavItem[];
   pathname: string;
   collapsed?: boolean;
   onNavigate?: () => void;
+  seen: Record<string, number>;
+  onMarkSeen: (href: string, count: number) => void;
 }) {
   // When nested entries both match (e.g. /admin/appeals and /admin/appeals/profiles), only the most specific is active.
   const activeHref = items
@@ -133,13 +139,19 @@ function NavList({
             {g.items.map((item) => {
               const Icon = item.icon in ICONS ? ICONS[item.icon as keyof typeof ICONS] : NAV_ICONS[item.icon as NavIconKey];
               const active = item.href === activeHref;
-              const badge = item.badge && item.badge > 0 ? (item.badge > 99 ? "99+" : String(item.badge)) : null;
+              const rawCount = item.badge ?? 0;
+              const seenCount = seen[item.href] ?? 0;
+              const unread = Math.max(0, rawCount - seenCount);
+              const badge = unread > 0 ? (unread > 99 ? "99+" : String(unread)) : null;
               const label = badge ? `${item.label} (${badge} waiting)` : item.label;
               return (
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    onClick={onNavigate}
+                    onClick={() => {
+                      if (rawCount > 0) onMarkSeen(item.href, rawCount);
+                      onNavigate?.();
+                    }}
                     title={label}
                     aria-label={label}
                     aria-current={active ? "page" : undefined}
@@ -207,6 +219,60 @@ export function DashboardShell({
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [desktopOpen, setDesktopOpen] = useState(true);
+  const [seen, setSeen] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(SEEN_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Record<string, number>;
+        if (parsed && typeof parsed === "object") setSeen(parsed);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const markSeen = (href: string, count: number) => {
+    setSeen((prev) => {
+      const next = { ...prev, [href]: count };
+      try {
+        window.localStorage.setItem(SEEN_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  // Clamp seen counts down if server totals drop, and auto-clear the active route when visited.
+  useEffect(() => {
+    const active = items
+      .filter((i) => isActive(pathname, i.href))
+      .reduce<string | null>((best, i) => (best === null || i.href.length > best.length ? i.href : best), null);
+    setSeen((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const item of items) {
+        const raw = item.badge ?? 0;
+        if (raw < (next[item.href] ?? 0)) {
+          next[item.href] = raw;
+          changed = true;
+        }
+        if (item.href === active && raw > 0 && (next[item.href] ?? 0) !== raw) {
+          next[item.href] = raw;
+          changed = true;
+        }
+      }
+      if (!changed) return prev;
+      try {
+        window.localStorage.setItem(SEEN_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, [pathname, items]);
 
   const toggleMenu = () => {
     if (typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches) {
@@ -257,7 +323,7 @@ export function DashboardShell({
           {desktopOpen ? <Logo href={logoHref} /> : null}
         </div>
         <div className={cn("flex-1 overflow-y-auto overflow-x-hidden", desktopOpen ? "p-4" : "p-2.5")}>
-          <NavList items={items} pathname={pathname} collapsed={!desktopOpen} />
+          <NavList items={items} pathname={pathname} collapsed={!desktopOpen} seen={seen} onMarkSeen={markSeen} />
         </div>
         <div className={cn("border-t border-charcoal-200 space-y-1.5", desktopOpen ? "px-4 py-3" : "p-2.5")}>
           <form action={logout}>
@@ -317,7 +383,7 @@ export function DashboardShell({
             <Logo href={logoHref} />
           </div>
           <div className="flex-1 overflow-y-auto p-4">
-            <NavList items={items} pathname={pathname} onNavigate={() => setOpen(false)} />
+            <NavList items={items} pathname={pathname} onNavigate={() => setOpen(false)} seen={seen} onMarkSeen={markSeen} />
           </div>
           <div className="border-t border-charcoal-200 px-4 py-3">
             <form action={logout}>

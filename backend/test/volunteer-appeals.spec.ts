@@ -27,6 +27,9 @@ function setup(initial: Record<string, unknown> = {}) {
       },
     },
   };
+  // Rejecting also releases upcoming shifts and closes an open check-in (none here).
+  db.volunteerShift = { findMany: async () => [], updateMany: async () => ({ count: 0 }) };
+  db.volunteerAttendance = { updateMany: async () => ({ count: 0 }) };
   db.$transaction = (fn: any) => fn(db);
   const service = new VolunteersService(db, {} as any, notifications.asService());
   (service as any).findMine = async () => row;

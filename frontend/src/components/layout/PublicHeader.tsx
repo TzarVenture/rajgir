@@ -9,7 +9,7 @@ import { useHeaderUser } from "@/components/layout/HeaderAuth";
 import { MegaNav } from "./MegaMenu";
 import { MobileDrawer } from "./MobileDrawer";
 import { NotificationBell } from "./NotificationBell";
-import { AvatarMenu } from "./AvatarMenu";
+import { ProfileMenu } from "./ProfileMenu";
 import { UtilityBar } from "./UtilityBar";
 import { useRegisterSearch } from "@/components/search/SearchContext";
 import { SearchDialog } from "@/components/search/SearchDialog";
@@ -162,7 +162,7 @@ export default function PublicHeader({ hasPreviewBanner = false }: PublicHeaderP
               {user ? (
                 <>
                   <NotificationBell role={user.role} />
-                  <AvatarMenu name={user.name} role={user.role} status={user.status} avatarUrl={user.avatarUrl} compact />
+                  <ProfileMenu name={user.name} role={user.role} status={user.status} avatarUrl={user.avatarUrl} compact />
                 </>
               ) : (
                 <>

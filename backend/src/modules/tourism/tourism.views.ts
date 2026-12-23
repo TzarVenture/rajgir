@@ -203,15 +203,20 @@ export function bookingAdminView(b: TourismBooking & { orders?: OrderLite[] }) {
 // ---------------------------------------------------------------- reviews
 
 /** A review as everyone sees it on the website. */
-export function reviewPublicView(r: TourismReview) {
+export function reviewPublicView(
+  r: TourismReview,
+  replies: Array<{ id: string; userId: string | null; authorName: string; authorRole: string; body: string; createdAt: string }> = [],
+) {
   return {
     id: r.id,
+    userId: r.userId,
     authorName: r.authorName,
     rating: r.rating,
     comment: r.comment,
     partnerReply: r.partnerReply,
     partnerRepliedAt: r.partnerRepliedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
+    replies,
   };
 }
 

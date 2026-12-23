@@ -31,7 +31,7 @@ export type AppealDecision =
   | { kind: "member-limit"; communityId: string; decision: Decision; amount?: number; note?: string }
   | { kind: "late-entry"; id: string; decision: Decision; hours?: number; note?: string }
   | { kind: "volunteer"; id: string; decision: Decision; note?: string }
-  | { kind: "sponsor-offer"; id: string; decision: Decision | "discuss"; note?: string }
+  | { kind: "sponsor-offer"; id: string; decision: Decision | "discuss"; note?: string; version?: string }
   | { kind: "tourism-package"; id: string; decision: Decision; note?: string; version?: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -73,7 +73,7 @@ export async function reviewAppealAction(d: AppealDecision): Promise<ActionResul
       );
     case "sponsor-offer":
       if (!UUID.test(d.id)) return { success: false, error: "Unknown offer." };
-      return decide((ctx) => api.admin.reviewSponsorOffer(d.id, { decision: d.decision, ...(note ? { note } : {}) }, ctx), "Could not save the decision.");
+      return decide((ctx) => api.admin.reviewSponsorOffer(d.id, { decision: d.decision, ...(note ? { note } : {}), ...(d.version ? { version: d.version } : {}) }, ctx), "Could not save the decision.");
     case "tourism-package":
       if (!UUID.test(d.id)) return { success: false, error: "Unknown package." };
       return decide((ctx) => api.tourism.reviewPackage(d.id, d.decision, note, d.version, ctx), "Could not save the decision.", true);

@@ -238,6 +238,32 @@ export class TourismService {
     return { startLine: startLineView(), amenities: TOURISM_AMENITIES, documentTypes: PARTNER_DOC_TYPES };
   }
 
+  private async attachReplies(reviews: Array<{ id: string }>) {
+    const map = new Map<string, Array<{ id: string; userId: string | null; authorName: string; authorRole: string; body: string; createdAt: string }>>();
+    if (!reviews.length) return map;
+    const ids = reviews.map((r) => r.id);
+    try {
+      const rows = await this.prisma.$queryRaw<
+        Array<{ id: string; review_id: string; user_id: string | null; author_name: string; author_role: string; body: string; created_at: Date }>
+      >`SELECT id, review_id, user_id, author_name, author_role, body, created_at FROM tourism_review_replies WHERE review_id = ANY(${ids}::uuid[]) ORDER BY created_at ASC`;
+      for (const row of rows) {
+        const list = map.get(row.review_id) ?? [];
+        list.push({
+          id: row.id,
+          userId: row.user_id,
+          authorName: row.author_name,
+          authorRole: row.author_role,
+          body: row.body,
+          createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+        });
+        map.set(row.review_id, list);
+      }
+    } catch {
+      // If table not yet created in an older environment, return empty replies map gracefully.
+    }
+    return map;
+  }
+
   private visibleReviews(where: Prisma.TourismReviewWhereInput, take = 30) {
     return this.prisma.tourismReview.findMany({ where: { ...where, hidden: false }, orderBy: { createdAt: 'desc' }, take });
   }
@@ -255,6 +281,7 @@ export class TourismService {
     });
     const { byPackage, byPartner } = await this.ratings(rows.map((r) => r.id), [id]);
     const reviews = await this.visibleReviews({ partnerId: id });
+    const replyMap = await this.attachReplies(reviews);
     const order = ['STAY', 'PACKAGE', 'TOUR', 'TRANSPORT', 'OTHER'];
     return {
       partner: partnerPublicView(partner, byPartner.get(id)),
@@ -262,7 +289,7 @@ export class TourismService {
       packages: rows
         .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.priceInr - b.priceInr)
         .map((p) => packagePublicView(p, false, byPackage.get(p.id), byPartner.get(id))),
-      reviews: reviews.map(reviewPublicView),
+      reviews: reviews.map((r) => reviewPublicView(r, replyMap.get(r.id) ?? [])),
     };
   }
 
@@ -280,10 +307,12 @@ export class TourismService {
     const left = remainingByDay(eachDay(first, end), pkg.capacityPerDay, holding);
     const { byPackage, byPartner } = await this.ratings([pkg.id], [pkg.partnerId]);
     const reviews = await this.visibleReviews({ packageId: pkg.id });
+    const replyMap = await this.attachReplies(reviews);
     return {
       ...packagePublicView(pkg, true, byPackage.get(pkg.id), byPartner.get(pkg.partnerId)),
+      ownerUserId: pkg.partner.userId,
       availability: [...left].map(([date, remaining]) => ({ date, remaining })),
-      reviews: reviews.map(reviewPublicView),
+      reviews: reviews.map((r) => reviewPublicView(r, replyMap.get(r.id) ?? [])),
       startLine: startLineView(),
     };
   }

@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
@@ -40,6 +40,7 @@ export class TourismController {
   // ---------------------------------------------------------------- public
 
   @Public()
+  @SkipThrottle()
   @Get('packages')
   @ApiOperation({ summary: 'Approved tourism packages (stays, packages, transport, tours) for the website' })
   @ApiQuery({ name: 'kind', required: false, enum: PACKAGE_KINDS })
@@ -49,6 +50,7 @@ export class TourismController {
   }
 
   @Public()
+  @SkipThrottle()
   @Get('meta')
   @ApiOperation({ summary: 'Amenity list, document types and the start line (for filters and the map)' })
   meta() {
@@ -56,6 +58,7 @@ export class TourismController {
   }
 
   @Public()
+  @SkipThrottle()
   @Get('partners/:id')
   @ApiOperation({ summary: 'A hotel or operator page: its live offers grouped, amenities, map pin and reviews' })
   getPartner(@Param('id', uuid) id: string) {
@@ -63,6 +66,7 @@ export class TourismController {
   }
 
   @Public()
+  @SkipThrottle()
   @Get('packages/:id')
   @ApiOperation({ summary: 'One approved package with the places left per date' })
   getPackage(@Param('id', uuid) id: string) {
@@ -276,5 +280,56 @@ export class TourismController {
   @ApiOperation({ summary: 'Cancel a paid booking you cannot host (the guest is refunded in full)' })
   partnerCancel(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: RequiredReasonDto) {
     return this.tourism.partnerCancelBooking(auth.dbUser.id, id, dto.reason);
+  }
+
+  // ---------------------------------------------------------------- threaded review replies, delete & reports
+
+  @Post('reviews/:id/replies')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Reply to a tourism review (auto-badged Owner or Admin)' })
+  addReviewReply(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: { body?: string }) {
+    return this.partners.addReply(
+      { id: auth.dbUser.id, role: auth.dbUser.role ?? null, firstName: auth.dbUser.firstName ?? '', lastName: auth.dbUser.lastName ?? '' },
+      id,
+      body?.body ?? '',
+    );
+  }
+
+  @Delete('reviews/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Delete a review (author or admin only)' })
+  deleteReview(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.partners.deleteReview({ id: auth.dbUser.id, role: auth.dbUser.role ?? null, email: auth.dbUser.email ?? '' }, id);
+  }
+
+  @Patch('replies/:replyId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Edit your own review reply' })
+  updateReply(@CurrentUser() auth: AuthContext, @Param('replyId', uuid) replyId: string, @Body() body: { body?: string }) {
+    return this.partners.updateReply(auth.dbUser.id, replyId, body?.body ?? '');
+  }
+
+  @Delete('replies/:replyId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Delete a review reply (author or admin only)' })
+  deleteReply(@CurrentUser() auth: AuthContext, @Param('replyId', uuid) replyId: string) {
+    return this.partners.deleteReply({ id: auth.dbUser.id, role: auth.dbUser.role ?? null, email: auth.dbUser.email ?? '' }, replyId);
+  }
+
+  @Post('reviews/:id/report')
+  @Roles(Role.TOURISM_PARTNER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Owner reports a guest review to admin' })
+  reportReview(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: RequiredReasonDto) {
+    return this.partners.reportReview(auth.dbUser.id, id, dto.reason);
+  }
+
+  @Post('replies/:replyId/report')
+  @Roles(Role.TOURISM_PARTNER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Owner reports a reply to admin' })
+  reportReply(@CurrentUser() auth: AuthContext, @Param('replyId', uuid) replyId: string, @Body() dto: RequiredReasonDto) {
+    return this.partners.reportReply(auth.dbUser.id, replyId, dto.reason);
   }
 }

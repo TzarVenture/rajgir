@@ -269,6 +269,19 @@ const GLYPHS = {
       <circle className={F} cx="12" cy="10.5" r="2" />
     </>
   ),
+  messages: (
+    <>
+      <path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H10l-4 3.5v-3.5h0a1.5 1.5 0 0 1-1.5-1.5z" />
+      <path className={A} d="M8.5 9.5h7M8.5 12.5h4.5" />
+    </>
+  ),
+  wallet: (
+    <>
+      <path d="M4.5 7.5a2 2 0 0 1 2-2h10.5v3" />
+      <rect x="4.5" y="8.5" width="15" height="11" rx="2" />
+      <circle className={F} cx="16" cy="14" r="1.2" />
+    </>
+  ),
   lock: (
     <>
       <rect x="5.5" y="10.5" width="13" height="9.5" rx="2" />

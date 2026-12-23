@@ -37,12 +37,21 @@ export async function getVolunteerDashboardContext(path: string) {
   }
 
   const { volunteer: v, attendance, incidents, checkInOpen } = load.data;
+  const shifts = load.data.shifts ?? [];
+  const unreadMessages = load.data.unreadMessages ?? 0;
   const limited = load.limited;
-  const approved = (v.status ?? "").toLowerCase() === "approved" || user.status === "ACTIVE";
-  const rejected = (v.status ?? "").toLowerCase() === "rejected";
+  const status = (v.status ?? "").toLowerCase();
+  // The application status decides; the account status is only a fallback when the live record could not be read.
+  const approved = status === "approved" || (limited && !status && user.status === "ACTIVE");
+  const rejected = status === "rejected";
+  const withdrawn = status === "withdrawn";
+  const t0 = nowMs();
+  const upcomingShifts = shifts.filter((s) => (s.status === "ASSIGNED" || s.status === "CONFIRMED") && new Date(s.endsAt).getTime() > t0);
+  const shiftsToConfirm = upcomingShifts.filter((s) => s.status === "ASSIGNED").length;
+  const nextShift = upcomingShifts[0] ?? null;
   const opsEnabled = approved && !limited;
   const role = v.assignedRole ?? v.rolePreference;
-  const assigned = Boolean(v.assignedStation);
+  const assigned = Boolean(nextShift) || Boolean(v.assignedStation);
   const color = sectorColor(v.assignedSector);
   const volunteerId = `VOL-${v.id.slice(0, 8).toUpperCase()}`;
   const badgeQr = await qrDataUrl(`RAJGIR-VOLUNTEER:${v.id}`);
@@ -90,18 +99,27 @@ export async function getVolunteerDashboardContext(path: string) {
       detail: approved
         ? "You are an approved volunteer crew member."
         : rejected
-          ? "Your application was not accepted this time. Contact the volunteer desk if you have questions."
-          : "The volunteer team reviews applications within 48 to 72 working hours. We will email and SMS you.",
-      state: approved ? "done" : rejected ? "todo" : "waiting",
-      action: rejected ? { label: "Contact us", href: "/contact" } : undefined,
+          ? "Your application was not accepted this time. You can re-appeal, or message the volunteer desk."
+          : withdrawn
+            ? "You withdrew from volunteering. You can ask to volunteer again from My application."
+            : "The volunteer team reviews applications within 48 to 72 working hours. We will email and SMS you.",
+      state: approved ? "done" : rejected || withdrawn ? "todo" : "waiting",
+      action: rejected
+        ? { label: "Message the desk", href: "/dashboard/volunteer/messages" }
+        : withdrawn
+          ? { label: "My application", href: "/dashboard/volunteer/application" }
+          : undefined,
     },
     {
       id: "assignment",
-      title: "Station, sector and shift assignment",
-      detail: assigned
-        ? `${v.assignedStation}${v.assignedSector ? `, sector ${v.assignedSector}` : ""}${shiftLabel ? `. ${shiftLabel}` : ""}.`
-        : "Your coordinator assigns your station and shift before race week.",
-      state: assigned ? "done" : approved ? "waiting" : "later",
+      title: "Confirm your shifts",
+      detail: shiftsToConfirm
+        ? `${shiftsToConfirm} shift${shiftsToConfirm === 1 ? "" : "s"} waiting for your answer. Confirm or decline so the desk can plan.`
+        : nextShift
+          ? `Next: ${nextShift.station.name}${nextShift.raceCategory ? ` (${nextShift.raceCategory.title})` : ""}${shiftLabel ? `. ${shiftLabel}` : ""}.`
+          : "The volunteer desk sends your station, race and shift times here before race week.",
+      state: shiftsToConfirm ? "todo" : nextShift ? "done" : approved ? "waiting" : "later",
+      action: approved && (shiftsToConfirm || nextShift) ? { label: "My shifts", href: "/dashboard/volunteer/shift" } : undefined,
     },
     {
       id: "sop",
@@ -146,6 +164,12 @@ export async function getVolunteerDashboardContext(path: string) {
       limited,
       approved,
       rejected,
+      withdrawn,
+      shifts,
+      upcomingShifts,
+      shiftsToConfirm,
+      nextShift,
+      unreadMessages,
       opsEnabled,
       role,
       assigned,

@@ -6,7 +6,7 @@ import { AdminActionProvider } from "@/components/admin/shared";
 import { DashboardSection, ReportsSection } from "@/components/admin/sections/overview";
 import { AnalyticsSection, RevenueSection } from "@/components/admin/sections/finance";
 import { RegistrationsSection } from "@/components/admin/sections/registrations";
-import { LiveRaceSection, VolunteersSection } from "@/components/admin/sections/operations";
+import { LiveRaceSection } from "@/components/admin/sections/operations";
 import { ApprovalsSection, InfluencersSection, PartnerSection } from "@/components/admin/sections/partners";
 import { ExpoStallsSection, StallPaymentsSection } from "@/components/admin/sections/vendors";
 import { VendorsHub } from "@/components/admin/vendors/VendorsHub";
@@ -75,8 +75,6 @@ function Section({ slug, data, currentUserId }: { slug: string; data: AdminSecti
       return <RegistrationsSection slug={slug} runners={data.runners} total={data.runnersTotal} />;
     case "live-race":
       return <LiveRaceSection incidents={data.incidents} />;
-    case "volunteers":
-      return <VolunteersSection volunteers={data.volunteers} />;
     case "approvals":
       return (
         <ApprovalsSection

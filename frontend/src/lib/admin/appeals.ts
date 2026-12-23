@@ -83,7 +83,7 @@ export type AppealTarget =
   | { kind: "member-limit"; communityId: string }
   | { kind: "late-entry"; id: string }
   | { kind: "volunteer"; id: string }
-  | { kind: "sponsor-offer"; id: string }
+  | { kind: "sponsor-offer"; id: string; version?: string }
   // version: the package as staff saw it, so an approval never publishes a newer, unreviewed edit.
   | { kind: "tourism-package"; id: string; version?: string };
 
@@ -341,8 +341,8 @@ export function sponsorOfferRows(offers: ApiAdminSponsorOffer[]): AppealRow[] {
       source: {
         key: "sponsor",
         screen: "Offers & Appeals",
-        manageHref: "/admin/sponsors",
-        manageLabel: "Open in Sponsors",
+        manageHref: `/admin/sponsor-deals/${o.sponsorId}`,
+        manageLabel: "Open the sponsor's deal",
       },
       contact: { name: o.contact.fullName, email: o.contact.email, phone: o.contact.phone },
       reason: o.description,
@@ -357,7 +357,7 @@ export function sponsorOfferRows(offers: ApiAdminSponsorOffer[]): AppealRow[] {
       submittedAt: o.updatedAt ?? o.createdAt,
       decidedAt: o.reviewedAt,
       note: o.adminNote,
-      target: { kind: "sponsor-offer", id: o.id },
+      target: { kind: "sponsor-offer", id: o.id, version: o.updatedAt },
       allowsNote: true,
       decisions: status === "IN_DISCUSSION" ? ["approve", "reject"] : ["approve", "discuss", "reject"],
     };
