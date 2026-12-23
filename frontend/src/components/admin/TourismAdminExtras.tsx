@@ -3,12 +3,16 @@
 import { useState } from "react";
 import { LuDownload, LuExternalLink, LuSearch } from "react-icons/lu";
 import {
+  addReviewReplyAction,
+  adminDeleteReplyAction,
+  adminDeleteReviewAction,
   adminEditTourismBookingAction,
+  adminResolveReportAction,
   adminSetTourismReviewHiddenAction,
   adminVerifyTourismPartnerAction,
 } from "@/app/actions/tourism";
 import { Badge, Button, Field, Modal, Notice, TextInput, Textarea } from "@/components/ui";
-import type { ApiTourismAdminBooking, ApiTourismAdminPartner, ApiTourismBookingEdit, ApiTourismManagedReview } from "@/lib/api";
+import type { ApiTourismAdminBooking, ApiTourismAdminPartner, ApiTourismBookingEdit, ApiTourismManagedReview, ApiTourismReviewReport } from "@/lib/api";
 import { amenityLabel, docTypeLabel, formatDay, formatInr, formatInstant, matchesText, nightsBetween, overlapsRange, stars, toCsv } from "@/lib/tourismPackages";
 
 export { matchesText, overlapsRange };
@@ -448,8 +452,11 @@ export function VerificationPanel({ partners, onDone }: { partners: ApiTourismAd
 export function ReviewsPanel({ reviews, onDone }: { reviews: ApiTourismManagedReview[] | null; onDone: (msg: { tone: "success" | "error"; text: string }) => void }) {
   const [query, setQuery] = useState<ListQuery>(EMPTY_QUERY);
   const [target, setTarget] = useState<ApiTourismManagedReview | null>(null);
+  const [replyTarget, setReplyTarget] = useState<ApiTourismManagedReview | null>(null);
+  const [replyText, setReplyText] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ApiTourismManagedReview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const all = reviews ?? [];
@@ -485,7 +492,7 @@ export function ReviewsPanel({ reviews, onDone }: { reviews: ApiTourismManagedRe
   return (
     <div className="space-y-3">
       <ListToolbar id="tr" query={query} onChange={setQuery} placeholder="Guest, offer, partner, words…" dateLabel="Written" count={rows.length} total={all.length} onExport={exportCsv} />
-      <AdminTable columns={["Review", "Offer", "Status", ""]} empty="No reviews here." isEmpty={rows.length === 0} caption="Tourism reviews">
+      <AdminTable columns={["Review", "Offer", "Status", "Actions"]} empty="No reviews here." isEmpty={rows.length === 0} caption="Tourism reviews">
         {rows.map((r) => (
           <tr key={r.id}>
             <td className={`${td} max-w-md`}>
@@ -510,7 +517,21 @@ export function ReviewsPanel({ reviews, onDone }: { reviews: ApiTourismManagedRe
               {r.hiddenReason ? <p className="mt-1 max-w-[14rem] text-xs text-charcoal-500">{r.hiddenReason}</p> : null}
             </td>
             <td className={td}>
-              <div className="flex justify-end">
+              <div className="flex flex-wrap justify-end gap-2">
+                {!r.hidden ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy === r.id}
+                    onClick={() => {
+                      setReplyText("");
+                      setError(null);
+                      setReplyTarget(r);
+                    }}
+                  >
+                    Reply
+                  </Button>
+                ) : null}
                 {r.hidden ? (
                   <Button size="sm" variant="secondary" loading={busy === r.id} onClick={() => setHidden(r, false)}>
                     Show again
@@ -528,11 +549,113 @@ export function ReviewsPanel({ reviews, onDone }: { reviews: ApiTourismManagedRe
                     Hide
                   </Button>
                 )}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy === r.id}
+                  onClick={() => setDeleteTarget(r)}
+                >
+                  Delete
+                </Button>
               </div>
             </td>
           </tr>
         ))}
       </AdminTable>
+
+      {deleteTarget ? (
+        <Modal
+          open
+          onClose={() => (busy ? undefined : setDeleteTarget(null))}
+          title="Delete this review permanently?"
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" size="md" onClick={() => setDeleteTarget(null)} disabled={busy !== null}>
+                Cancel
+              </Button>
+              <Button
+                size="md"
+                loading={busy === deleteTarget.id}
+                onClick={async () => {
+                  const id = deleteTarget.id;
+                  setBusy(id);
+                  const res = await adminDeleteReviewAction(id);
+                  setBusy(null);
+                  if (!res.success) {
+                    onDone({ tone: "error", text: res.error ?? "Could not delete review." });
+                    return;
+                  }
+                  setDeleteTarget(null);
+                  onDone({ tone: "success", text: "Review deleted permanently." });
+                }}
+              >
+                Delete review
+              </Button>
+            </div>
+          }
+        >
+          <div className="space-y-3 text-sm">
+            {deleteTarget.comment ? (
+              <blockquote className="rounded-lg border-l-4 border-brand-red/40 bg-surface-soft px-3 py-2 text-charcoal-700">
+                {deleteTarget.comment}
+              </blockquote>
+            ) : null}
+            <p className="text-charcoal-600">This permanently removes the review by <strong>{deleteTarget.authorName}</strong> and all replies under it.</p>
+          </div>
+        </Modal>
+      ) : null}
+
+      {replyTarget ? (
+        <Modal
+          open
+          onClose={() => setReplyTarget(null)}
+          title={`Reply as Admin to ${replyTarget.authorName}`}
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" size="md" onClick={() => setReplyTarget(null)} disabled={busy !== null}>
+                Cancel
+              </Button>
+              <Button
+                size="md"
+                loading={busy === replyTarget.id}
+                onClick={async () => {
+                  const body = replyText.trim();
+                  if (!body) {
+                    setError("Write a reply first.");
+                    return;
+                  }
+                  setBusy(replyTarget.id);
+                  setError(null);
+                  const res = await addReviewReplyAction(replyTarget.id, body);
+                  setBusy(null);
+                  if (!res.success) {
+                    setError(res.error ?? "Could not post reply.");
+                    return;
+                  }
+                  setReplyTarget(null);
+                  setReplyText("");
+                  onDone({ tone: "success", text: "Reply posted with Admin badge." });
+                }}
+              >
+                Post reply
+              </Button>
+            </div>
+          }
+        >
+          <div className="space-y-3 text-sm">
+            {replyTarget.comment ? (
+              <blockquote className="rounded-lg border-l-4 border-charcoal-200 bg-surface-soft px-3 py-2 text-charcoal-700">
+                {replyTarget.comment}
+              </blockquote>
+            ) : null}
+            <p className="text-xs text-charcoal-500">Your reply appears publicly under this review with an <strong>Admin</strong> badge.</p>
+            <Field label="Your reply" htmlFor="tr-admin-reply" required>
+              <Textarea id="tr-admin-reply" rows={3} maxLength={1000} value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Write an official response..." />
+            </Field>
+            {error ? <Notice tone="error">{error}</Notice> : null}
+          </div>
+        </Modal>
+      ) : null}
 
       {target ? (
         <Modal
@@ -563,6 +686,83 @@ export function ReviewsPanel({ reviews, onDone }: { reviews: ApiTourismManagedRe
           </div>
         </Modal>
       ) : null}
+    </div>
+  );
+}
+
+/** Owner-submitted reports of guest reviews and replies for admin moderation. */
+export function ReviewReportsPanel({
+  reports,
+  onDone,
+}: {
+  reports: ApiTourismReviewReport[];
+  onDone: (msg: { tone: "success" | "error"; text: string }) => void;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
+  if (reports.length === 0) return null;
+
+  return (
+    <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/40 p-4">
+      <h3 className="text-sm font-bold text-charcoal-900">Reported reviews &amp; replies ({reports.filter((r) => r.status === "OPEN").length} open)</h3>
+      <ul className="space-y-2.5">
+        {reports.map((rep) => (
+          <li key={rep.id} className="rounded-lg border border-charcoal-200 bg-white p-3 text-sm">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 space-y-1">
+                <p className="flex flex-wrap items-center gap-2">
+                  <Badge tone={rep.status === "OPEN" ? "warning" : rep.status === "RESOLVED" ? "success" : "neutral"}>{rep.status}</Badge>
+                  <Badge tone="neutral">{rep.replyId ? "Reply" : "Review"}</Badge>
+                  <span className="text-xs text-charcoal-500">Reported by {rep.reporterName}</span>
+                </p>
+                <p className="text-xs text-charcoal-700">
+                  <strong>Reason:</strong> {rep.reason}
+                </p>
+                <blockquote className="rounded bg-surface-soft px-2.5 py-1.5 text-xs text-charcoal-700">
+                  {rep.replyId ? `${rep.replyAuthor ?? "User"}: ${rep.replyBody ?? ""}` : `${rep.reviewAuthor ?? "User"}: ${rep.reviewComment ?? ""}`}
+                </blockquote>
+              </div>
+              {rep.status === "OPEN" ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={busy === rep.id}
+                    onClick={async () => {
+                      if (!window.confirm(`Delete this reported ${rep.replyId ? "reply" : "review"} permanently?`)) return;
+                      setBusy(rep.id);
+                      const del = rep.replyId ? await adminDeleteReplyAction(rep.replyId) : rep.reviewId ? await adminDeleteReviewAction(rep.reviewId) : null;
+                      if (del && !del.success) {
+                        setBusy(null);
+                        onDone({ tone: "error", text: del.error ?? "Could not delete content." });
+                        return;
+                      }
+                      await adminResolveReportAction(rep.id, "RESOLVED");
+                      setBusy(null);
+                      onDone({ tone: "success", text: "Reported content deleted and report resolved." });
+                    }}
+                  >
+                    Delete content
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="tertiary"
+                    disabled={busy === rep.id}
+                    onClick={async () => {
+                      setBusy(rep.id);
+                      const res = await adminResolveReportAction(rep.id, "DISMISSED");
+                      setBusy(null);
+                      if (!res.success) onDone({ tone: "error", text: res.error ?? "Could not dismiss report." });
+                      else onDone({ tone: "success", text: "Report dismissed." });
+                    }}
+                  >
+                    Dismiss
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

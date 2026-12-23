@@ -5,17 +5,17 @@ type Row = [slug: string, label: string, icon: NavIconKey, description: string, 
 
 const group =
   (name: string) =>
-  (rows: Row[]): DashNavItem[] =>
-    rows.map(([slug, label, icon, description, hidden = false, status = "live", phase = "MVP"]) => ({
-      href: `/admin/${slug}`,
-      label,
-      icon,
-      description,
-      status,
-      phase,
-      group: name,
-      hidden,
-    }));
+    (rows: Row[]): DashNavItem[] =>
+      rows.map(([slug, label, icon, description, hidden = false, status = "live", phase = "MVP"]) => ({
+        href: `/admin/${slug}`,
+        label,
+        icon,
+        description,
+        status,
+        phase,
+        group: name,
+        hidden,
+      }));
 
 export const ADMIN_NAV: DashNavItem[] = [
   ...group("Overview")([
@@ -41,8 +41,13 @@ export const ADMIN_NAV: DashNavItem[] = [
   ]),
   ...group("Participants")([
     ["registrations", "Runners", "registration", "Registrations, edits, bibs, kit check-ins and late-entry appeals."],
-    ["volunteers", "Volunteers", "heart", "Approve volunteers, assign stations and track attendance."],
     ["influencers", "Influencers", "camera", "Creator applications, campaigns, promo codes and payouts."],
+  ]),
+  // One page per volunteer job: the people (decisions, shifts, messages), today's roster, and the stations.
+  ...group("Volunteers")([
+    ["volunteers", "Volunteers", "heart", "Approve volunteers, give shifts per station and race, message them and fix attendance."],
+    ["volunteer-roster", "Race-day Roster", "checklist", "Who should be where today: arrived, on break, late or no-show; message a group."],
+    ["volunteer-stations", "Volunteer Stations", "map", "Water points, marshal points and venue desks, with places needed and taken per race."],
   ]),
   ...group("Groups")([
     ["teams", "Teams", "users", "Running club accounts and 50+ runner quota appeals."],
@@ -58,8 +63,13 @@ export const ADMIN_NAV: DashNavItem[] = [
     ["tourism/reviews", "Guest Reviews", "star", "Moderate guest reviews of tourism partners."],
     ["tourism/partners", "Partner Applications", "userplus", "Hotels, transport and guides applying as tourism partners."],
   ]),
+  // One page per sponsor job: accounts and their offers, each sponsor's deal (messages, terms, checklist), payments.
+  ...group("Sponsors")([
+    ["sponsors", "Sponsors & Offers", "handshake", "Sponsor applications, offers and giveaways waiting for a decision."],
+    ["sponsor-deals", "Deals & Messages", "messages", "One page per sponsor: messages, versioned terms, payment requests and the deliverables checklist."],
+    ["sponsor-payments", "Sponsor Payments", "wallet", "Every amount released to sponsors: paid, waiting, overdue and refunds due."],
+  ]),
   ...group("Partners & Commerce")([
-    ["sponsors", "Sponsors", "handshake", "Sponsor accounts, offers, giveaways and deliverables."],
     ["vendors", "Vendors", "store", "Approve vendors, check FSSAI compliance and allocate stalls."],
     ["events", "Race Categories", "flag", "Edit race categories, fees, capacity, images and dates."],
     ["payments", "Payments", "payment", "Payments ledger: every transaction, manual entries and refund status."],
@@ -77,7 +87,8 @@ export const ADMIN_NAV: DashNavItem[] = [
     ["press-kit", "Press Kit", "download", "Logos, fact sheets and photos for journalists to download."],
     ["notifications", "Notifications", "bell", "In-app broadcasts and platform activity."],
     ["support", "Support Tickets", "help", "Support inbox and ticket assignment."],
-    ["chat-reports", "Chat Reports", "chat", "Reported chats with the saved messages; warn or suspend the account."],
+    ["moderation-reports", "Reports", "incidents", "All reported chats, reviews, and replies in one moderation inbox."],
+    ["chat-reports", "Chat Reports", "chat", "Reported chats with the saved messages; warn or suspend the account.", true],
     ["communities", "Communities", "community", "All communities, member-limit appeals, freeze and delete."],
     ["reports", "Reports", "spreadsheet", "On-demand Excel reports and exports."],
   ]),

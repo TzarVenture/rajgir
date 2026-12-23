@@ -117,6 +117,9 @@ const sponsor = new Browser();
 const admin = new Browser();
 const runner = new Browser();
 const DELIVERABLES = "/dashboard/sponsor/deliverables";
+const DEAL = "/dashboard/sponsor/deal";
+const PAYMENTS = "/dashboard/sponsor/payments";
+const ADMIN_DEAL = "/admin/sponsor-deals/5b0c2a3e-1d4f-4e6a-9b7c-2f8e1a0d3c51";
 
 before(async () => {
   resetSponsor();
@@ -242,6 +245,115 @@ describe("sponsor portal", () => {
     ]);
     assert.match(res, /locked/);
     assert.equal(s.profile.proposalDeliverables, "Branding at all water stations");
+  });
+
+  // ---------- The deal: messages, terms, payments, checklist, appeals ----------
+
+  it("both sidebars list the deal pages: one page per job", async () => {
+    const t = text((await sponsor.visit(DEAL)).html);
+    for (const label of ["Deal and messages", "Sponsorship payments", "Deliverables checklist", "Offers and giveaways"]) assert.match(t, new RegExp(label), label);
+    const a = text((await admin.visit("/admin/sponsor-deals")).html);
+    for (const label of ["Sponsors & Offers", "Deals & Messages", "Sponsor Payments"]) assert.match(a, new RegExp(label), label);
+    assert.match(a, /Amrit Waters/);
+  });
+
+  it("sponsor and organisers message each other; staff-only notes never reach the sponsor", async () => {
+    await sponsor.action(DEAL, "sponsorDeals.ts", "sendSponsorMessageAction", ["Can we talk about the Gold tier?"]);
+    const adminPage = text((await admin.visit(ADMIN_DEAL)).html);
+    assert.match(adminPage, /Can we talk about the Gold tier\?/);
+    await admin.action(ADMIN_DEAL, "sponsorDeals.ts", "staffSponsorMessageAction", ["5b0c2a3e-1d4f-4e6a-9b7c-2f8e1a0d3c51", "Budget is tight, start with Silver", true]);
+    await admin.action(ADMIN_DEAL, "sponsorDeals.ts", "staffSponsorMessageAction", ["5b0c2a3e-1d4f-4e6a-9b7c-2f8e1a0d3c51", "Happy to. Terms coming today.", false]);
+    const mine = text((await sponsor.visit(DEAL)).html);
+    assert.match(mine, /Happy to\. Terms coming today\./);
+    assert.doesNotMatch(mine, /Budget is tight/);
+    assert.doesNotMatch(flight((await sponsor.visit(DEAL)).html), /Budget is tight/, "not even in the page data");
+    assert.match(text((await admin.visit(ADMIN_DEAL)).html), /Budget is tight, start with Silver/);
+  });
+
+  it("organisers send terms; the sponsor accepts; the checklist is built and both sides see the agreement", async () => {
+    const s = sponsorStore();
+    await admin.action(ADMIN_DEAL, "sponsorDeals.ts", "sendSponsorTermsAction", [
+      "5b0c2a3e-1d4f-4e6a-9b7c-2f8e1a0d3c51",
+      { tier: "Gold Partner", amountInr: 500000, inclusions: "- Logo on race t-shirt\n- Expo booth 6x3m\n- 10 VIP passes", paymentTerms: "50% now, 50% by January" },
+    ]);
+    let mine = text((await sponsor.visit(DEAL)).html);
+    assert.match(mine, /Terms version 1 need your answer/);
+    assert.match(mine, /Gold Partner · ₹5,00,000/);
+    assert.match(mine, /Accept version 1/);
+    // A stale second version replaces the first; the sponsor cannot accept the old one.
+    await admin.action(ADMIN_DEAL, "sponsorDeals.ts", "sendSponsorTermsAction", ["5b0c2a3e-1d4f-4e6a-9b7c-2f8e1a0d3c51", { tier: "Gold Partner", amountInr: 450000, inclusions: "- Logo on race t-shirt\n- Expo booth 6x3m\n- 10 VIP passes" }]);
+    const v1 = s.terms.find((t) => t.version === 1);
+    const v2 = s.terms.find((t) => t.version === 2);
+    assert.match(await sponsor.action(DEAL, "sponsorDeals.ts", "acceptSponsorTermsAction", [v1.id]), /no longer open/);
+    await sponsor.action(DEAL, "sponsorDeals.ts", "acceptSponsorTermsAction", [v2.id, "Agreed"]);
+    assert.equal(v2.status, "ACCEPTED");
+    mine = text((await sponsor.visit(DEAL)).html);
+    assert.match(mine, /Agreed amount ₹4,50,000/);
+    assert.match(mine, /accepted terms v2/);
+    const checklist = text((await sponsor.visit("/dashboard/sponsor/checklist")).html);
+    for (const item of ["Logo on race t-shirt", "Expo booth 6x3m", "10 VIP passes"]) assert.match(checklist, new RegExp(item));
+    assert.match(checklist, /0 of 3 delivered/);
+    const staff = text((await admin.visit(ADMIN_DEAL)).html);
+    assert.match(staff, /Agreed/);
+    assert.match(staff, /Send version 3/);
+  });
+
+  it("organisers release a payment; the sponsor sees it to pay; a stale edit is refused; a cancel shows its reason", async () => {
+    const s = sponsorStore();
+    await admin.action(ADMIN_DEAL, "sponsorDeals.ts", "releaseSponsorPaymentAction", ["5b0c2a3e-1d4f-4e6a-9b7c-2f8e1a0d3c51", { title: "Gold, first instalment", amountInr: 225000, dueDate: "2027-01-31" }]);
+    const pay = s.payments[0];
+    let mine = text((await sponsor.visit(PAYMENTS)).html);
+    assert.match(mine, /Gold, first instalment/);
+    assert.match(mine, /Pay ₹2,25,000/);
+    assert.match(mine, /due 31 Jan 2027/);
+    // The checkout starts with the stored amount (the sponsor never sends one).
+    const order = await sponsor.action(PAYMENTS, "sponsorDeals.ts", "startSponsorPaymentAction", [pay.id]);
+    assert.match(order, /order_sp_1/);
+    assert.match(order, /22500000/);
+
+    assert.match(await admin.action(ADMIN_DEAL, "sponsorDeals.ts", "updateSponsorPaymentAction", [pay.id, { amountInr: 200000, version: "2020-01-01T00:00:00.000Z" }]), /changed by someone else/);
+    assert.equal(pay.amountInr, 225000);
+    await admin.action(ADMIN_DEAL, "sponsorDeals.ts", "updateSponsorPaymentAction", [pay.id, { amountInr: 200000, version: pay.updatedAt }]);
+    assert.match(text((await sponsor.visit(PAYMENTS)).html), /Pay ₹2,00,000/);
+
+    await admin.action(ADMIN_DEAL, "sponsorDeals.ts", "releaseSponsorPaymentAction", ["5b0c2a3e-1d4f-4e6a-9b7c-2f8e1a0d3c51", { title: "Hospitality add-on", amountInr: 50000 }]);
+    const extra = s.payments[1];
+    await admin.action(ADMIN_DEAL, "sponsorDeals.ts", "cancelSponsorPaymentAction", [extra.id, "Included in Gold after all", extra.updatedAt]);
+    mine = text((await sponsor.visit(PAYMENTS)).html);
+    assert.match(mine, /Cancelled .*Included in Gold after all/);
+    assert.doesNotMatch(mine, /Pay ₹50,000/);
+    assert.match(await sponsor.action(PAYMENTS, "sponsorDeals.ts", "startSponsorPaymentAction", [extra.id]), /cancelled by the organisers/);
+    const ledger = text((await admin.visit("/admin/sponsor-payments")).html);
+    assert.match(ledger, /Gold, first instalment/);
+    assert.match(ledger, /Waiting to be paid ₹2,00,000/);
+  });
+
+  it("a stale decision on an offer is refused, and a rejected offer can be appealed back into review", async () => {
+    const s = sponsorStore();
+    await sponsor.action(DELIVERABLES, "groupOps.ts", "createSponsorOfferAction", [
+      { title: "Cooling towels", offerCategory: "Recovery & Medical", description: "1,000 cooling towels at the finish line." },
+    ]);
+    const offer = s.offers.find((o) => o.title === "Cooling towels");
+    assert.match(await admin.action(ADMIN_DEAL, "sponsorDeals.ts", "reviewSponsorItemAction", ["offer", offer.id, "approve", undefined, "2020-01-01T00:00:00.000Z"]), /changed by the sponsor/);
+    assert.equal(offer.status, "PENDING");
+    await admin.action(ADMIN_DEAL, "sponsorDeals.ts", "reviewSponsorItemAction", ["offer", offer.id, "reject", "Finish area is full", offer.updatedAt]);
+    assert.equal(offer.status, "REJECTED");
+    const items = text((await sponsor.visit(DELIVERABLES)).html);
+    assert.match(items, /Appeal decision/);
+    await sponsor.action(DELIVERABLES, "sponsorDeals.ts", "appealSponsorItemAction", ["offer", offer.id, "We can place them at the medical tent instead."]);
+    assert.equal(offer.status, "PENDING");
+    assert.match(text((await admin.visit(ADMIN_DEAL)).html), /Appeal on offer "Cooling towels": We can place them at the medical tent instead\./);
+  });
+
+  it("other accounts cannot open the sponsor deal pages", async () => {
+    for (const path of [DEAL, PAYMENTS, "/dashboard/sponsor/checklist"]) {
+      const asRunner = await runner.visit(path);
+      assert.ok(!asRunner.chain.at(-1).startsWith("/dashboard/sponsor"), `runner ended at ${asRunner.chain.at(-1)}`);
+    }
+    for (const path of ["/admin/sponsor-deals", ADMIN_DEAL, "/admin/sponsor-payments"]) {
+      const asSponsor = await sponsor.visit(path);
+      assert.ok(!asSponsor.chain.at(-1).startsWith("/admin"), `sponsor ended at ${asSponsor.chain.at(-1)}`);
+    }
   });
 
   it("other accounts cannot open the sponsor portal or the sponsor admin page", async () => {

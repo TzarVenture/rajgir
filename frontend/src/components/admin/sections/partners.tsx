@@ -17,6 +17,7 @@ import {
 import type { ApiAdminApplications, ApiAdminRunnerAppeal, ApiAdminSponsorSubmissions, ApiQuotaAppeal, ApiVolunteer } from "@/lib/api";
 import type { AdminInfluencer } from "@/lib/admin/sectionData";
 import { Badge, Button, ChoiceChip } from "@/components/ui";
+import Link from "next/link";
 import { AdminTable, EmptyRow, Panel, PersonCell, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
 
 export type PartnerType = "corporate" | "school" | "sponsor" | "vendor" | "tourism";
@@ -132,6 +133,11 @@ export function ApplicationsPanel({
             <td className={td}>
               <p className="font-semibold text-charcoal-900">{name}</p>
               {detail ? <p className="text-xs text-charcoal-500">{detail}</p> : null}
+              {type === "sponsor" ? (
+                <Link href={`/admin/sponsor-deals/${row.id}`} className="text-xs font-semibold text-brand-red hover:underline">
+                  Open deal, messages &amp; payments
+                </Link>
+              ) : null}
             </td>
             <td className={`${td} text-xs text-charcoal-600`}>
               <PersonCell name={row.contact.fullName} src={row.contact.avatarUrl}>
@@ -395,11 +401,11 @@ export function ApprovalsSection({
       submittedAt: o.createdAt,
       status: o.status,
       isWaiting: o.status === "PENDING" || o.status === "IN_DISCUSSION",
-      onApprove: () => run(() => adminReviewSponsorOfferAction(o.id, "approve"), `Approved offer "${o.title}".`),
+      onApprove: () => run(() => adminReviewSponsorOfferAction(o.id, "approve", undefined, o.updatedAt), `Approved offer "${o.title}".`),
       onReject: () =>
         confirmRun(
           `Reject sponsor offer "${o.title}" from ${o.brandName}?`,
-          () => adminReviewSponsorOfferAction(o.id, "reject"),
+          () => adminReviewSponsorOfferAction(o.id, "reject", undefined, o.updatedAt),
           `Rejected offer "${o.title}".`,
         ),
       onDelete: () =>
@@ -421,11 +427,11 @@ export function ApprovalsSection({
       submittedAt: g.createdAt,
       status: g.status,
       isWaiting: g.status === "PENDING" || g.status === "IN_DISCUSSION",
-      onApprove: () => run(() => adminReviewSponsorGiveawayAction(g.id, "approve", undefined, true), `Approved giveaway "${g.title}".`),
+      onApprove: () => run(() => adminReviewSponsorGiveawayAction(g.id, "approve", undefined, true, g.updatedAt), `Approved giveaway "${g.title}".`),
       onReject: () =>
         confirmRun(
           `Reject giveaway "${g.title}" from ${g.brandName}?`,
-          () => adminReviewSponsorGiveawayAction(g.id, "reject"),
+          () => adminReviewSponsorGiveawayAction(g.id, "reject", undefined, undefined, g.updatedAt),
           `Rejected giveaway "${g.title}".`,
         ),
       onDelete: () =>
@@ -593,13 +599,13 @@ function SponsorSubmissionsAdminPanel({ sponsorSubmissions }: { sponsorSubmissio
               </td>
               <td className={td}>
                 <div className="flex flex-wrap gap-1.5">
-                  <Button type="button" size="sm" variant="primary" icon={LuCheck} disabled={pending} onClick={() => run(() => adminReviewSponsorOfferAction(o.id, "approve", notes[o.id]), "Offer approved.")}>
+                  <Button type="button" size="sm" variant="primary" icon={LuCheck} disabled={pending} onClick={() => run(() => adminReviewSponsorOfferAction(o.id, "approve", notes[o.id], o.updatedAt), "Offer approved.")}>
                     Approve
                   </Button>
-                  <Button type="button" size="sm" variant="secondary" icon={LuMessageSquare} disabled={pending} onClick={() => run(() => adminReviewSponsorOfferAction(o.id, "discuss", notes[o.id]), "Marked for discussion.")}>
+                  <Button type="button" size="sm" variant="secondary" icon={LuMessageSquare} disabled={pending} onClick={() => run(() => adminReviewSponsorOfferAction(o.id, "discuss", notes[o.id], o.updatedAt), "Marked for discussion.")}>
                     Discuss
                   </Button>
-                  <Button type="button" size="sm" variant="secondary" icon={LuX} disabled={pending} onClick={() => confirmRun(`Reject offer "${o.title}"?`, () => adminReviewSponsorOfferAction(o.id, "reject", notes[o.id]), "Offer rejected.")}>
+                  <Button type="button" size="sm" variant="secondary" icon={LuX} disabled={pending} onClick={() => confirmRun(`Reject offer "${o.title}"?`, () => adminReviewSponsorOfferAction(o.id, "reject", notes[o.id], o.updatedAt), "Offer rejected.")}>
                     Reject
                   </Button>
                   <Button type="button" size="sm" variant="secondary" icon={LuTrash2} disabled={pending} onClick={() => confirmRun(`Delete offer "${o.title}" permanently?`, () => adminDeleteSponsorOfferAction(o.id), "Offer deleted.")}>
@@ -646,13 +652,13 @@ function SponsorSubmissionsAdminPanel({ sponsorSubmissions }: { sponsorSubmissio
               </td>
               <td className={td}>
                 <div className="flex flex-wrap gap-1.5">
-                  <Button type="button" size="sm" variant="primary" icon={LuCheck} disabled={pending} onClick={() => run(() => adminReviewSponsorGiveawayAction(g.id, "approve", notes[g.id], true), "Giveaway approved.")}>
+                  <Button type="button" size="sm" variant="primary" icon={LuCheck} disabled={pending} onClick={() => run(() => adminReviewSponsorGiveawayAction(g.id, "approve", notes[g.id], true, g.updatedAt), "Giveaway approved.")}>
                     Approve
                   </Button>
-                  <Button type="button" size="sm" variant="secondary" icon={LuMessageSquare} disabled={pending} onClick={() => run(() => adminReviewSponsorGiveawayAction(g.id, "discuss", notes[g.id]), "Marked for discussion.")}>
+                  <Button type="button" size="sm" variant="secondary" icon={LuMessageSquare} disabled={pending} onClick={() => run(() => adminReviewSponsorGiveawayAction(g.id, "discuss", notes[g.id], undefined, g.updatedAt), "Marked for discussion.")}>
                     Discuss
                   </Button>
-                  <Button type="button" size="sm" variant="secondary" icon={LuX} disabled={pending} onClick={() => confirmRun(`Reject giveaway "${g.title}"?`, () => adminReviewSponsorGiveawayAction(g.id, "reject", notes[g.id]), "Giveaway rejected.")}>
+                  <Button type="button" size="sm" variant="secondary" icon={LuX} disabled={pending} onClick={() => confirmRun(`Reject giveaway "${g.title}"?`, () => adminReviewSponsorGiveawayAction(g.id, "reject", notes[g.id], undefined, g.updatedAt), "Giveaway rejected.")}>
                     Reject
                   </Button>
                   <Button type="button" size="sm" variant="secondary" icon={LuTrash2} disabled={pending} onClick={() => confirmRun(`Delete giveaway "${g.title}" permanently?`, () => adminDeleteSponsorGiveawayAction(g.id), "Giveaway deleted.")}>

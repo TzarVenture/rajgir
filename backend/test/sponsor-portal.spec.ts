@@ -124,12 +124,13 @@ const giveaway = { title: 'Energy gel in kit bag', distributionChannel: 'KIT_BAG
 
 describe('sponsor portal: offers', () => {
   it('a sponsor submits an offer; admins are told; it is listed only for that sponsor', async () => {
-    const { db, bell, portal, user } = setup();
+    const { db, bell, portal, user, sponsor } = setup();
     const made = await portal.createSponsorOffer(user.id, offer);
     assert.equal(made.status, 'PENDING');
     assert.equal(bell.admins.length, 1);
     assert.match(bell.admins[0].title, /Sponsor offer: Amrit Waters/);
-    assert.equal(bell.admins[0].href, '/admin/sponsors');
+    // Admins land on this sponsor's deal page, not a generic list.
+    assert.equal(bell.admins[0].href, `/admin/sponsor-deals/${sponsor.id}`);
 
     const other = db.addSponsor();
     assert.equal((await portal.listSponsorSubmissions(user.id)).offers.length, 1);

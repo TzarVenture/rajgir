@@ -81,6 +81,8 @@ model User {
   tourismProfile        TourismProfile?
   tourismBookings       TourismBooking[]
   tourismReviews        TourismReview[]
+  tourismReviewReplies  TourismReviewReply[]
+  tourismReviewReports  TourismReviewReport[]
   adminProfile          AdminProfile?
   superAdminProfile     SuperAdminProfile?
   createdAdmins         AdminProfile[]         @relation("AdminCreatedBy")
@@ -250,8 +252,19 @@ model Volunteer {
   /// { [checklistItemId]: ISO timestamp when ticked }
   checklist       Json      @default("{}")
 
+  /// The volunteer left on their own ("withdrawn" status). Kept so staff see why.
+  withdrawnAt         DateTime? @map("withdrawn_at") @db.Timestamptz(6)
+  withdrawReason      String?   @map("withdraw_reason") @db.VarChar(300)
+  /// Read markers for the volunteer <-> organisers message thread.
+  staffLastReadAt     DateTime? @map("staff_last_read_at") @db.Timestamptz(6)
+  volunteerLastReadAt DateTime? @map("volunteer_last_read_at") @db.Timestamptz(6)
+  /// Version stamp: staff decisions and edits are refused when the row changed after the page was opened.
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
   attendance VolunteerAttendance[]
   incidents  Incident[]
+  shifts     VolunteerShift[]
+  messages   VolunteerMessage[]
 
   @@index([assignedStation])
   @@index([reappealCount, status])
@@ -268,8 +281,18 @@ model VolunteerAttendance {
   station     String?   @db.VarChar(64)
   latitude    Float?
   longitude   Float?
+  /// The shift this check-in belongs to (null for check-ins made before shifts existed).
+  shiftId     String?         @map("shift_id") @db.Uuid
+  shift       VolunteerShift? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  /// Metres between the check-in location and the station, when both are known.
+  distanceM   Int?            @map("distance_m")
+  /// Staff email when the organisers checked the volunteer in or out, or corrected the times.
+  recordedBy  String?         @map("recorded_by") @db.VarChar(160)
+  note        String?         @db.VarChar(200)
+  updatedAt   DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([volunteerId])
+  @@index([shiftId])
   @@map("volunteer_attendance")
 }
 
@@ -294,12 +317,94 @@ model Incident {
   acknowledgedAt DateTime?  @map("acknowledged_at") @db.Timestamptz(6)
   resolvedAt     DateTime?  @map("resolved_at") @db.Timestamptz(6)
   resolutionNote String?    @map("resolution_note") @db.Text
+  /// Staff email of whoever last acknowledged or resolved it.
+  handledBy      String?    @map("handled_by") @db.VarChar(160)
   createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([status])
   @@index([createdAt])
   @@index([volunteerId])
   @@map("incidents")
+}
+
+/// A place on the course or at the venue where volunteers are posted (water point, marshal point, baggage...).
+model VolunteerStation {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String   @unique @db.VarChar(64)
+  /// The volunteer role this station needs by default (one of the volunteer roles).
+  role      String   @db.VarChar(64)
+  sector    String?  @db.VarChar(32)
+  /// Distance along the course, if it is on the course.
+  kmMark    Float?   @map("km_mark")
+  latitude  Float?
+  longitude Float?
+  /// How many volunteers this station needs at one time.
+  capacity  Int      @default(10)
+  notes     String?  @db.VarChar(300)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  shifts VolunteerShift[]
+
+  @@map("volunteer_stations")
+}
+
+/// One duty: a volunteer at a station, for a race category (or all races), between two times.
+model VolunteerShift {
+  id              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  volunteerId     String               @map("volunteer_id") @db.Uuid
+  volunteer       Volunteer            @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
+  stationId       String               @map("station_id") @db.Uuid
+  station         VolunteerStation     @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  /// Null = serves every race (venue, expo, baggage...).
+  raceCategoryId  String?              @map("race_category_id") @db.Uuid
+  raceCategory    EventCategoryConfig? @relation(fields: [raceCategoryId], references: [id], onDelete: SetNull)
+  role            String               @db.VarChar(64)
+  startsAt        DateTime             @map("starts_at") @db.Timestamptz(6)
+  endsAt          DateTime             @map("ends_at") @db.Timestamptz(6)
+  /// ASSIGNED | CONFIRMED | DECLINED | CANCELLED | NO_SHOW
+  status          String               @default("ASSIGNED") @db.VarChar(16)
+  supervisorName  String?              @map("supervisor_name") @db.VarChar(128)
+  supervisorPhone String?              @map("supervisor_phone") @db.VarChar(20)
+  /// Instructions from the organisers, shown to the volunteer.
+  instructions    String?              @db.VarChar(500)
+  /// Why the volunteer declined, or why the organisers cancelled.
+  statusReason    String?              @map("status_reason") @db.VarChar(300)
+  respondedAt     DateTime?            @map("responded_at") @db.Timestamptz(6)
+  reminderSentAt  DateTime?            @map("reminder_sent_at") @db.Timestamptz(6)
+  createdBy       String?              @map("created_by") @db.VarChar(160)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  attendance VolunteerAttendance[]
+
+  @@index([volunteerId, startsAt])
+  @@index([stationId, startsAt])
+  @@index([raceCategoryId])
+  @@index([status, startsAt])
+  @@map("volunteer_shifts")
+}
+
+/// The volunteer <-> organisers thread. SYSTEM lines record every change; internal lines are staff-only notes.
+model VolunteerMessage {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  volunteerId String    @map("volunteer_id") @db.Uuid
+  volunteer   Volunteer @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
+  authorId    String?   @map("author_id") @db.Uuid
+  /// VOLUNTEER | STAFF | SYSTEM
+  authorRole  String    @map("author_role") @db.VarChar(16)
+  authorName  String?   @map("author_name") @db.VarChar(160)
+  body        String    @db.VarChar(2000)
+  /// GENERAL | SHIFT | ANNOUNCEMENT | INCIDENT | APPLICATION | ATTENDANCE
+  topic       String    @default("GENERAL") @db.VarChar(24)
+  refId       String?   @map("ref_id") @db.Uuid
+  internal    Boolean   @default(false)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([volunteerId, createdAt])
+  @@map("volunteer_messages")
 }
 
 /// Official timing result for one runner, written by the timing partner import (staff only).
@@ -422,17 +527,26 @@ model SponsorProfile {
   userId String @unique @map("user_id") @db.Uuid
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  brandName            String   @map("brand_name") @db.VarChar(128)
-  industry             String   @db.VarChar(64)
-  tierInterest         String   @map("tier_interest") @db.VarChar(64) // Title, Powered By, Hydration, Recovery, Tech
-  budgetBand           String   @map("budget_band") @db.VarChar(32)
-  brandWebsite         String?  @map("brand_website") @db.VarChar(255)
-  proposalDeliverables String?  @map("proposal_deliverables") @db.Text
-  status               String   @default("pending") @map("status") @db.VarChar(24) // pending, discussion, approved
-  submittedAt          DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  brandName            String    @map("brand_name") @db.VarChar(128)
+  industry             String    @db.VarChar(64)
+  tierInterest         String    @map("tier_interest") @db.VarChar(64) // Title, Powered By, Hydration, Recovery, Tech
+  budgetBand           String    @map("budget_band") @db.VarChar(32)
+  brandWebsite         String?   @map("brand_website") @db.VarChar(255)
+  proposalDeliverables String?   @map("proposal_deliverables") @db.Text
+  status               String    @default("pending") @map("status") @db.VarChar(24) // pending, discussion, approved, rejected
+  submittedAt          DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  /// The organisers' note with their last decision on the application (reason for rejection or discussion).
+  decisionNote         String?   @map("decision_note") @db.VarChar(500)
+  /// When each side last opened the deal messages (for unread counts).
+  sponsorLastReadAt    DateTime? @map("sponsor_last_read_at") @db.Timestamptz(6)
+  staffLastReadAt      DateTime? @map("staff_last_read_at") @db.Timestamptz(6)
 
-  offers    SponsorOffer[]
-  giveaways SponsorGiveaway[]
+  offers       SponsorOffer[]
+  giveaways    SponsorGiveaway[]
+  terms        SponsorTerms[]
+  messages     SponsorMessage[]
+  payments     SponsorPayment[]
+  deliverables SponsorDeliverable[]
 
   @@map("sponsor_profiles")
 }
@@ -485,6 +599,124 @@ model SponsorGiveaway {
 
   @@index([sponsorId, status])
   @@map("sponsor_giveaways")
+}
+
+/// The sponsorship terms the organisers send a sponsor (tier, amount, what is included). Every revision is a new
+/// numbered version; versions are never edited or deleted, so what was offered and accepted stays on record.
+model SponsorTerms {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sponsorId     String         @map("sponsor_id") @db.Uuid
+  sponsor       SponsorProfile @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+  version       Int
+  tier          String         @db.VarChar(64)
+  amountInr     Int            @map("amount_inr")
+  inclusions    String         @db.Text
+  paymentTerms  String?        @map("payment_terms") @db.VarChar(500)
+  /// SENT | ACCEPTED | CHANGES_REQUESTED | WITHDRAWN | SUPERSEDED
+  status        String         @default("SENT") @db.VarChar(24)
+  sentById      String?        @map("sent_by_id") @db.Uuid
+  sentAt        DateTime       @default(now()) @map("sent_at") @db.Timestamptz(6)
+  responseNote  String?        @map("response_note") @db.VarChar(1000)
+  respondedById String?        @map("responded_by_id") @db.Uuid
+  respondedAt   DateTime?      @map("responded_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([sponsorId, version])
+  @@map("sponsor_terms")
+}
+
+/// The conversation between a sponsor and the organisers, plus a SYSTEM line for every decision. Never edited.
+model SponsorMessage {
+  id         String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sponsorId  String         @map("sponsor_id") @db.Uuid
+  sponsor    SponsorProfile @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+  authorId   String?        @map("author_id") @db.Uuid
+  authorName String         @map("author_name") @db.VarChar(120)
+  /// SPONSOR | STAFF | SYSTEM
+  authorType String         @map("author_type") @db.VarChar(16)
+  /// A staff-only note, never shown to the sponsor.
+  internal   Boolean        @default(false)
+  body       String         @db.VarChar(2000)
+  /// GENERAL | APPLICATION | TERMS | PAYMENT | OFFER | GIVEAWAY | DELIVERABLE
+  topic      String         @default("GENERAL") @db.VarChar(24)
+  refId      String?        @map("ref_id") @db.Uuid
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([sponsorId, createdAt])
+  @@map("sponsor_messages")
+}
+
+/// An amount the organisers release for a sponsor to pay. Only staff set the amount; a paid request is final.
+model SponsorPayment {
+  id                String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sponsorId         String                @map("sponsor_id") @db.Uuid
+  sponsor           SponsorProfile        @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+  reference         String                @unique @db.VarChar(32)
+  title             String                @db.VarChar(160)
+  note              String?               @db.VarChar(500)
+  amountInr         Int                   @map("amount_inr")
+  dueDate           DateTime?             @map("due_date") @db.Date
+  /// REQUESTED | PAID | CANCELLED
+  status            String                @default("REQUESTED") @db.VarChar(16)
+  releasedById      String?               @map("released_by_id") @db.Uuid
+  paidAt            DateTime?             @map("paid_at") @db.Timestamptz(6)
+  providerPaymentId String?               @map("provider_payment_id") @db.VarChar(64)
+  method            String?               @db.VarChar(32)
+  cancelledReason   String?               @map("cancelled_reason") @db.VarChar(300)
+  cancelledAt       DateTime?             @map("cancelled_at") @db.Timestamptz(6)
+  reminderSentAt    DateTime?             @map("reminder_sent_at") @db.Timestamptz(6)
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  orders            SponsorPaymentOrder[]
+
+  @@index([sponsorId, status])
+  @@index([status, dueDate])
+  @@map("sponsor_payments")
+}
+
+/// One Razorpay order per checkout attempt for a sponsor payment. A payment that cannot be used is REFUND_DUE.
+model SponsorPaymentOrder {
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  paymentId         String         @map("payment_id") @db.Uuid
+  payment           SponsorPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  providerOrderId   String         @unique @map("provider_order_id") @db.VarChar(64)
+  receipt           String         @unique @db.VarChar(64)
+  amountPaise       Int            @map("amount_paise")
+  currency          String         @default("INR") @db.VarChar(3)
+  /// CREATED | PAID | REFUND_DUE
+  status            String         @default("CREATED") @db.VarChar(16)
+  providerPaymentId String?        @unique @map("provider_payment_id") @db.VarChar(64)
+  method            String?        @db.VarChar(32)
+  failureReason     String?        @map("failure_reason") @db.VarChar(300)
+  paidAt            DateTime?      @map("paid_at") @db.Timestamptz(6)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([paymentId])
+  @@map("sponsor_payment_orders")
+}
+
+/// What was promised in the accepted terms, tracked item by item (logo on t-shirt, booth, passes...).
+model SponsorDeliverable {
+  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sponsorId    String         @map("sponsor_id") @db.Uuid
+  sponsor      SponsorProfile @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+  title        String         @db.VarChar(200)
+  details      String?        @db.VarChar(1000)
+  /// ORGANISER | SPONSOR: who has to deliver it
+  owner        String         @default("ORGANISER") @db.VarChar(16)
+  dueDate      DateTime?      @map("due_date") @db.Date
+  /// TODO | IN_PROGRESS | DONE
+  status       String         @default("TODO") @db.VarChar(16)
+  proofUrl     String?        @map("proof_url") @db.VarChar(500)
+  termsVersion Int?           @map("terms_version")
+  sortOrder    Int            @default(0) @map("sort_order")
+  updatedById  String?        @map("updated_by_id") @db.Uuid
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([sponsorId, sortOrder])
+  @@map("sponsor_deliverables")
 }
 
 model VendorProfile {
@@ -770,29 +1002,66 @@ model TourismPartnerDocument {
 
 /// A guest's rating of a stay or tour, written after it happened. One per booking.
 model TourismReview {
-  id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  bookingId        String          @unique @map("booking_id") @db.Uuid
-  booking          TourismBooking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  packageId        String?         @map("package_id") @db.Uuid
-  package          TourismPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
-  partnerId        String?         @map("partner_id") @db.Uuid
-  partner          TourismProfile? @relation(fields: [partnerId], references: [id], onDelete: SetNull)
-  userId           String?         @map("user_id") @db.Uuid
-  user             User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  id               String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookingId        String                @unique @map("booking_id") @db.Uuid
+  booking          TourismBooking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  packageId        String?               @map("package_id") @db.Uuid
+  package          TourismPackage?       @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  partnerId        String?               @map("partner_id") @db.Uuid
+  partner          TourismProfile?       @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+  userId           String?               @map("user_id") @db.Uuid
+  user             User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
   /// Shown publicly as first name + initial.
-  authorName       String          @map("author_name") @db.VarChar(60)
+  authorName       String                @map("author_name") @db.VarChar(60)
   rating           Int
-  comment          String?         @db.VarChar(1000)
-  hidden           Boolean         @default(false)
-  hiddenReason     String?         @map("hidden_reason") @db.VarChar(300)
-  partnerReply     String?         @map("partner_reply") @db.VarChar(1000)
-  partnerRepliedAt DateTime?       @map("partner_replied_at") @db.Timestamptz(6)
-  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  comment          String?               @db.VarChar(1000)
+  hidden           Boolean               @default(false)
+  hiddenReason     String?               @map("hidden_reason") @db.VarChar(300)
+  partnerReply     String?               @map("partner_reply") @db.VarChar(1000)
+  partnerRepliedAt DateTime?             @map("partner_replied_at") @db.Timestamptz(6)
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  replies          TourismReviewReply[]
+  reports          TourismReviewReport[]
 
   @@index([packageId, hidden])
   @@index([partnerId, hidden])
   @@map("tourism_reviews")
+}
+
+/// Threaded replies under a tourism review. authorRole is derived server-side ("OWNER" | "ADMIN" | "USER").
+model TourismReviewReply {
+  id         String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reviewId   String                @map("review_id") @db.Uuid
+  review     TourismReview         @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  userId     String?               @map("user_id") @db.Uuid
+  user       User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  authorName String                @map("author_name") @db.VarChar(80)
+  authorRole String                @default("USER") @map("author_role") @db.VarChar(16) // USER, OWNER, ADMIN
+  body       String                @db.VarChar(1000)
+  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  reports    TourismReviewReport[]
+
+  @@index([reviewId, createdAt])
+  @@map("tourism_review_replies")
+}
+
+/// Moderation reports submitted by tourism partners when they want an admin to review a user's comment or reply.
+model TourismReviewReport {
+  id         String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reviewId   String?             @map("review_id") @db.Uuid
+  review     TourismReview?      @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  replyId    String?             @map("reply_id") @db.Uuid
+  reply      TourismReviewReply? @relation(fields: [replyId], references: [id], onDelete: Cascade)
+  reporterId String              @map("reporter_id") @db.Uuid
+  reporter   User                @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  reason     String              @db.VarChar(500)
+  status     String              @default("OPEN") @db.VarChar(16) // OPEN, RESOLVED, DISMISSED
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@map("tourism_review_reports")
 }
 
 // ---------------------------------------------------------------------------
@@ -867,6 +1136,7 @@ model EventCategoryConfig {
   lateAppeals          RunnerLateAppeal[]
   resultRelease        ResultRelease?
   mediaAlbums          MediaAlbum[]
+  volunteerShifts      VolunteerShift[]
 
   @@map("race_categories")
 }

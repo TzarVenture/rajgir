@@ -15,6 +15,7 @@ import {
   CreateNotificationDto,
   CreatePaymentDto,
   CreateSupportTicketDto,
+  ApplicationDecisionDto,
   DecisionDto,
   ListQueryDto,
   MediaVisibilityDto,
@@ -107,6 +108,12 @@ export class AdminController {
     return this.adminService.appealsSummary();
   }
 
+  @Get('sidebar-counts')
+  @ApiOperation({ summary: 'Live pending/actionable counts for every admin sidebar section' })
+  sidebarCounts() {
+    return this.adminService.sidebarCounts();
+  }
+
   @Get('quota-appeals')
   @ApiOperation({ summary: 'List all 50+ runner quota appeals from Teams, Corporates, and Schools' })
   listQuotaAppeals() {
@@ -172,7 +179,7 @@ export class AdminController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Approve, discuss, or reject a sponsor offer' })
   reviewSponsorOffer(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: SponsorSubmissionDecisionDto) {
-    return this.adminService.reviewSponsorOffer(id, body.decision, body.note, actorOf(auth));
+    return this.adminService.reviewSponsorOffer(id, body.decision, body.note, actorOf(auth), body.version);
   }
 
   @Delete('sponsor-offers/:id')
@@ -186,7 +193,7 @@ export class AdminController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Approve, discuss, or reject a sponsor giveaway' })
   reviewSponsorGiveaway(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: SponsorSubmissionDecisionDto) {
-    return this.adminService.reviewSponsorGiveaway(id, body.decision, body.note, body.isActive, actorOf(auth));
+    return this.adminService.reviewSponsorGiveaway(id, body.decision, body.note, body.isActive, actorOf(auth), body.version);
   }
 
   @Delete('sponsor-giveaways/:id')
@@ -210,9 +217,9 @@ export class AdminController {
     @CurrentUser() auth: AuthContext,
     @Param('type', typeOf(APPLICATION_TYPES)) type: ApplicationType,
     @Param('id', uuid) id: string,
-    @Body() body: DecisionDto,
+    @Body() body: ApplicationDecisionDto,
   ) {
-    return this.adminService.reviewApplication(type, id, body.decision, actorOf(auth));
+    return this.adminService.reviewApplication(type, id, body.decision, actorOf(auth), body.note);
   }
 
   // Vendor verification, expo stalls and stall payments: see admin-vendors.controller.ts.

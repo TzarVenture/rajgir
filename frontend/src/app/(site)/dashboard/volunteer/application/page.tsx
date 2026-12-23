@@ -19,6 +19,8 @@ import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { VolunteerReappealButton } from "@/components/dashboard/VolunteerReappealButton";
 import { Badge, Card, Notice } from "@/components/ui";
 import { DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
+import { LeaveOrRejoin } from "@/components/volunteerOps/LeaveOrRejoin";
+import { VolunteerDetailsForm } from "@/components/volunteerOps/VolunteerDetailsForm";
 import { EVENT, formatDate, formatDateTime } from "@/lib/event";
 
 export const metadata = {
@@ -38,8 +40,8 @@ export default async function VolunteerApplicationPage() {
     );
   }
 
-  const { v, approved, rejected, role, volunteerId, shiftLabel } = data;
-  const isPending = !approved && !rejected;
+  const { v, approved, rejected, withdrawn, role, volunteerId, shiftLabel } = data;
+  const isPending = !approved && !rejected && !withdrawn;
 
   return (
     <div className="space-y-6 max-w-6xl">
@@ -114,6 +116,18 @@ export default async function VolunteerApplicationPage() {
               </p>
               <VolunteerReappealButton className="pt-2" rejectionNote={v.rejectionNote} />
             </div>
+          </div>
+        </div>
+      ) : withdrawn ? (
+        <div className="rounded-feature border border-charcoal-200 bg-surface-soft p-5 sm:p-6 shadow-2xs">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-lg font-bold text-charcoal-900">You withdrew from volunteering</h2>
+              <Badge tone="neutral">Withdrawn {v.withdrawnAt ? formatDate(v.withdrawnAt) : ""}</Badge>
+            </div>
+            {v.withdrawReason ? <p className="text-sm text-charcoal-700">Your reason: {v.withdrawReason}</p> : null}
+            <p className="text-sm text-charcoal-700">Changed your mind? Ask to volunteer again and the volunteer desk will review your application.</p>
+            <LeaveOrRejoin status="withdrawn" />
           </div>
         </div>
       ) : (
@@ -317,29 +331,22 @@ export default async function VolunteerApplicationPage() {
       </Card>
 
       {/* ---------- Application Actions (Update or Withdraw) ---------- */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Update Contact Info */}
+      {!withdrawn ? (
         <SectionCard
-          title="Need to Update Information?"
-          description="How to request changes to your phone, uniform size, or emergency contact."
+          title="Update my details"
+          description="T-shirt size, emergency contact, availability, languages and dietary needs. The volunteer desk sees every change."
         >
-          <div className="space-y-3 text-xs sm:text-sm text-charcoal-600">
-            <p>
-              To maintain reliable station rosters for our race operations, submitted applications cannot be edited online directly.
-            </p>
-            <div className="rounded-card border border-charcoal-200 bg-surface-soft p-3.5 space-y-1">
-              <p className="font-bold text-charcoal-900 text-xs">Contact the Volunteer Coordination Desk:</p>
-              <p className="text-xs text-charcoal-600">
-                Email{" "}
-                <a href={`mailto:${EVENT.contacts.helpEmail}`} className="font-semibold text-brand-red hover:underline">
-                  {EVENT.contacts.helpEmail}
-                </a>{" "}
-                with your reference ID <strong>{volunteerId}</strong> and the correction needed.
-              </p>
-            </div>
-          </div>
+          <VolunteerDetailsForm volunteer={v} viewer="volunteer" />
         </SectionCard>
-      </div>
+      ) : null}
+      {isPending || approved ? (
+        <SectionCard
+          title="Can't volunteer any more?"
+          description={`Withdrawing releases your upcoming shifts and tells the volunteer desk. Reference ${volunteerId}.`}
+        >
+          <LeaveOrRejoin status={v.status ?? "pending"} />
+        </SectionCard>
+      ) : null}
     </div>
   );
 }

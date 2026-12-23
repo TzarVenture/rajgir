@@ -12,11 +12,15 @@ export default async function AdminTourismReviewsPage() {
   const ctx = await authContext();
   if (!ctx) redirect("/login");
 
-  const reviews = await api.tourism.adminReviews(ctx);
+  const [reviews, reports] = await Promise.all([
+    api.tourism.adminReviews(ctx),
+    api.tourism.adminReports(ctx).catch(() => null),
+  ]);
   return (
     <TourismAdminView
       section="reviews"
       reviews={reviews.success ? (reviews.data ?? []) : null}
+      reports={reports?.success ? (reports.data ?? []) : []}
       error={reviews.success ? null : (reviews.error ?? "Could not load reviews.")}
     />
   );

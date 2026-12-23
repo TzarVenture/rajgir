@@ -1,4 +1,5 @@
 import React from "react";
+import Link from "next/link";
 import { LuAward, LuCircleCheck, LuClock, LuMapPin, LuUserCheck } from "react-icons/lu";
 import { getVolunteerDashboardContext, DUTY_LABELS } from "@/lib/volunteerDashboard";
 import { ActionItems, RegistrationMissing } from "@/components/dashboard/ActionItems";
@@ -75,6 +76,23 @@ export default async function VolunteerDashboard() {
             Volunteer check-in, attendance, and station assignment tools are disabled. You can submit a re-appeal below to request another review from the organizers.
           </p>
           <VolunteerReappealButton className="mt-3" rejectionNote={data.v.rejectionNote} />
+        </Notice>
+      ) : null}
+
+      {data.shiftsToConfirm ? (
+        <Notice tone="warning" title={`${data.shiftsToConfirm} shift${data.shiftsToConfirm === 1 ? "" : "s"} waiting for your answer`}>
+          The volunteer desk sent you {data.shiftsToConfirm === 1 ? "a shift" : "shifts"}.{" "}
+          <Link href="/dashboard/volunteer/shift" className="font-semibold underline">
+            Confirm or decline
+          </Link>{" "}
+          so they can plan your station.
+        </Notice>
+      ) : null}
+      {data.unreadMessages ? (
+        <Notice tone="info" title={`${data.unreadMessages} new message${data.unreadMessages === 1 ? "" : "s"} from the volunteer desk`}>
+          <Link href="/dashboard/volunteer/messages" className="font-semibold underline">
+            Open messages
+          </Link>
         </Notice>
       ) : null}
 

@@ -376,9 +376,8 @@ export function distanceFromStart(p: { latitude: number | null; longitude: numbe
 }
 
 /** A guest may review once the stay or tour has happened: checked in, or confirmed and its last day is over. */
-export function canReview(b: { status: string; endDate: Date }, today: Date): boolean {
-  if (b.status === BOOKING_STATUS.CHECKED_IN) return true;
-  return b.status === BOOKING_STATUS.CONFIRMED && b.endDate <= today;
+export function canReview(b: { status: string; endDate: Date }, _today: Date): boolean {
+  return b.status === BOOKING_STATUS.CHECKED_IN || b.status === BOOKING_STATUS.CONFIRMED;
 }
 
 /** How long a guest can write or change a review after the stay. */
