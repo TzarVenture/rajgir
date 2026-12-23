@@ -1,23 +1,25 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { LuArrowRight, LuCheck, LuMapPin } from "react-icons/lu";
 import SiteHeader from "@/components/layout/SiteHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
 import { Badge, Breadcrumb, Card, Notice } from "@/components/ui";
 import { BookingPanel } from "@/components/tourism/BookingPanel";
+import { PackageReviews } from "@/components/tourism/PackageReviews";
 import { TourismMap } from "@/components/tourism/TourismMap";
-import { AmenityList, RatingSummary, ReviewList, TrustBadge } from "@/components/tourism/TourismExtras";
+import { AmenityList, RatingSummary, TrustBadge } from "@/components/tourism/TourismExtras";
 import { api } from "@/lib/api";
-import { getCurrentUser } from "@/lib/auth/session";
+import { authContext, getCurrentUser } from "@/lib/auth/session";
 import { formatDay, kindLabel, priceLine } from "@/lib/tourismPackages";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function load(id: string) {
+const load = cache(async (id: string) => {
   if (!UUID.test(id)) return null;
   return api.tourism.package(id);
-}
+});
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const res = await load((await params).id);
@@ -28,7 +30,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 /** One bookable package: details, policy, and the booking request form. */
 export default async function TourismPackagePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [res, user] = await Promise.all([load(id), getCurrentUser()]);
+  const [res, user, ctx] = await Promise.all([load(id), getCurrentUser(), authContext()]);
   if (!res) notFound();
   if (!res.success || !res.data) {
     if (res.statusCode === 404) notFound();
@@ -45,6 +47,16 @@ export default async function TourismPackagePage({ params }: { params: Promise<{
     );
   }
   const pkg = res.data;
+  const activeStatuses = new Set(["REQUESTED", "AWAITING_PAYMENT", "CONFIRMED", "CHECKED_IN"]);
+  const myBookingsRes = user && ctx ? await api.tourism.myBookings(ctx) : null;
+  const existingBooking =
+    myBookingsRes?.success && myBookingsRes.data
+      ? (myBookingsRes.data.find((b) => b.packageId === pkg.id && activeStatuses.has(b.status)) ?? null)
+      : null;
+  const reviewableBooking =
+    myBookingsRes?.success && myBookingsRes.data
+      ? (myBookingsRes.data.find((b) => b.packageId === pkg.id && (b.canReview || b.status === "CONFIRMED" || b.status === "CHECKED_IN")) ?? null)
+      : null;
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-white font-manrope text-charcoal-900">
@@ -155,7 +167,16 @@ export default async function TourismPackagePage({ params }: { params: Promise<{
                 </div>
               ) : null}
 
-              <ReviewList reviews={pkg.reviews ?? []} rating={pkg.rating} />
+              <PackageReviews
+                packageId={pkg.id}
+                partnerName={pkg.partner.businessName}
+                reviews={pkg.reviews ?? []}
+                rating={pkg.rating}
+                currentUserId={user?.id ?? null}
+                currentUserRole={user?.role ?? null}
+                ownerUserId={pkg.ownerUserId ?? null}
+                reviewableBooking={reviewableBooking}
+              />
 
               <Link
                 href={`/tourism/hotel/${pkg.partner.id}`}
@@ -173,6 +194,8 @@ export default async function TourismPackagePage({ params }: { params: Promise<{
                 defaultName={user?.name ?? ""}
                 defaultPhone={user?.phone ?? ""}
                 loginHref={`/login?redirect=${encodeURIComponent(`/tourism/${pkg.id}`)}`}
+                existingBooking={existingBooking}
+                isOwner={Boolean(user?.id && pkg.ownerUserId && user.id === pkg.ownerUserId)}
               />
             </div>
           </div>

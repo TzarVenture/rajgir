@@ -140,7 +140,8 @@ const vendor = (): DashNavItem[] => [
 const tourism = (): DashNavItem[] => [
   live(dashboardPathForRole("TOURISM_PARTNER"), "Overview Hub", "overview", "Overview"),
   live("/dashboard/tourism/packages", "Packages & Listings", "hotel", "Listings"),
-  live("/dashboard/tourism/bookings", "Booking Requests", "bookings", "Listings"),
+  live("/dashboard/tourism/bookings", "Bookings", "bookings", "Listings"),
+  live("/dashboard/tourism/payments", "Payments & Revenue", "payment", "Listings"),
   live("/dashboard/tourism/reviews", "Guest Reviews", "star", "Listings"),
   live("/dashboard/tourism/profile", "Partner Profile & Settings", "profile", "Listings"),
 ];
@@ -185,7 +186,7 @@ export const QUICK_ACTIONS: Record<DashRoleKey, Shortcut[]> = {
   school: [sc("Student roster", "users", "/dashboard/school/roster"), sc("Consent & compliance", "checklist", "/dashboard/school/compliance"), sc("School profile", "school", "/dashboard/school/profile")],
   sponsor: [sc("Offers & giveaways", "brand", "/dashboard/sponsor/deliverables"), sc("Brand profile", "profile", "/dashboard/sponsor/profile")],
   vendor: [sc("Stall & compliance", "store", "/dashboard/vendor/stall"), sc("Business profile", "profile", "/dashboard/vendor/profile")],
-  tourism: [sc("Packages", "hotel", "/dashboard/tourism/packages"), sc("Booking requests", "bookings", "/dashboard/tourism/bookings"), sc("Partner profile", "profile", "/dashboard/tourism/profile")],
+  tourism: [sc("Packages", "hotel", "/dashboard/tourism/packages"), sc("Bookings", "bookings", "/dashboard/tourism/bookings"), sc("Payments", "payment", "/dashboard/tourism/payments"), sc("Partner profile", "profile", "/dashboard/tourism/profile")],
 };
 
 export const ADMIN_QUICK_ACTIONS: Shortcut[] = [

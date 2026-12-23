@@ -2,11 +2,10 @@
 
 import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
-import { LuCamera, LuChevronDown, LuLayoutDashboard, LuLogOut, LuSettings, LuTicket } from "react-icons/lu";
+import { LuChevronDown, LuLayoutDashboard, LuLogOut, LuSettings } from "react-icons/lu";
 import { logout } from "@/app/actions/auth";
 import { Badge } from "@/components/ui";
 import { Avatar } from "@/components/profile/Avatar";
-import { AvatarUploader } from "@/components/profile/AvatarUploader";
 import type { BadgeTone } from "@/components/ui";
 import { roleLabel } from "@/lib/auth/roles";
 import { isStaffRole, profileSettingsHref } from "@/lib/navigation/memberNav";
@@ -25,9 +24,20 @@ const ITEM = "flex items-center gap-3 rounded-btn px-3 py-2 text-sm font-medium 
  * Profile menu of the signed-in header: who you are, then three options: Portal (your dashboard, or the admin console for
  * staff), Profile settings and Log out. Opens under the avatar; no modal.
  */
-export function ProfileMenu({ name, role, status, avatarUrl }: { name: string; role?: string | null; status?: string; avatarUrl?: string | null }) {
+export function ProfileMenu({
+  name,
+  role,
+  status,
+  avatarUrl,
+  compact = false,
+}: {
+  name: string;
+  role?: string | null;
+  status?: string;
+  avatarUrl?: string | null;
+  compact?: boolean;
+}) {
   const [open, setOpen] = useState(false);
-  const [photoOpen, setPhotoOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(open, close, ref);
@@ -60,7 +70,7 @@ export function ProfileMenu({ name, role, status, avatarUrl }: { name: string; r
         }`}
       >
         <Avatar name={name} src={avatarUrl} size="sm" tone="brand" />
-        <span className="hidden max-w-[120px] truncate text-[13px] font-bold text-[#2B2417] sm:block">{name.split(" ")[0]}</span>
+        {!compact ? <span className="hidden max-w-[120px] truncate text-[13px] font-bold text-[#2B2417] sm:block">{name.split(" ")[0]}</span> : null}
         <LuChevronDown className={`h-4 w-4 text-[#7A6A4F] transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
       </button>
 
@@ -82,28 +92,10 @@ export function ProfileMenu({ name, role, status, avatarUrl }: { name: string; r
               <LuLayoutDashboard className="h-5 w-5 text-charcoal-500" aria-hidden />
               Portal
             </Link>
-            {!staff ? (
-              <Link href="/trips" role="menuitem" onClick={close} className={ITEM}>
-                <LuTicket className="h-5 w-5 text-charcoal-500" aria-hidden />
-                My trips
-              </Link>
-            ) : null}
             <Link href={settings} role="menuitem" onClick={close} className={ITEM}>
               <LuSettings className="h-5 w-5 text-charcoal-500" aria-hidden />
               Profile settings
             </Link>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                close();
-                setPhotoOpen(true);
-              }}
-              className={`${ITEM} w-full text-left`}
-            >
-              <LuCamera className="h-5 w-5 text-charcoal-500" aria-hidden />
-              {avatarUrl ? "Change photo" : "Add photo"}
-            </button>
             <form action={logout}>
               <button type="submit" role="menuitem" className={`${ITEM} w-full text-left`}>
                 <LuLogOut className="h-5 w-5 text-charcoal-500" aria-hidden />
@@ -113,7 +105,6 @@ export function ProfileMenu({ name, role, status, avatarUrl }: { name: string; r
           </div>
         </div>
       ) : null}
-      <AvatarUploader open={photoOpen} onClose={() => setPhotoOpen(false)} name={name} currentUrl={avatarUrl} />
     </div>
   );
 }

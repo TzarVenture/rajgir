@@ -4,9 +4,9 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { LuCalendarCheck, LuSend } from "react-icons/lu";
 import { requestTourismBookingAction } from "@/app/actions/tourism";
-import { Button, Field, LinkButton, Notice, Select, TextInput, Textarea } from "@/components/ui";
+import { Badge, Button, Field, LinkButton, Notice, Select, TextInput, Textarea } from "@/components/ui";
 import type { ApiTourismGuestBooking, ApiTourismPackageDetail } from "@/lib/api";
-import { addDay, estimatePrice, formatDay, formatInr } from "@/lib/tourismPackages";
+import { BOOKING_STATUS, addDay, bookingDates, estimatePrice, formatDay, formatInr } from "@/lib/tourismPackages";
 
 /**
  * The booking request form of a package page. Shows only dates that still have places, previews the price, and sends
@@ -18,12 +18,16 @@ export function BookingPanel({
   defaultName,
   defaultPhone,
   loginHref,
+  existingBooking = null,
+  isOwner = false,
 }: {
   pkg: ApiTourismPackageDetail;
   signedIn: boolean;
   defaultName: string;
   defaultPhone: string;
   loginHref: string;
+  existingBooking?: ApiTourismGuestBooking | null;
+  isOwner?: boolean;
 }) {
   const stay = pkg.kind === "STAY";
   const left = useMemo(() => new Map(pkg.availability.map((a) => [a.date, a.remaining])), [pkg.availability]);
@@ -55,6 +59,51 @@ export function BookingPanel({
   const estimate = estimatePrice(pkg, { startDate, endDate, units, guests: stay ? guests : units });
   const unitWord = stay ? "room" : pkg.kind === "PACKAGE" ? "person" : "seat";
   const problem = !startDate ? "No dates are available right now." : estimate.problem ?? (units > maxUnits ? `Only ${maxUnits} ${unitWord}${maxUnits === 1 ? "" : "s"} left for these dates.` : null);
+
+  if (isOwner) {
+    return (
+      <div className="rounded-card border border-charcoal-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-charcoal-500">Your listing</p>
+          <Badge tone="success">Tour Host</Badge>
+        </div>
+        <p className="mt-2 text-2xl font-bold text-charcoal-900">
+          {formatInr(pkg.priceInr)} <span className="text-sm font-semibold text-charcoal-500">/ {pkg.unitLabel}</span>
+        </p>
+        <Notice tone="info" title="You own this package" className="mt-4">
+          You cannot book your own listing. Manage availability, pricing, and guest bookings from your partner portal.
+        </Notice>
+        <div className="mt-4 flex flex-col gap-2">
+          <LinkButton href="/dashboard/tourism/packages" className="w-full" size="md">
+            Manage packages
+          </LinkButton>
+          <LinkButton href="/dashboard/tourism/bookings" variant="secondary" className="w-full" size="md">
+            View bookings
+          </LinkButton>
+        </div>
+      </div>
+    );
+  }
+
+  if (existingBooking) {
+    const st = BOOKING_STATUS[existingBooking.status];
+    return (
+      <div className="rounded-card border border-charcoal-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-charcoal-500">Already booked</p>
+          <Badge tone={st.tone}>{st.label}</Badge>
+        </div>
+        <p className="mt-2 font-mono text-xs text-charcoal-500">Ref {existingBooking.reference}</p>
+        <p className="mt-1 text-sm font-semibold text-charcoal-900">{bookingDates(existingBooking)}</p>
+        <Notice tone="info" title="You already have an active booking for this package" className="mt-4">
+          Each account can hold one active booking per package. You can pay, view details, or cancel it from My bookings.
+        </Notice>
+        <LinkButton href="/dashboard/bookings" className="mt-4 w-full" size="md">
+          {existingBooking.canReview && !existingBooking.review ? "Manage or write a review" : "Manage in My bookings"}
+        </LinkButton>
+      </div>
+    );
+  }
 
   if (done) {
     return (

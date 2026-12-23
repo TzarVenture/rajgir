@@ -34,6 +34,7 @@ import {
 } from './payment-analytics';
 import { releaseVendorStall } from '../registrations/vendor-stalls.util';
 import { cancelTourismBookingsForDeletedAccount } from '../tourism/tourism.util';
+import { logSponsorEvent } from '../sponsors/sponsors.rules';
 import { publicFileUrl } from '../storage/public-url';
 
 import { IDENTITY_SELECT, cleanNamePart, displayName, identityOf, normalizeEmail, normalizeMobile } from '../users/users.service';
@@ -45,6 +46,7 @@ import type {
   CreateNotificationDto,
   CreatePaymentDto,
   CreateSupportTicketDto,
+  ApplicationDecision,
   Decision,
   PaymentAnalyticsQueryDto,
   UpdateAdminPermissionsDto,
@@ -482,7 +484,7 @@ export class AdminService {
    */
   async appealsSummary() {
     const pendingQuota = { appealStatus: 'PENDING' as const };
-    const [schools, corporates, teams, corporateQuota, schoolQuota, communityLimit, memberLimit, lateEntry, volunteer, sponsorOffers] = await Promise.all([
+    const [schools, corporates, teams, corporateQuota, schoolQuota, communityLimit, memberLimit, lateEntry, volunteer, sponsorOffers, tourismPackages] = await Promise.all([
       this.prisma.schoolProfile.count({ where: { status: 'pending' } }),
       this.prisma.corporateProfile.count({ where: { status: 'pending' } }),
       this.prisma.teamProfile.count({ where: pendingQuota }),
@@ -493,9 +495,85 @@ export class AdminService {
       this.prisma.runnerLateAppeal.count({ where: { status: 'PENDING' } }),
       this.prisma.volunteer.count({ where: { status: 'pending', reappealCount: { gt: 0 } } }),
       this.prisma.sponsorOffer.count({ where: { status: { in: [...OPEN_SPONSOR_OFFER] } } }),
+      this.prisma.tourismPackage.count({ where: { status: { in: ['DRAFT', 'PENDING'] } } }),
     ]);
-    const counts = { profiles: schools + corporates, runnerLimit: teams + corporateQuota + schoolQuota, communityLimit, memberLimit, lateEntry, volunteer, sponsorOffers };
+    const counts = {
+      profiles: schools + corporates,
+      runnerLimit: teams + corporateQuota + schoolQuota,
+      communityLimit,
+      memberLimit,
+      lateEntry,
+      volunteer,
+      sponsorOffers,
+      tourismPackages,
+    };
     return { ...counts, total: Object.values(counts).reduce((a, b) => a + b, 0) };
+  }
+
+  /** Live pending/actionable counts for every admin sidebar section. */
+  async sidebarCounts() {
+    const pendingQuota = { appealStatus: 'PENDING' as const };
+    const [
+      appeals,
+      runners,
+      volunteers,
+      influencers,
+      teams,
+      schoolProfiles,
+      schoolQuotas,
+      corporateProfiles,
+      corporateQuotas,
+      sponsorProfiles,
+      sponsorOffers,
+      vendors,
+      tourismPartners,
+      tourismPackages,
+      bookings,
+      support,
+      chatReports,
+      reviewReports,
+      communities,
+    ] = await Promise.all([
+      this.appealsSummary().then((s) => s.total),
+      this.prisma.runnerLateAppeal.count({ where: { status: 'PENDING' } }),
+      this.prisma.volunteer.count({ where: { status: 'pending' } }),
+      this.prisma.influencer.count({ where: { status: 'pending' } }),
+      this.prisma.teamProfile.count({ where: pendingQuota }),
+      this.prisma.schoolProfile.count({ where: { status: 'pending' } }),
+      this.prisma.schoolProfile.count({ where: pendingQuota }),
+      this.prisma.corporateProfile.count({ where: { status: 'pending' } }),
+      this.prisma.corporateProfile.count({ where: pendingQuota }),
+      this.prisma.sponsorProfile.count({ where: { status: 'pending' } }),
+      this.prisma.sponsorOffer.count({ where: { status: { in: [...OPEN_SPONSOR_OFFER] } } }),
+      this.prisma.vendorProfile.count({ where: { status: 'pending' } }),
+      this.prisma.tourismProfile.count({ where: { status: 'pending' } }),
+      this.prisma.tourismPackage.count({ where: { status: { in: ['DRAFT', 'PENDING'] } } }),
+      this.prisma.tourismBooking.count({ where: { OR: [{ status: 'REQUESTED' }, { refundStatus: 'DUE' }] } }),
+      this.prisma.supportTicket.count({ where: { status: 'OPEN' } }),
+      this.prisma.chatReport.count({ where: { status: 'PENDING' } }),
+      this.prisma.$queryRaw<Array<{ cnt: bigint }>>`SELECT COUNT(*)::bigint AS cnt FROM tourism_review_reports WHERE status = 'OPEN'`
+        .then((r) => Number(r[0]?.cnt ?? 0))
+        .catch(() => 0),
+      this.prisma.community.count({ where: { deletedAt: null, limitAppealStatus: 'PENDING' } }),
+    ]);
+
+    return {
+      appeals,
+      runners,
+      volunteers,
+      influencers,
+      teams,
+      schools: schoolProfiles + schoolQuotas,
+      corporates: corporateProfiles + corporateQuotas,
+      sponsors: sponsorProfiles + sponsorOffers,
+      vendors,
+      tourism: tourismPartners + tourismPackages,
+      bookings,
+      support,
+      chatReports,
+      moderationReports: chatReports + reviewReports,
+      communities,
+    };
   }
 
   /** List all quota appeals (50+ runner requests) from Teams, Corporates, and Schools. */
@@ -774,94 +852,102 @@ export class AdminService {
     };
   }
 
-  async reviewSponsorOffer(
+  /**
+   * Approve, discuss or reject a sponsor offer or giveaway. `version` is the item's updatedAt as the admin saw it:
+   * if the sponsor edited it since (or another admin decided), the decision is refused (409) instead of approving
+   * text the admin never read. The write itself is guarded the same way, so two decisions cannot both land.
+   */
+  private async reviewSponsorItem(
+    kind: 'offer' | 'giveaway',
     id: string,
     decision: 'approve' | 'discuss' | 'reject',
     note: string | undefined,
     actor: AdminActor,
+    extra: { isActive?: boolean; version?: string } = {},
   ) {
-    const existing = await this.prisma.sponsorOffer.findUnique({
-      where: { id },
-      include: { sponsor: { select: { brandName: true, userId: true } } },
-    });
-    if (!existing) throw new NotFoundException('Sponsor offer not found.');
+    const existing =
+      kind === 'offer'
+        ? await this.prisma.sponsorOffer.findUnique({ where: { id }, include: { sponsor: { select: { id: true, brandName: true, userId: true } } } })
+        : await this.prisma.sponsorGiveaway.findUnique({ where: { id }, include: { sponsor: { select: { id: true, brandName: true, userId: true } } } });
+    if (!existing) throw new NotFoundException(`Sponsor ${kind} not found.`);
+    const stale = () =>
+      new ConflictException(`This ${kind} was changed by the sponsor or another admin after you opened it. Reload to see the latest version.`);
+    if (extra.version && existing.updatedAt.toISOString() !== extra.version) throw stale();
 
     const status = decision === 'approve' ? 'APPROVED' : decision === 'discuss' ? 'IN_DISCUSSION' : 'REJECTED';
-    const updated = await this.prisma.sponsorOffer.update({
-      where: { id },
-      data: {
-        status,
-        adminNote: note?.trim() || null,
-        reviewedById: actor.id,
-        reviewedAt: new Date(),
-      },
-    });
+    const where = { id, updatedAt: existing.updatedAt };
+    const data = {
+      status,
+      adminNote: note?.trim() || null,
+      reviewedById: actor.id,
+      reviewedAt: new Date(),
+      ...(kind === 'giveaway' && extra.isActive !== undefined ? { isActive: extra.isActive } : {}),
+    };
+    const { count } =
+      kind === 'offer' ? await this.prisma.sponsorOffer.updateMany({ where, data }) : await this.prisma.sponsorGiveaway.updateMany({ where, data });
+    if (!count) throw stale();
+    const updated =
+      kind === 'offer'
+        ? await this.prisma.sponsorOffer.findUniqueOrThrow({ where: { id } })
+        : await this.prisma.sponsorGiveaway.findUniqueOrThrow({ where: { id } });
+
+    const label = kind === 'offer' ? 'OFFER' : 'GIVEAWAY';
     await this.recordAuditLog(
       actor,
-      `SPONSOR_OFFER_${status}`,
+      `SPONSOR_${label}_${status}`,
       'SPONSOR',
-      `${status} sponsor offer "${existing.title}" from ${existing.sponsor.brandName}`,
+      `${status} sponsor ${kind} "${existing.title}" from ${existing.sponsor.brandName}`,
       id,
     );
-    await this.notifySponsorDecision(existing.sponsor.userId, 'offer', existing.title, status, note);
+    const verdict = status === 'APPROVED' ? 'approved' : status === 'IN_DISCUSSION' ? 'marked for discussion' : 'not approved';
+    await logSponsorEvent(
+      this.prisma,
+      existing.sponsor.id,
+      `${kind === 'offer' ? 'Offer' : 'Giveaway'} "${existing.title}" ${verdict}.${note?.trim() ? ` Note: ${note.trim()}` : ''}`,
+      label,
+      id,
+    );
+    await this.notifySponsorDecision(existing.sponsor.userId, kind, existing.title, status, note);
     return updated;
   }
 
-  async deleteSponsorOffer(id: string, actor: AdminActor) {
-    const existing = await this.prisma.sponsorOffer.findUnique({
-      where: { id },
-      include: { sponsor: { select: { brandName: true, userId: true } } },
-    });
-    if (!existing) throw new NotFoundException('Sponsor offer not found.');
-    await this.prisma.sponsorOffer.delete({ where: { id } });
-    await this.recordAuditLog(actor, 'DELETE_SPONSOR_OFFER', 'SPONSOR', `Deleted offer "${existing.title}" (${existing.sponsor.brandName})`, id);
-    await this.notifySponsorDecision(existing.sponsor.userId, 'offer', existing.title, 'DELETED');
-    return { success: true };
+  reviewSponsorOffer(id: string, decision: 'approve' | 'discuss' | 'reject', note: string | undefined, actor: AdminActor, version?: string) {
+    return this.reviewSponsorItem('offer', id, decision, note, actor, { version });
   }
 
-  async reviewSponsorGiveaway(
+  reviewSponsorGiveaway(
     id: string,
     decision: 'approve' | 'discuss' | 'reject',
     note: string | undefined,
     isActive: boolean | undefined,
     actor: AdminActor,
+    version?: string,
   ) {
-    const existing = await this.prisma.sponsorGiveaway.findUnique({
-      where: { id },
-      include: { sponsor: { select: { brandName: true, userId: true } } },
-    });
-    if (!existing) throw new NotFoundException('Sponsor giveaway not found.');
+    return this.reviewSponsorItem('giveaway', id, decision, note, actor, { isActive, version });
+  }
 
-    const status = decision === 'approve' ? 'APPROVED' : decision === 'discuss' ? 'IN_DISCUSSION' : 'REJECTED';
-    const updated = await this.prisma.sponsorGiveaway.update({
+  async deleteSponsorOffer(id: string, actor: AdminActor) {
+    const existing = await this.prisma.sponsorOffer.findUnique({
       where: { id },
-      data: {
-        status,
-        adminNote: note?.trim() || null,
-        ...(isActive !== undefined ? { isActive } : {}),
-        reviewedById: actor.id,
-        reviewedAt: new Date(),
-      },
+      include: { sponsor: { select: { id: true, brandName: true, userId: true } } },
     });
-    await this.recordAuditLog(
-      actor,
-      `SPONSOR_GIVEAWAY_${status}`,
-      'SPONSOR',
-      `${status} giveaway "${existing.title}" from ${existing.sponsor.brandName}`,
-      id,
-    );
-    await this.notifySponsorDecision(existing.sponsor.userId, 'giveaway', existing.title, status, note);
-    return updated;
+    if (!existing) throw new NotFoundException('Sponsor offer not found.');
+    await this.prisma.sponsorOffer.delete({ where: { id } });
+    await this.recordAuditLog(actor, 'DELETE_SPONSOR_OFFER', 'SPONSOR', `Deleted offer "${existing.title}" (${existing.sponsor.brandName})`, id);
+    await logSponsorEvent(this.prisma, existing.sponsor.id, `Offer "${existing.title}" was removed by the organisers.`, 'OFFER', id);
+    await this.notifySponsorDecision(existing.sponsor.userId, 'offer', existing.title, 'DELETED');
+    return { success: true };
   }
 
   async deleteSponsorGiveaway(id: string, actor: AdminActor) {
     const existing = await this.prisma.sponsorGiveaway.findUnique({
       where: { id },
-      include: { sponsor: { select: { brandName: true, userId: true } } },
+      include: { sponsor: { select: { id: true, brandName: true, userId: true } } },
     });
     if (!existing) throw new NotFoundException('Sponsor giveaway not found.');
     await this.prisma.sponsorGiveaway.delete({ where: { id } });
     await this.recordAuditLog(actor, 'DELETE_SPONSOR_GIVEAWAY', 'SPONSOR', `Deleted giveaway "${existing.title}" (${existing.sponsor.brandName})`, id);
+    await logSponsorEvent(this.prisma, existing.sponsor.id, `Giveaway "${existing.title}" was removed by the organisers.`, 'GIVEAWAY', id);
     await this.notifySponsorDecision(existing.sponsor.userId, 'giveaway', existing.title, 'DELETED');
     return { success: true };
   }
@@ -903,8 +989,37 @@ export class AdminService {
     };
   }
 
-  /** Approve or reject a Corporate, School, Sponsor, Vendor, or Tourism application. */
-  async reviewApplication(type: ApplicationType, id: string, decision: Decision, actor: AdminActor) {
+  /**
+   * A sponsor application the organisers want to talk about before deciding: it becomes "discussion", the sponsor
+   * keeps portal access and can message the organisers and receive terms. The account status is not changed.
+   */
+  private async discussSponsorApplication(type: ApplicationType, id: string, actor: AdminActor, note?: string) {
+    if (type !== 'sponsor') throw new BadRequestException('Only sponsor applications can be marked for discussion.');
+    const existing = await this.prisma.sponsorProfile.findUnique({ where: { id }, select: { id: true, userId: true, brandName: true, status: true } });
+    if (!existing) throw new NotFoundException('Application not found.');
+    if (existing.status === 'approved') throw new BadRequestException('This sponsor is already approved.');
+    const text = note?.trim() || null;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.sponsorProfile.update({ where: { id }, data: { status: 'discussion', decisionNote: text } });
+      // A rejected sponsor brought back for discussion gets their account back (only an organiser suspension stays).
+      if (existing.status === 'rejected') await applyReviewToUser(tx, existing.userId, 'ACTIVE', true);
+    });
+    await this.recordAuditLog(actor, 'DISCUSS_APPLICATION', 'SPONSOR', `sponsor application of ${existing.brandName} marked for discussion`, id);
+    await logSponsorEvent(this.prisma, id, `Application marked "in discussion" by the organisers.${text ? ` Note: ${text}` : ''}`, 'APPLICATION', id);
+    await this.notifications?.notifyUser({
+      userId: existing.userId,
+      category: 'APPROVAL',
+      title: "Sponsor application: let's discuss",
+      message: `The organisers would like to discuss your application before deciding.${text ? ` Note: ${text}` : ''} Reply from your Sponsorship page.`,
+      href: '/dashboard/sponsor/deal',
+    });
+    return { success: true, type, id, status: 'discussion' };
+  }
+
+  /** Approve or reject a Corporate, School, Sponsor, Vendor, or Tourism application (with an optional note to the applicant). */
+  async reviewApplication(type: ApplicationType, id: string, decision: ApplicationDecision, actor: AdminActor, note?: string) {
+    if (decision === 'discuss') return this.discussSponsorApplication(type, id, actor, note);
+    const text = note?.trim() || null;
     const profileStatus = decision === 'approve' ? 'approved' : 'rejected';
     const userStatus = decision === 'approve' ? ('ACTIVE' as const) : ('SUSPENDED' as const);
     let vendorRelease: { stallNumber: string | null; refundsFlagged: number } | null = null;
@@ -922,7 +1037,7 @@ export class AdminService {
         userId = rec.userId;
       } else if (type === 'sponsor') {
         wasRejected = (await tx.sponsorProfile.findUnique({ where: { id }, select: { status: true } }))?.status === 'rejected';
-        const rec = await tx.sponsorProfile.update({ where: { id }, data: { status: profileStatus } });
+        const rec = await tx.sponsorProfile.update({ where: { id }, data: { status: profileStatus, decisionNote: text } });
         userId = rec.userId;
       } else if (type === 'vendor') {
         const before = await tx.vendorProfile.findUnique({ where: { id }, select: { status: true, expoStall: { select: { id: true } } } });
@@ -965,10 +1080,13 @@ export class AdminService {
       title: decision === 'approve' ? `${label} application approved` : `${label} application rejected`,
       message:
         decision === 'approve'
-          ? `Your ${type} application has been approved. You can now access your portal.`
-          : `Your ${type} application was not approved. Please contact support for details.`,
+          ? `Your ${type} application has been approved. You can now access your portal.${text ? ` Note: ${text}` : ''}`
+          : `Your ${type} application was not approved.${text ? ` Reason: ${text}` : ' Please contact support for details.'}`,
       href: decision === 'approve' ? portalHref : '/dashboard',
     });
+    if (type === 'sponsor') {
+      await logSponsorEvent(this.prisma, id, `Application ${profileStatus} by the organisers.${text ? ` Note: ${text}` : ''}`, 'APPLICATION', id);
+    }
     if (vendorRelease?.stallNumber || vendorRelease?.refundsFlagged) {
       await this.recordAuditLog(
         actor,

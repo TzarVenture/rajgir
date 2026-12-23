@@ -8,6 +8,7 @@ import { PaymentGateway, type GatewayOrder } from '../src/modules/payments/payme
 import { PaymentsController } from '../src/modules/payments/payments.controller';
 import { PaymentsService } from '../src/modules/payments/payments.service';
 import { TourismPaymentsService } from '../src/modules/payments/tourism-payments.service';
+import { SponsorPaymentsService } from '../src/modules/payments/sponsor-payments.service';
 import { RazorpayGateway } from '../src/modules/payments/razorpay.gateway';
 import { gstShareOfInclusive, isPaid } from '../src/common/constants/payments';
 import { call, startTestApp, type TestApp } from './support/app';
@@ -401,6 +402,10 @@ describe('payments HTTP layer', () => {
     createOrder: async (...args: unknown[]) => (seen.push({ method: 'createTourismOrder', args }), { orderId: 'order_t1' }),
     verify: async (...args: unknown[]) => (seen.push({ method: 'verifyTourism', args }), { status: 'CONFIRMED' }),
   };
+  const sponsorRecorder = {
+    createOrder: async (...args: unknown[]) => (seen.push({ method: 'createSponsorOrder', args }), { orderId: 'order_s1' }),
+    verify: async (...args: unknown[]) => (seen.push({ method: 'verifySponsor', args }), { status: 'PAID' }),
+  };
   let app: TestApp;
   const tokens: Record<string, string> = {};
 
@@ -418,6 +423,7 @@ describe('payments HTTP layer', () => {
       providers: [
         { provide: PaymentsService, useValue: recorder },
         { provide: TourismPaymentsService, useValue: tourismRecorder },
+        { provide: SponsorPaymentsService, useValue: sponsorRecorder },
       ],
     });
     tokens.runner = await signIn('runner@example.com', 'RUNNER');
@@ -442,6 +448,20 @@ describe('payments HTTP layer', () => {
     assert.equal(seen.length, 0);
     assert.equal((await call(app, 'POST', '/payments/runner/order', { token: tokens.runner })).status, 200);
     assert.equal(seen[0].method, 'createRunnerOrder');
+  });
+
+  it('only sponsors may pay a sponsor payment request, with a valid request id', async () => {
+    const body = { paymentId: '00000000-0000-4000-8000-000000000002' };
+    assert.equal((await call(app, 'POST', '/payments/sponsor/order', { body })).status, 401);
+    assert.equal((await call(app, 'POST', '/payments/sponsor/order', { token: tokens.runner, body })).status, 403);
+    assert.equal((await call(app, 'POST', '/payments/sponsor/verify', { token: tokens.runner, body: { razorpay_order_id: 'o', razorpay_payment_id: 'p', razorpay_signature: 's' } })).status, 403);
+    tokens.sponsor ??= await signIn('brand@example.com', 'SPONSOR');
+    assert.equal((await call(app, 'POST', '/payments/sponsor/order', { token: tokens.sponsor, body: { paymentId: 'nope' } })).status, 400);
+    assert.equal((await call(app, 'POST', '/payments/sponsor/order', { token: tokens.sponsor, body: { paymentId: body.paymentId, amountInr: 1 } })).status, 400);
+    assert.equal(seen.length, 0);
+    assert.equal((await call(app, 'POST', '/payments/sponsor/order', { token: tokens.sponsor, body })).status, 200);
+    assert.equal(seen[0].method, 'createSponsorOrder');
+    assert.equal(seen[0].args[1], body.paymentId);
   });
 
   it('tourism booking payments need a session (any role) and a valid booking id', async () => {

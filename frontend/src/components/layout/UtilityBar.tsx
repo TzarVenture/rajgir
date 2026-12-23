@@ -5,7 +5,7 @@ import Link from "next/link";
 import { LuCalendarDays, LuLanguages, LuMail } from "react-icons/lu";
 import { EVENT, daysToRace } from "@/lib/event";
 import { UTILITY_LINKS } from "@/lib/navigation";
-import { AvatarMenu } from "./AvatarMenu";
+import { ProfileMenu } from "./ProfileMenu";
 import { NotificationBell } from "./NotificationBell";
 import type { HeaderUser } from "./HeaderAuth";
 
@@ -85,7 +85,7 @@ export function UtilityBar({ user }: { user: HeaderUser | null }) {
           {user ? (
             <div className="flex items-center gap-1">
               <NotificationBell role={user.role} onDark />
-              <AvatarMenu name={user.name} role={user.role} status={user.status} avatarUrl={user.avatarUrl} />
+              <ProfileMenu name={user.name} role={user.role} status={user.status} avatarUrl={user.avatarUrl} />
             </div>
           ) : null}
         </div>

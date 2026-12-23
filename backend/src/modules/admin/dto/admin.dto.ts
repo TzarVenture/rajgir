@@ -570,6 +570,22 @@ export class UpsertSettingDto {
 
 export const SPONSOR_REVIEW_DECISIONS = ['approve', 'discuss', 'reject'] as const;
 
+/** Approve or reject an application, with an optional note to the applicant. "discuss" is for sponsor applications only. */
+export const APPLICATION_DECISIONS = ['approve', 'reject', 'discuss'] as const;
+export type ApplicationDecision = (typeof APPLICATION_DECISIONS)[number];
+
+export class ApplicationDecisionDto {
+  @ApiProperty({ enum: APPLICATION_DECISIONS })
+  @IsIn(APPLICATION_DECISIONS)
+  decision: ApplicationDecision;
+
+  @ApiPropertyOptional({ maxLength: 500, description: 'Shown to the applicant (e.g. the reason for a rejection)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+}
+
 export class SponsorSubmissionDecisionDto {
   @ApiProperty({ enum: SPONSOR_REVIEW_DECISIONS })
   @IsIn(SPONSOR_REVIEW_DECISIONS)
@@ -585,4 +601,10 @@ export class SponsorSubmissionDecisionDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ description: "The item's updatedAt as the admin saw it; a newer one is refused (409)" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  version?: string;
 }

@@ -51,6 +51,7 @@ export const SOURCE_COLORS: Record<string, string> = {
   RACE_ENTRIES: SERIES.blue,
   EXPO_STALLS: SERIES.orange,
   TOURISM: SERIES.aqua,
+  SPONSORSHIPS: SERIES.violet,
 };
 
 /** Fixed colour per payment method (as labelled by the API); unknown methods share "other" grey. */

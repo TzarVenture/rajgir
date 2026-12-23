@@ -27,6 +27,9 @@ function setup(initial: Record<string, unknown> = {}) {
       },
     },
   };
+  // Rejecting also releases upcoming shifts and closes an open check-in (none here).
+  db.volunteerShift = { findMany: async () => [], updateMany: async () => ({ count: 0 }) };
+  db.volunteerAttendance = { updateMany: async () => ({ count: 0 }) };
   db.$transaction = (fn: any) => fn(db);
   const service = new VolunteersService(db, {} as any, notifications.asService());
   (service as any).findMine = async () => row;
@@ -146,6 +149,7 @@ describe('admin appeals: volunteer queue and counts', () => {
       runnerLateAppeal: { count: async () => 1 },
       volunteer: { count: async (a: any) => ((volunteerWhere = a.where), 2) },
       sponsorOffer: { count: async (a: any) => ((offerWhere = a.where), 3) },
+      tourismPackage: zero,
     } as any);
     const s = await admin.appealsSummary();
     assert.equal(s.volunteer, 2);

@@ -7,7 +7,9 @@ import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/guards/roles.guard';
 import { CreateVendorStallOrderDto, VerifyPaymentDto } from './dto/payments.dto';
 import { PaymentsService } from './payments.service';
+import { SponsorPaymentsService } from './sponsor-payments.service';
 import { TourismPaymentsService } from './tourism-payments.service';
+import { SponsorPaymentOrderDto } from '../sponsors/dto/sponsors.dto';
 import { TourismBookingOrderDto } from '../tourism/dto/tourism.dto';
 
 @ApiTags('Payments')
@@ -17,6 +19,7 @@ export class PaymentsController {
   constructor(
     private readonly payments: PaymentsService,
     private readonly tourism: TourismPaymentsService,
+    private readonly sponsor: SponsorPaymentsService,
   ) {}
 
   @Post('runner/order')
@@ -63,6 +66,22 @@ export class PaymentsController {
   @ApiOperation({ summary: 'Verify a tourism booking payment and confirm the booking' })
   verifyTourismPayment(@CurrentUser() auth: AuthContext, @Body() dto: VerifyPaymentDto) {
     return this.tourism.verify(auth.dbUser.id, dto);
+  }
+
+  @Post('sponsor/order')
+  @Roles(Role.SPONSOR)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Create (or reuse) the payment order for a payment request the organisers released to me' })
+  createSponsorOrder(@CurrentUser() auth: AuthContext, @Body() dto: SponsorPaymentOrderDto) {
+    return this.sponsor.createOrder(auth.dbUser.id, dto.paymentId);
+  }
+
+  @Post('sponsor/verify')
+  @Roles(Role.SPONSOR)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify a sponsor payment and mark the request paid' })
+  verifySponsorPayment(@CurrentUser() auth: AuthContext, @Body() dto: VerifyPaymentDto) {
+    return this.sponsor.verify(auth.dbUser.id, dto);
   }
 
   /**

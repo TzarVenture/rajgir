@@ -16,6 +16,7 @@ import { SupabaseService } from '../supabase/supabase.service';
 import { reserveCategoryPlaces } from '../runners/race-capacity';
 import { registrationClosedMessage, registrationState } from '../runners/registration-window';
 import { quoteCategory } from '../runners/pricing';
+import { ADMIN_DEAL_HREF, logSponsorEvent } from '../sponsors/sponsors.rules';
 import {
   IDENTITY_SELECT,
   cleanNamePart,
@@ -813,7 +814,7 @@ export class GroupOpsService {
           category: 'APPROVAL',
           title: `Sponsor brand details changed: ${sponsorChange.brandName}`,
           message: 'An approved sponsor changed their brand name or website. Check it before it is used on event material.',
-          href: '/admin/sponsors',
+          href: ADMIN_DEAL_HREF((current.profile as SponsorRow).id),
         });
       }
       if (vendorChange?.complianceChanged) {
@@ -893,13 +894,19 @@ export class GroupOpsService {
     return user.sponsorProfile;
   }
 
-  /** Tells the partnerships team about a sponsor's new or changed submission. Never blocks the sponsor's request. */
-  private async notifySponsorDesk(brandName: string, what: string, title: string) {
+  /**
+   * Tells the partnerships team about a sponsor's new or changed submission (linking to that sponsor's deal) and keeps
+   * it in the deal history. Never blocks the sponsor's request.
+   */
+  private async notifySponsorDesk(sponsor: { id: string; brandName: string }, what: string, title: string, refId?: string) {
+    const verb = what === 'offer' || what === 'giveaway' ? 'submitted' : 'updated';
+    const topic = what.startsWith('offer') ? 'OFFER' : 'GIVEAWAY';
+    await logSponsorEvent(this.prisma, sponsor.id, `${sponsor.brandName} ${verb} ${what.startsWith('offer') ? 'offer' : 'giveaway'} "${title}" (${what}).`, topic, refId ?? null);
     await this.notifications?.notifyAdmins({
       category: 'APPROVAL',
-      title: `Sponsor ${what}: ${brandName}`,
-      message: `${brandName} ${what === 'offer' || what === 'giveaway' ? 'submitted' : 'updated'} "${title}" for review.`,
-      href: '/admin/sponsors',
+      title: `Sponsor ${what}: ${sponsor.brandName}`,
+      message: `${sponsor.brandName} ${verb} "${title}" for review.`,
+      href: ADMIN_DEAL_HREF(sponsor.id),
     });
   }
 
@@ -930,7 +937,7 @@ export class GroupOpsService {
         status: 'PENDING',
       },
     });
-    await this.notifySponsorDesk(sponsor.brandName, 'offer', offer.title);
+    await this.notifySponsorDesk(sponsor, 'offer', offer.title, offer.id);
     return offer;
   }
 
@@ -960,7 +967,7 @@ export class GroupOpsService {
     });
     if (count === 0) throw new ConflictException('This offer was just reviewed by the organisers. Reload to see its status.');
     const updated = await this.prisma.sponsorOffer.findUniqueOrThrow({ where: { id: offerId } });
-    await this.notifySponsorDesk(sponsor.brandName, resubmit ? 'offer resubmitted' : 'offer edited', updated.title);
+    await this.notifySponsorDesk(sponsor, resubmit ? 'offer resubmitted' : 'offer edited', updated.title, updated.id);
     return updated;
   }
 
@@ -992,7 +999,7 @@ export class GroupOpsService {
         status: 'PENDING',
       },
     });
-    await this.notifySponsorDesk(sponsor.brandName, 'giveaway', giveaway.title);
+    await this.notifySponsorDesk(sponsor, 'giveaway', giveaway.title, giveaway.id);
     return giveaway;
   }
 
@@ -1016,7 +1023,7 @@ export class GroupOpsService {
       }
       if (dto.isActive === undefined || dto.isActive === existing.isActive) return existing;
       const updated = await this.prisma.sponsorGiveaway.update({ where: { id: giveawayId }, data: { isActive: dto.isActive } });
-      await this.notifySponsorDesk(sponsor.brandName, dto.isActive ? 'giveaway resumed' : 'giveaway paused', updated.title);
+      await this.notifySponsorDesk(sponsor, dto.isActive ? 'giveaway resumed' : 'giveaway paused', updated.title, updated.id);
       return updated;
     }
 
@@ -1036,7 +1043,7 @@ export class GroupOpsService {
     });
     if (count === 0) throw new ConflictException('This giveaway was just reviewed by the organisers. Reload to see its status.');
     const updated = await this.prisma.sponsorGiveaway.findUniqueOrThrow({ where: { id: giveawayId } });
-    if (editsTerms || resubmit) await this.notifySponsorDesk(sponsor.brandName, resubmit ? 'giveaway resubmitted' : 'giveaway edited', updated.title);
+    if (editsTerms || resubmit) await this.notifySponsorDesk(sponsor, resubmit ? 'giveaway resubmitted' : 'giveaway edited', updated.title, updated.id);
     return updated;
   }
 

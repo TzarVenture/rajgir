@@ -313,6 +313,11 @@ export interface ApiVolunteer {
   reappealCount?: number;
   reappealedAt?: string | null;
   reappealReason?: string | null;
+  /** The volunteer left on their own (status "withdrawn"). */
+  withdrawnAt?: string | null;
+  withdrawReason?: string | null;
+  /** Version stamp sent back with staff decisions and edits. */
+  updatedAt?: string;
 }
 
 export interface ApiAttendance {
@@ -320,6 +325,154 @@ export interface ApiAttendance {
   checkInAt: string;
   checkOutAt: string | null;
   station: string | null;
+  shiftId?: string | null;
+  /** Metres from the station at check-in, when both locations are known. */
+  distanceM?: number | null;
+  /** Staff email when the volunteer desk checked them in / out or corrected the times. */
+  recordedBy?: string | null;
+  note?: string | null;
+  updatedAt?: string;
+}
+
+export type ApiVolunteerShiftStatus = "ASSIGNED" | "CONFIRMED" | "DECLINED" | "CANCELLED" | "NO_SHOW";
+
+export interface ApiVolunteerShift {
+  id: string;
+  volunteerId: string;
+  stationId: string;
+  raceCategoryId: string | null;
+  role: string;
+  startsAt: string;
+  endsAt: string;
+  status: ApiVolunteerShiftStatus;
+  supervisorName: string | null;
+  supervisorPhone: string | null;
+  instructions: string | null;
+  statusReason: string | null;
+  respondedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  station: { id: string; name: string; role: string; sector: string | null; kmMark: number | null; latitude: number | null; longitude: number | null; notes: string | null; isActive: boolean };
+  raceCategory: { id: string; distance: string; title: string; startTime: string } | null;
+}
+
+export interface ApiVolunteerMessage {
+  id: string;
+  volunteerId: string;
+  authorRole: "VOLUNTEER" | "STAFF" | "SYSTEM";
+  authorName: string | null;
+  body: string;
+  topic: string;
+  refId: string | null;
+  /** Staff-only note (only in the admin view). */
+  internal?: boolean;
+  createdAt: string;
+}
+
+export interface ApiRaceOption {
+  id: string;
+  distance: string;
+  title: string;
+  startTime: string;
+  isActive: boolean;
+}
+
+export interface ApiVolunteerStation {
+  id: string;
+  name: string;
+  role: string;
+  sector: string | null;
+  kmMark: number | null;
+  latitude: number | null;
+  longitude: number | null;
+  capacity: number;
+  notes: string | null;
+  isActive: boolean;
+  updatedAt: string;
+  /** Upcoming or current places held (assigned + confirmed), and confirmed only. */
+  assigned: number;
+  confirmed: number;
+  byRace: { race: string; count: number }[];
+}
+
+export interface ApiVolunteerStationInput {
+  name: string;
+  role: string;
+  sector?: string;
+  kmMark?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  capacity: number;
+  notes?: string;
+  isActive?: boolean;
+}
+
+export interface ApiVolunteerShiftInput {
+  stationId: string;
+  raceCategoryId?: string | null;
+  role?: string;
+  startsAt: string;
+  endsAt: string;
+  supervisorName?: string;
+  supervisorPhone?: string;
+  instructions?: string;
+  allowOverCapacity?: boolean;
+}
+
+export interface ApiAdminVolunteerRow extends ApiVolunteer {
+  upcomingShifts: number;
+  unconfirmedShifts: number;
+  nextShift: ApiVolunteerShift | null;
+  unreadMessages: number;
+}
+
+export interface ApiAdminVolunteerList {
+  total: number;
+  count: number;
+  limit: number;
+  offset: number;
+  /** pending / approved / rejected / withdrawn, plus unassigned, unconfirmed and onDuty. */
+  counts: Record<string, number>;
+  volunteers: ApiAdminVolunteerRow[];
+}
+
+export interface ApiAdminVolunteerDetail {
+  volunteer: ApiVolunteer & {
+    accountStatus: string;
+    staffLastReadAt?: string | null;
+    shifts: ApiVolunteerShift[];
+    attendance: ApiAttendance[];
+    messages: ApiVolunteerMessage[];
+    incidents: ApiIncident[];
+  };
+  unreadBeforeOpen: number;
+  hoursServed: number;
+  options: { stations: { id: string; name: string; role: string; sector: string | null; capacity: number }[]; races: ApiRaceOption[] };
+}
+
+export type ApiRosterState = "NOT_STARTED" | "ON_DUTY" | "ON_BREAK" | "DONE" | "LATE" | "NO_SHOW" | "UNCONFIRMED";
+
+export interface ApiVolunteerRoster {
+  day: string;
+  summary: { expected: number; onDuty: number; onBreak: number; done: number; late: number; noShow: number; unconfirmed: number; notStarted: number };
+  rows: {
+    shift: ApiVolunteerShift;
+    volunteer: { id: string; fullName: string; email: string; phone: string; avatarUrl?: string | null; dutyStatus: string; dutyStatusAt: string | null };
+    attendance: ApiAttendance | null;
+    state: ApiRosterState;
+  }[];
+  options: { stations: { id: string; name: string; capacity: number; isActive: boolean }[]; races: ApiRaceOption[] };
+}
+
+export interface ApiVolunteerSelfEdit {
+  tShirtSize?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  availability?: string[];
+  rolePreference?: string;
+  languagesSpoken?: string;
+  dietaryRestrictions?: string;
+  medicalCertification?: boolean;
 }
 
 export interface ApiIncident {
@@ -336,6 +489,9 @@ export interface ApiIncident {
   resolutionNote: string | null;
   createdAt: string;
   volunteerId: string | null;
+  /** Version stamp; race control decisions send it back. */
+  updatedAt?: string;
+  handledBy?: string | null;
 }
 
 export interface ApiVolunteerDashboard {
@@ -343,6 +499,9 @@ export interface ApiVolunteerDashboard {
   attendance: ApiAttendance[];
   incidents: ApiIncident[];
   checkInOpen: boolean;
+  /** Every shift the volunteer desk gave them (older API: missing). */
+  shifts?: ApiVolunteerShift[];
+  unreadMessages?: number;
 }
 
 export interface ApiSession {
@@ -687,6 +846,12 @@ export const api = {
       payload: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string },
       ctx: CallContext,
     ) => post<ApiTourismVerifyResult>("payments/tourism/verify", payload, ctx),
+    /** Order for a payment request the organisers released to this sponsor (the amount is the stored request). */
+    createSponsorOrder: (paymentId: string, ctx: CallContext) => post<ApiSponsorOrder>("payments/sponsor/order", { paymentId }, ctx),
+    verifySponsorPayment: (
+      payload: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string },
+      ctx: CallContext,
+    ) => post<ApiSponsorVerifyResult>("payments/sponsor/verify", payload, ctx),
   },
 
   /** Tourism marketplace: public packages, guest bookings, partner portal and staff oversight. */
@@ -727,14 +892,14 @@ export const api = {
 
     partnerPackages: (ctx: CallContext) => get<{ partnerStatus: string; packages: ApiTourismOwnerPackage[] }>("tourism/partner/packages", ctx),
     createPackage: (payload: ApiTourismPackageInput, ctx: CallContext) => post<ApiTourismOwnerPackage>("tourism/partner/packages", payload, ctx),
-    updatePackage: (id: string, payload: Partial<ApiTourismPackageInput>, ctx: CallContext) =>
+    updatePackage: (id: string, payload: Partial<ApiTourismPackageInput> & { version?: string }, ctx: CallContext) =>
       send<ApiTourismOwnerPackage>("PATCH", `tourism/partner/packages/${id}`, payload, ctx),
     submitPackage: (id: string, ctx: CallContext) => post<ApiTourismOwnerPackage>(`tourism/partner/packages/${id}/submit`, {}, ctx),
     withdrawPackage: (id: string, ctx: CallContext) => post<ApiTourismOwnerPackage>(`tourism/partner/packages/${id}/withdraw`, {}, ctx),
     deletePackage: (id: string, ctx: CallContext) =>
       request<{ success: boolean }>(`tourism/partner/packages/${id}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
     uploadPackagePhoto: (id: string, form: FormData, ctx: CallContext) =>
-      request<{ imageUrl: string }>(`tourism/partner/packages/${id}/photo`, {
+      request<{ imageUrl: string; backToReview?: boolean }>(`tourism/partner/packages/${id}/photo`, {
         method: "POST",
         headers: contextHeaders(ctx),
         body: form,
@@ -742,7 +907,7 @@ export const api = {
         signal: AbortSignal.timeout(60_000),
       }),
     removePackagePhoto: (id: string, ctx: CallContext) =>
-      request<{ imageUrl: null }>(`tourism/partner/packages/${id}/photo`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+      request<{ imageUrl: null; backToReview?: boolean }>(`tourism/partner/packages/${id}/photo`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
 
     partnerBookings: (ctx: CallContext) => get<ApiTourismPartnerBooking[]>("tourism/partner/bookings", ctx),
     acceptBooking: (id: string, note: string | undefined, ctx: CallContext) =>
@@ -754,12 +919,12 @@ export const api = {
       post<{ success: boolean }>(`tourism/partner/bookings/${id}/cancel`, { reason }, ctx),
 
     adminPackages: (ctx: CallContext) => get<ApiTourismAdminPackage[]>("admin/tourism/packages", ctx),
-    reviewPackage: (id: string, decision: "approve" | "reject" | "hide", note: string | undefined, ctx: CallContext) =>
-      post<ApiTourismOwnerPackage>(`admin/tourism/packages/${id}/review`, { decision, ...(note ? { note } : {}) }, ctx),
+    reviewPackage: (id: string, decision: "approve" | "reject" | "hide", note: string | undefined, version: string | undefined, ctx: CallContext) =>
+      post<ApiTourismOwnerPackage>(`admin/tourism/packages/${id}/review`, { decision, ...(note ? { note } : {}), ...(version ? { version } : {}) }, ctx),
     featurePackage: (id: string, featured: boolean, ctx: CallContext) => post<ApiTourismOwnerPackage>(`admin/tourism/packages/${id}/feature`, { featured }, ctx),
     adminDeletePackage: (id: string, ctx: CallContext) =>
       request<{ success: boolean }>(`admin/tourism/packages/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
-    adminUpdatePackage: (id: string, payload: Partial<ApiTourismPackageInput> & { reason: string }, ctx: CallContext) =>
+    adminUpdatePackage: (id: string, payload: Partial<ApiTourismPackageInput> & { reason: string; version?: string }, ctx: CallContext) =>
       send<ApiTourismOwnerPackage>("PATCH", `admin/tourism/packages/${id}`, payload, ctx),
     adminBookings: (ctx: CallContext) => get<ApiTourismAdminBooking[]>("admin/tourism/bookings", ctx),
     adminEditBooking: (id: string, payload: ApiTourismBookingEdit, ctx: CallContext) =>
@@ -770,6 +935,25 @@ export const api = {
     adminReviews: (ctx: CallContext) => get<ApiTourismManagedReview[]>("admin/tourism/reviews", ctx),
     adminSetReviewHidden: (id: string, hidden: boolean, reason: string | undefined, ctx: CallContext) =>
       post<{ success: boolean }>(`admin/tourism/reviews/${id}/visibility`, { hidden, ...(reason ? { reason } : {}) }, ctx),
+    addReviewReply: (reviewId: string, body: string, ctx: CallContext) =>
+      post<ApiTourismReviewReply>(`tourism/reviews/${reviewId}/replies`, { body }, ctx),
+    updateReply: (replyId: string, body: string, ctx: CallContext) =>
+      send<ApiTourismReviewReply>("PATCH", `tourism/replies/${replyId}`, { body }, ctx),
+    deleteReview: (reviewId: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`tourism/reviews/${reviewId}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    deleteReply: (replyId: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`tourism/replies/${replyId}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    reportReview: (reviewId: string, reason: string, ctx: CallContext) =>
+      post<{ success: boolean }>(`tourism/reviews/${reviewId}/report`, { reason }, ctx),
+    reportReply: (replyId: string, reason: string, ctx: CallContext) =>
+      post<{ success: boolean }>(`tourism/replies/${replyId}/report`, { reason }, ctx),
+    adminDeleteReview: (reviewId: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`admin/tourism/reviews/${reviewId}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    adminDeleteReply: (replyId: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`admin/tourism/replies/${replyId}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    adminReports: (ctx: CallContext) => get<ApiTourismReviewReport[]>("admin/tourism/reports", ctx),
+    adminResolveReport: (id: string, status: "RESOLVED" | "DISMISSED", ctx: CallContext) =>
+      post<{ success: boolean }>(`admin/tourism/reports/${id}/resolve`, { status }, ctx),
     adminCancelBooking: (id: string, reason: string, ctx: CallContext) =>
       post<{ success: boolean; refundDue: boolean }>(`admin/tourism/bookings/${id}/cancel`, { reason }, ctx),
     markRefunded: (id: string, payload: { reference: string; note?: string }, ctx: CallContext) =>
@@ -874,6 +1058,15 @@ export const api = {
       ctx: CallContext
     ) => post<ApiIncident>("volunteers/me/incidents", payload, ctx),
     reappeal: (reason: string, ctx: CallContext) => post<ApiVolunteer>("volunteers/me/reappeal", { reason }, ctx),
+    updateMe: (payload: ApiVolunteerSelfEdit, ctx: CallContext) => send<ApiVolunteer>("PATCH", "volunteers/me", payload, ctx),
+    withdraw: (reason: string, ctx: CallContext) => post<ApiVolunteer>("volunteers/me/withdraw", { reason }, ctx),
+    rejoin: (ctx: CallContext) => post<ApiVolunteer>("volunteers/me/rejoin", {}, ctx),
+    confirmShift: (shiftId: string, ctx: CallContext) => post<ApiVolunteerShift>(`volunteers/me/shifts/${shiftId}/confirm`, {}, ctx),
+    declineShift: (shiftId: string, reason: string, ctx: CallContext) =>
+      post<{ declined: boolean }>(`volunteers/me/shifts/${shiftId}/decline`, { reason }, ctx),
+    messages: (ctx: CallContext) => get<{ volunteerId: string; status: string | null; messages: ApiVolunteerMessage[] }>("volunteers/me/messages", ctx),
+    postMessage: (payload: { body: string; topic?: string; refId?: string }, ctx: CallContext) =>
+      post<ApiVolunteerMessage>("volunteers/me/messages", payload, ctx),
   },
 
   influencers: {
@@ -962,6 +1155,20 @@ export const api = {
     ) => send<ApiSponsorGiveaway>("PATCH", `partners/sponsor/giveaways/${id}`, payload, ctx),
     deleteSponsorGiveaway: (id: string, ctx: CallContext) =>
       request<{ success: boolean }>(`partners/sponsor/giveaways/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    /** The sponsor's deal: terms versions, messages, payment requests and checklist (opening it marks messages read). */
+    sponsorDeal: (ctx: CallContext) => get<ApiSponsorDeal>("partners/sponsor/deal", ctx),
+    sponsorMessage: (payload: { body: string; topic?: ApiSponsorMessageTopic; refId?: string }, ctx: CallContext) =>
+      post<ApiSponsorMessage>("partners/sponsor/deal/messages", payload, ctx),
+    acceptSponsorTerms: (id: string, note: string | undefined, ctx: CallContext) =>
+      post<{ success: boolean; version: number; deliverablesAdded: number }>(`partners/sponsor/deal/terms/${id}/accept`, note ? { note } : {}, ctx),
+    requestSponsorTermsChanges: (id: string, note: string, ctx: CallContext) =>
+      post<{ success: boolean }>(`partners/sponsor/deal/terms/${id}/request-changes`, { note }, ctx),
+    sponsorUpdateDeliverable: (id: string, payload: { status?: ApiSponsorDeliverableStatus; proofUrl?: string; version?: string }, ctx: CallContext) =>
+      send<ApiSponsorDeliverable>("PATCH", `partners/sponsor/deal/deliverables/${id}`, payload, ctx),
+    sponsorPayments: (ctx: CallContext) => get<ApiSponsorPaymentsPage>("partners/sponsor/payments", ctx),
+    sponsorChecklist: (ctx: CallContext) => get<ApiSponsorDeliverable[]>("partners/sponsor/deal/checklist", ctx),
+    appealSponsorItem: (kind: "offer" | "giveaway", id: string, reason: string, ctx: CallContext) =>
+      post<{ success: boolean; reopened: boolean; status: string }>(`partners/sponsor/items/${kind}/${id}/appeal`, { reason }, ctx),
   },
 
   admin: {
@@ -990,6 +1197,7 @@ export const api = {
     },
     /** Open items in every appeal queue (the admin Appeals section). */
     appealsSummary: (ctx: CallContext) => get<ApiAppealsSummary>("admin/appeals/summary", ctx),
+    sidebarCounts: (ctx: CallContext) => get<ApiAdminSidebarCounts>("admin/sidebar-counts", ctx),
     communityQuotaAppeals: (status: "pending" | "all", ctx: CallContext) =>
       get<ApiAdminQuotaAppealList>(`admin/communities/quota-appeals?status=${status}`, ctx),
     reviewCommunityQuota: (userId: string, payload: { decision: "approve" | "reject"; approvedLimit?: number; note?: string }, ctx: CallContext) =>
@@ -1050,25 +1258,63 @@ export const api = {
         cache: "no-store",
       }),
     volunteers: (ctx: CallContext, limit = 200) =>
-      get<{ total: number; count: number; volunteers: ApiVolunteer[] }>(`volunteers?limit=${limit}`, ctx),
-    approveVolunteer: (id: string, ctx: CallContext) =>
-      post<ApiVolunteer>(`volunteers/${id}/approve`, {}, ctx),
-    rejectVolunteer: (id: string, ctx: CallContext, note?: string) =>
-      post<ApiVolunteer>(`volunteers/${id}/reject`, note ? { note } : {}, ctx),
+      get<ApiAdminVolunteerList>(`volunteers?limit=${limit}`, ctx),
+    volunteerList: (
+      query: { q?: string; status?: string; stationId?: string; raceCategoryId?: string; view?: string; limit?: number; offset?: number },
+      ctx: CallContext
+    ) => {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") qs.set(k, String(v));
+      return get<ApiAdminVolunteerList>(`volunteers${qs.size ? `?${qs}` : ""}`, ctx);
+    },
+    approveVolunteer: (id: string, ctx: CallContext, version?: string) =>
+      post<ApiVolunteer>(`volunteers/${id}/approve`, version ? { version } : {}, ctx),
+    rejectVolunteer: (id: string, ctx: CallContext, note?: string, version?: string) =>
+      post<ApiVolunteer>(`volunteers/${id}/reject`, { ...(note ? { note } : {}), ...(version ? { version } : {}) }, ctx),
+    volunteer: (id: string, ctx: CallContext) => get<ApiAdminVolunteerDetail>(`admin/volunteers/${id}`, ctx),
+    updateVolunteer: (id: string, payload: ApiVolunteerSelfEdit & { version?: string }, ctx: CallContext) =>
+      send<ApiVolunteer>("PATCH", `admin/volunteers/${id}`, payload, ctx),
+    volunteerMessage: (id: string, payload: { body: string; internal?: boolean; topic?: string }, ctx: CallContext) =>
+      post<ApiVolunteerMessage>(`admin/volunteers/${id}/messages`, payload, ctx),
+    createVolunteerShift: (id: string, payload: ApiVolunteerShiftInput, ctx: CallContext) =>
+      post<ApiVolunteerShift>(`admin/volunteers/${id}/shifts`, payload, ctx),
+    bulkVolunteerShifts: (payload: ApiVolunteerShiftInput & { volunteerIds: string[] }, ctx: CallContext) =>
+      post<{ placed: number; failed: number; results: { volunteerId: string; ok: boolean; error?: string }[] }>("admin/volunteers/shifts/bulk", payload, ctx),
+    updateVolunteerShift: (shiftId: string, payload: Partial<ApiVolunteerShiftInput> & { version?: string }, ctx: CallContext) =>
+      send<ApiVolunteerShift>("PATCH", `admin/volunteers/shifts/${shiftId}`, payload, ctx),
+    cancelVolunteerShift: (shiftId: string, payload: { reason: string; version?: string }, ctx: CallContext) =>
+      post<{ cancelled: boolean }>(`admin/volunteers/shifts/${shiftId}/cancel`, payload, ctx),
+    noShowVolunteerShift: (shiftId: string, version: string | undefined, ctx: CallContext) =>
+      post<{ noShow: boolean }>(`admin/volunteers/shifts/${shiftId}/no-show`, version ? { version } : {}, ctx),
+    volunteerCheckIn: (id: string, payload: { shiftId?: string; note?: string }, ctx: CallContext) =>
+      post<ApiAttendance>(`admin/volunteers/${id}/check-in`, payload, ctx),
+    volunteerCheckOut: (attendanceId: string, ctx: CallContext) =>
+      post<{ checkedOut: boolean }>(`admin/volunteers/attendance/${attendanceId}/check-out`, {}, ctx),
+    correctVolunteerAttendance: (attendanceId: string, payload: { checkInAt?: string; checkOutAt?: string; note?: string; version?: string }, ctx: CallContext) =>
+      send<ApiAttendance>("PATCH", `admin/volunteers/attendance/${attendanceId}`, payload, ctx),
+    volunteerRoster: (query: { day?: string; stationId?: string; raceCategoryId?: string }, ctx: CallContext) => {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(query)) if (v) qs.set(k, v);
+      return get<ApiVolunteerRoster>(`admin/volunteers/roster${qs.size ? `?${qs}` : ""}`, ctx);
+    },
+    volunteerStations: (ctx: CallContext) => get<{ stations: ApiVolunteerStation[]; races: ApiRaceOption[] }>("admin/volunteers/stations", ctx),
+    createVolunteerStation: (payload: ApiVolunteerStationInput, ctx: CallContext) =>
+      post<ApiVolunteerStation>("admin/volunteers/stations", payload, ctx),
+    updateVolunteerStation: (stationId: string, payload: Partial<ApiVolunteerStationInput> & { version?: string }, ctx: CallContext) =>
+      send<ApiVolunteerStation>("PATCH", `admin/volunteers/stations/${stationId}`, payload, ctx),
+    deleteVolunteerStation: (stationId: string, ctx: CallContext) =>
+      request<{ deleted: boolean }>(`admin/volunteers/stations/${stationId}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    announceVolunteers: (payload: { title: string; body: string; stationId?: string; raceCategoryId?: string; role?: string }, ctx: CallContext) =>
+      post<{ sent: number; audience: string }>("admin/volunteers/announce", payload, ctx),
     volunteerAppeals: (ctx: CallContext) => get<ApiAdminVolunteerAppeal[]>("admin/volunteer-appeals", ctx),
     reviewVolunteerAppeal: (id: string, payload: { decision: "approve" | "reject"; note?: string }, ctx: CallContext) =>
       post(`admin/volunteer-appeals/${id}/review`, payload, ctx),
-    assignVolunteer: (
-      id: string,
-      payload: { assignedRole?: string; assignedStation?: string; assignedSector?: string; supervisorName?: string; supervisorPhone?: string },
-      ctx: CallContext
-    ) => send<ApiVolunteer>("PATCH", `volunteers/${id}/assignment`, payload, ctx),
     influencers: (ctx: CallContext, limit = 200) =>
       get<{ total: number; count: number; influencers: Array<Record<string, unknown> & { id: string; fullName: string; email: string; avatarUrl?: string | null; primaryPlatform: string; followerCount: string; status: string | null }> }>(`influencers?limit=${limit}`, ctx),
     reviewInfluencer: (id: string, decision: "approve" | "reject", ctx: CallContext) =>
       post(`admin/influencers/${id}/review`, { decision }, ctx),
     incidents: (ctx: CallContext) => get<Array<ApiIncident & { volunteer?: { assignedStation: string | null; user?: { firstName: string; lastName: string; phone: string | null } } }>>("incidents", ctx),
-    updateIncident: (id: string, payload: { status: "ACKNOWLEDGED" | "RESOLVED"; resolutionNote?: string }, ctx: CallContext) =>
+    updateIncident: (id: string, payload: { status: "OPEN" | "ACKNOWLEDGED" | "RESOLVED"; resolutionNote?: string; version?: string }, ctx: CallContext) =>
       send<ApiIncident>("PATCH", `incidents/${id}`, payload, ctx),
     quotaAppeals: (ctx: CallContext) => get<ApiQuotaAppeal[]>("admin/quota-appeals", ctx),
     reviewQuotaAppeal: (
@@ -1086,14 +1332,14 @@ export const api = {
     sponsorSubmissions: (ctx: CallContext) => get<ApiAdminSponsorSubmissions>("admin/sponsor-submissions", ctx),
     reviewSponsorOffer: (
       id: string,
-      payload: { decision: "approve" | "discuss" | "reject"; note?: string },
+      payload: { decision: "approve" | "discuss" | "reject"; note?: string; version?: string },
       ctx: CallContext
     ) => post(`admin/sponsor-offers/${id}/review`, payload, ctx),
     deleteSponsorOffer: (id: string, ctx: CallContext) =>
       request<{ success: boolean }>(`admin/sponsor-offers/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
     reviewSponsorGiveaway: (
       id: string,
-      payload: { decision: "approve" | "discuss" | "reject"; note?: string; isActive?: boolean },
+      payload: { decision: "approve" | "discuss" | "reject"; note?: string; isActive?: boolean; version?: string },
       ctx: CallContext
     ) => post(`admin/sponsor-giveaways/${id}/review`, payload, ctx),
     deleteSponsorGiveaway: (id: string, ctx: CallContext) =>
@@ -1102,9 +1348,34 @@ export const api = {
     reviewApplication: (
       type: "corporate" | "school" | "sponsor" | "vendor" | "tourism",
       id: string,
-      decision: "approve" | "reject",
-      ctx: CallContext
-    ) => post(`admin/applications/${type}/${id}/review`, { decision }, ctx),
+      decision: "approve" | "reject" | "discuss",
+      ctx: CallContext,
+      note?: string,
+    ) => post(`admin/applications/${type}/${id}/review`, note ? { decision, note } : { decision }, ctx),
+    /** Sponsor deals: list, one deal, messages, terms, payment requests and checklist. */
+    sponsorDeals: (ctx: CallContext) => get<ApiAdminSponsorDealRow[]>("admin/sponsors/deals", ctx),
+    sponsorDeal: (id: string, ctx: CallContext) => get<ApiAdminSponsorDeal>(`admin/sponsors/${id}/deal`, ctx),
+    sponsorMessage: (id: string, payload: { body: string; internal?: boolean; topic?: ApiSponsorMessageTopic; refId?: string }, ctx: CallContext) =>
+      post<ApiSponsorMessage>(`admin/sponsors/${id}/messages`, payload, ctx),
+    sendSponsorTerms: (id: string, payload: { tier: string; amountInr: number; inclusions: string; paymentTerms?: string }, ctx: CallContext) =>
+      post<ApiSponsorTerms>(`admin/sponsors/${id}/terms`, payload, ctx),
+    withdrawSponsorTerms: (termsId: string, ctx: CallContext) => post<{ success: boolean }>(`admin/sponsors/terms/${termsId}/withdraw`, {}, ctx),
+    sponsorPayments: (ctx: CallContext) => get<ApiAdminSponsorPayment[]>("admin/sponsors/payments", ctx),
+    releaseSponsorPayment: (id: string, payload: { title: string; amountInr: number; dueDate?: string; note?: string }, ctx: CallContext) =>
+      post<ApiSponsorPayment>(`admin/sponsors/${id}/payments`, payload, ctx),
+    updateSponsorPayment: (
+      paymentId: string,
+      payload: { title?: string; amountInr?: number; dueDate?: string; note?: string; version?: string },
+      ctx: CallContext,
+    ) => send<ApiSponsorPayment>("PATCH", `admin/sponsors/payments/${paymentId}`, payload, ctx),
+    cancelSponsorPayment: (paymentId: string, payload: { reason: string; version?: string }, ctx: CallContext) =>
+      post<ApiSponsorPayment>(`admin/sponsors/payments/${paymentId}/cancel`, payload, ctx),
+    createSponsorDeliverable: (id: string, payload: ApiSponsorDeliverableInput, ctx: CallContext) =>
+      post<ApiSponsorDeliverable>(`admin/sponsors/${id}/deliverables`, payload, ctx),
+    updateSponsorDeliverable: (itemId: string, payload: Partial<ApiSponsorDeliverableInput> & { version?: string }, ctx: CallContext) =>
+      send<ApiSponsorDeliverable>("PATCH", `admin/sponsors/deliverables/${itemId}`, payload, ctx),
+    deleteSponsorDeliverable: (itemId: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`admin/sponsors/deliverables/${itemId}`, { method: "DELETE", headers: contextHeaders(ctx) }),
     allocateVendorStall: (
       id: string,
       payload: { stallNumber: string; expoZone?: string | null; fee?: number; moveInSlot?: string | null; adminNotes?: string | null },
@@ -1395,7 +1666,7 @@ export interface ApiPaymentAnalytics {
     stdDev: number;
   };
   series: { daily: ApiAnalyticsPoint[] | null; weekly: ApiAnalyticsPoint[]; monthly: ApiAnalyticsPoint[] };
-  bySource: Array<ApiAnalyticsSlice & { key: "RACE_ENTRIES" | "EXPO_STALLS" | "TOURISM" }>;
+  bySource: Array<ApiAnalyticsSlice & { key: "RACE_ENTRIES" | "EXPO_STALLS" | "TOURISM" | "SPONSORSHIPS" }>;
   byMethod: ApiAnalyticsSlice[];
   byCategory: ApiAnalyticsSlice[];
   byStatus: Array<{ status: string; amount: number; count: number }>;
@@ -1633,7 +1904,26 @@ export interface ApiAppealsSummary {
   lateEntry: number;
   volunteer: number;
   sponsorOffers: number;
+  tourismPackages?: number;
   total: number;
+}
+
+export interface ApiAdminSidebarCounts {
+  appeals: number;
+  runners: number;
+  volunteers: number;
+  influencers: number;
+  teams: number;
+  schools: number;
+  corporates: number;
+  sponsors: number;
+  vendors: number;
+  tourism: number;
+  bookings: number;
+  support: number;
+  chatReports: number;
+  moderationReports?: number;
+  communities: number;
 }
 
 export interface ApiCommunityLimitAppeal {
@@ -2000,6 +2290,179 @@ export interface ApiAdminSponsorSubmissions {
   giveaways: ApiAdminSponsorGiveaway[];
 }
 
+// ---------- Sponsor deals (messages, versioned terms, payment requests, checklist) ----------
+
+export type ApiSponsorMessageTopic = "GENERAL" | "APPLICATION" | "TERMS" | "PAYMENT" | "OFFER" | "GIVEAWAY" | "DELIVERABLE";
+export type ApiSponsorTermsStatus = "SENT" | "ACCEPTED" | "CHANGES_REQUESTED" | "WITHDRAWN" | "SUPERSEDED";
+export type ApiSponsorPaymentStatus = "REQUESTED" | "PAID" | "CANCELLED";
+export type ApiSponsorDeliverableStatus = "TODO" | "IN_PROGRESS" | "DONE";
+export type ApiSponsorDeliverableOwner = "ORGANISER" | "SPONSOR";
+/** Where the deal stands, from the application status and the newest terms. */
+export type ApiSponsorDealStage =
+  | "APPLICATION_PENDING"
+  | "NEGOTIATING"
+  | "TERMS_SENT"
+  | "CHANGES_REQUESTED"
+  | "REVISION_SENT"
+  | "AGREED"
+  | "REJECTED";
+
+export interface ApiSponsorTerms {
+  id: string;
+  sponsorId: string;
+  version: number;
+  tier: string;
+  amountInr: number;
+  inclusions: string;
+  paymentTerms: string | null;
+  status: ApiSponsorTermsStatus;
+  sentAt: string;
+  responseNote: string | null;
+  respondedAt: string | null;
+  updatedAt: string;
+}
+
+export interface ApiSponsorMessage {
+  id: string;
+  sponsorId: string;
+  authorId: string | null;
+  authorName: string;
+  authorType: "SPONSOR" | "STAFF" | "SYSTEM";
+  internal: boolean;
+  body: string;
+  topic: ApiSponsorMessageTopic;
+  refId: string | null;
+  createdAt: string;
+}
+
+export interface ApiSponsorPayment {
+  id: string;
+  reference: string;
+  title: string;
+  note: string | null;
+  amountInr: number;
+  dueDate: string | null;
+  overdue: boolean;
+  status: ApiSponsorPaymentStatus;
+  paidAt: string | null;
+  providerPaymentId: string | null;
+  method: string | null;
+  cancelledReason: string | null;
+  cancelledAt: string | null;
+  /** Payments that arrived but could not be used (request changed, cancelled or already paid): to be refunded. */
+  refundDue: Array<{ orderId: string; paymentId: string | null; amountInr: number; reason: string | null }>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApiAdminSponsorPayment extends ApiSponsorPayment {
+  sponsor: { id: string; brandName: string; contact: { fullName: string; email: string; phone: string | null } };
+}
+
+export interface ApiSponsorDeliverable {
+  id: string;
+  sponsorId: string;
+  title: string;
+  details: string | null;
+  owner: ApiSponsorDeliverableOwner;
+  dueDate: string | null;
+  status: ApiSponsorDeliverableStatus;
+  proofUrl: string | null;
+  termsVersion: number | null;
+  sortOrder: number;
+  updatedAt: string;
+}
+
+export interface ApiSponsorDeliverableInput {
+  title: string;
+  details?: string;
+  owner?: ApiSponsorDeliverableOwner;
+  dueDate?: string;
+  status?: ApiSponsorDeliverableStatus;
+  proofUrl?: string;
+}
+
+export interface ApiSponsorDealSummary {
+  agreedInr: number | null;
+  paidInr: number;
+  requestedInr: number;
+  overdueCount: number;
+  openRequests: number;
+}
+
+interface ApiSponsorDealBody {
+  stage: ApiSponsorDealStage;
+  unread: number;
+  terms: ApiSponsorTerms[];
+  messages: ApiSponsorMessage[];
+  payments: ApiSponsorPayment[];
+  deliverables: ApiSponsorDeliverable[];
+  summary: ApiSponsorDealSummary;
+  acceptedVersion: number | null;
+}
+
+export interface ApiSponsorDeal extends ApiSponsorDealBody {
+  sponsor: { id: string; brandName: string; tierInterest: string; budgetBand: string; status: string; decisionNote: string | null };
+}
+
+export interface ApiAdminSponsorDeal extends ApiSponsorDealBody {
+  sponsor: {
+    id: string;
+    userId: string;
+    brandName: string;
+    industry: string;
+    tierInterest: string;
+    budgetBand: string;
+    brandWebsite: string | null;
+    proposalDeliverables: string | null;
+    status: string;
+    decisionNote: string | null;
+    submittedAt: string;
+    accountStatus: string;
+    contact: { fullName: string; email: string; phone: string | null; avatarUrl?: string | null };
+  };
+  offers: ApiSponsorOffer[];
+  giveaways: ApiSponsorGiveaway[];
+}
+
+export interface ApiAdminSponsorDealRow extends ApiSponsorDealSummary {
+  id: string;
+  brandName: string;
+  industry: string;
+  tierInterest: string;
+  status: string;
+  contact: { fullName: string; email: string; phone: string | null; avatarUrl?: string | null };
+  stage: ApiSponsorDealStage;
+  latestTerms: { status: ApiSponsorTermsStatus; amountInr: number; version: number; tier: string } | null;
+  agreedTier: string | null;
+  deliverables: number;
+  unread: number;
+  lastMessageAt: string | null;
+}
+
+export interface ApiSponsorPaymentsPage {
+  sponsor: { brandName: string; status: string };
+  payments: ApiSponsorPayment[];
+  summary: ApiSponsorDealSummary;
+}
+
+export interface ApiSponsorOrder {
+  orderId: string;
+  amountPaise: number;
+  currency: string;
+  keyId: string;
+  paymentId: string;
+  reference: string;
+  title: string;
+  prefill: { name: string; email: string; contact: string };
+}
+
+export interface ApiSponsorVerifyResult {
+  status: "PAID" | "REFUND_DUE";
+  reference: string;
+  message: string | null;
+}
+
 // ------------------------------------------------------------------------------------------------
 // Results & media publishing (admin console -> /results and /media)
 // ------------------------------------------------------------------------------------------------
@@ -2319,14 +2782,40 @@ export interface ApiTourismMeta {
   documentTypes: string[];
 }
 
+export interface ApiTourismReviewReply {
+  id: string;
+  userId: string | null;
+  authorName: string;
+  authorRole: "USER" | "OWNER" | "ADMIN" | string;
+  body: string;
+  createdAt: string;
+}
+
+export interface ApiTourismReviewReport {
+  id: string;
+  reviewId: string | null;
+  replyId: string | null;
+  reason: string;
+  status: string;
+  createdAt: string;
+  reporterName: string;
+  reviewComment: string | null;
+  reviewAuthor: string | null;
+  replyBody: string | null;
+  replyAuthor: string | null;
+  packageId: string | null;
+}
+
 export interface ApiTourismReview {
   id: string;
+  userId?: string | null;
   authorName: string;
   rating: number;
   comment: string | null;
   partnerReply: string | null;
   partnerRepliedAt: string | null;
   createdAt: string;
+  replies?: ApiTourismReviewReply[];
 }
 
 export interface ApiTourismOwnReview extends ApiTourismReview {
@@ -2414,6 +2903,7 @@ export interface ApiTourismPackage {
 }
 
 export interface ApiTourismPackageDetail extends ApiTourismPackage {
+  ownerUserId?: string;
   description: string;
   cancellationPolicy: string;
   availability: { date: string; remaining: number }[];
@@ -2557,6 +3047,8 @@ export interface ApiTourismBookingEdit {
   guestPhone?: string;
   specialRequests?: string;
   reason: string;
+  /** updatedAt of the booking as staff loaded it: the API refuses the edit if it changed since. */
+  version?: string;
 }
 
 export interface ApiTourismPartnerBooking extends ApiTourismBookingCore {
@@ -2572,6 +3064,7 @@ export interface ApiTourismAdminBooking extends ApiTourismBookingCore {
   guestPhone: string;
   guestEmail: string;
   guestAccountDeleted: boolean;
+  updatedAt?: string;
 }
 
 export interface ApiTourismOrder {

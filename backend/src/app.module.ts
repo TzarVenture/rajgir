@@ -20,6 +20,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { CommunitiesModule } from './modules/communities/communities.module';
 import { ContentModule } from './modules/content/content.module';
 import { TourismModule } from './modules/tourism/tourism.module';
+import { SponsorsModule } from './modules/sponsors/sponsors.module';
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { TourismModule } from './modules/tourism/tourism.module';
     CommunitiesModule,
     ContentModule,
     TourismModule,
+    SponsorsModule,
   ],
   // Rate limit -> authentication (unless @Public) -> roles, for every route.
   providers: [...GLOBAL_GUARDS],

@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -13,13 +14,33 @@ import { INCIDENT_STATUSES, isVolunteerCheckInOpen } from '../../common/constant
 import { IDENTITY_SELECT, UsersService, displayName, identityOf, withIdentity } from '../users/users.service';
 import { CreateVolunteerDto, RegisterVolunteerWithAccountDto } from './dto/create-volunteer.dto';
 import {
-  AssignVolunteerDto,
   ChecklistItemDto,
   CreateIncidentDto,
   DutyStatusDto,
   GeoDto,
+  StaffUpdateVolunteerDto,
   UpdateIncidentDto,
+  UpdateMyVolunteerDto,
 } from './dto/volunteer-ops.dto';
+import { STALE, VolunteerOpsService, VolunteerStaffActor, syncPrimaryAssignment } from './volunteer-ops.service';
+import { ADMIN_LIVE_RACE_HREF, ADMIN_VOLUNTEER_HREF, LIVE_SHIFT_STATUSES, SHIFT_STATUS, VOLUNTEER_HREF, logVolunteerEvent } from './volunteers.rules';
+
+/** Options for staff decisions: who made it (audit) and the version the page showed. */
+interface DecisionOptions {
+  actor?: VolunteerStaffActor;
+  version?: string;
+}
+
+const EDITABLE_LABELS: Record<string, string> = {
+  tShirtSize: 'T-shirt size',
+  emergencyContactName: 'emergency contact name',
+  emergencyContactPhone: 'emergency contact phone',
+  availability: 'availability',
+  rolePreference: 'preferred role',
+  languagesSpoken: 'languages',
+  dietaryRestrictions: 'dietary needs',
+  medicalCertification: 'medical certification',
+};
 
 const MAX_CHECKLIST_ITEMS = 100;
 
@@ -27,11 +48,16 @@ const MAX_CHECKLIST_ITEMS = 100;
 export class VolunteersService {
   private readonly logger = new Logger(VolunteersService.name);
 
+  private readonly ops: VolunteerOpsService;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly users: UsersService,
     private readonly notifications: NotificationsService,
-  ) {}
+    @Optional() ops?: VolunteerOpsService,
+  ) {
+    this.ops = ops ?? new VolunteerOpsService(prisma, notifications);
+  }
 
   /** Atomically create account and volunteer registration in a single database transaction. */
   async registerVolunteerWithAccount(dto: RegisterVolunteerWithAccountDto) {
@@ -143,20 +169,6 @@ export class VolunteersService {
     }
   }
 
-  async listVolunteers(limit = 50, offset = 0) {
-    const [total, rows] = await Promise.all([
-      this.prisma.volunteer.count(),
-      this.prisma.volunteer.findMany({
-        take: limit,
-        skip: offset,
-        orderBy: { submittedAt: 'desc' },
-        include: { user: { select: IDENTITY_SELECT } },
-      }),
-    ]);
-    const volunteers = rows.map(withIdentity);
-    return { total, count: volunteers.length, volunteers };
-  }
-
   // ---------- Volunteer self-service (dashboard) ----------
 
   /** The signed-in user's volunteer profile, read together with their identity (from users). */
@@ -189,32 +201,41 @@ export class VolunteersService {
   /** Everything the volunteer dashboard needs in one call. */
   async getMine(userId: string) {
     const volunteer = await this.findMine(userId);
-    const [attendance, incidents] = await Promise.all([
+    const [attendance, incidents, extras] = await Promise.all([
       this.prisma.volunteerAttendance.findMany({ where: { volunteerId: volunteer.id }, orderBy: { checkInAt: 'desc' } }),
       this.incidentsVisibleTo(volunteer),
+      this.ops.dashboardExtras(volunteer.id, volunteer.volunteerLastReadAt ?? null),
     ]);
-    return { volunteer, attendance, incidents, checkInOpen: isVolunteerCheckInOpen() };
+    return { volunteer, attendance, incidents, checkInOpen: isVolunteerCheckInOpen(), shifts: extras.shifts, unreadMessages: extras.unreadMessages };
   }
 
-  async checkIn(userId: string, geo: GeoDto) {
+  /**
+   * Check in to the shift happening now (from 2 hours before it starts to 1 hour after it ends). A volunteer with no
+   * shift then cannot check in: the station, race and hours all come from the shift.
+   */
+  async checkIn(userId: string, geo: GeoDto, now = new Date()) {
     const volunteer = await this.findApproved(userId);
-    if (!isVolunteerCheckInOpen()) throw new BadRequestException('Shift check-in opens during race week.');
+    const testing = (process.env.VOLUNTEER_CHECKIN_ALWAYS_OPEN ?? '').trim().toLowerCase() === 'true';
+    if (!isVolunteerCheckInOpen(now)) throw new BadRequestException('Shift check-in opens during race week.');
     if (await this.openShift(volunteer.id)) throw new ConflictException('You are already checked in.');
-
-    const now = new Date();
-    const [attendance] = await this.prisma.$transaction([
-      this.prisma.volunteerAttendance.create({
-        data: {
-          volunteerId: volunteer.id,
-          checkInAt: now,
-          station: volunteer.assignedStation,
-          latitude: geo.latitude ?? null,
-          longitude: geo.longitude ?? null,
-        },
-      }),
-      this.prisma.volunteer.update({ where: { id: volunteer.id }, data: { dutyStatus: 'ON_DUTY', dutyStatusAt: now } }),
-    ]);
-    this.logger.log(`Volunteer checked in: ${volunteer.fullName} @ ${volunteer.assignedStation ?? 'unassigned'}`);
+    const { shift, next } = await this.ops.shiftForCheckIn(this.prisma, volunteer.id, now, testing);
+    if (!shift) {
+      throw new BadRequestException(
+        next
+          ? `Check-in for your next shift (${next.station.name}) opens 2 hours before it starts.`
+          : 'You have no shift to check in to. The volunteer desk assigns shifts before race week.',
+      );
+    }
+    const attendance = await this.prisma.$transaction((tx) =>
+      this.ops.openAttendance(tx, volunteer, { shift, latitude: geo.latitude ?? null, longitude: geo.longitude ?? null }, now),
+    ).catch((err) => {
+      if (err instanceof ConflictException) throw new ConflictException('You are already checked in.');
+      throw err;
+    });
+    if (attendance.distanceM != null && attendance.distanceM > 1000) {
+      await logVolunteerEvent(this.prisma, volunteer.id, `Checked in ${(attendance.distanceM / 1000).toFixed(1)} km away from ${shift.station.name}.`, 'ATTENDANCE', attendance.id, true);
+    }
+    this.logger.log(`Volunteer checked in: ${volunteer.fullName} @ ${shift.station.name}`);
     return attendance;
   }
 
@@ -224,10 +245,13 @@ export class VolunteersService {
     if (!open) throw new ConflictException('You are not checked in.');
 
     const now = new Date();
-    const [attendance] = await this.prisma.$transaction([
-      this.prisma.volunteerAttendance.update({ where: { id: open.id }, data: { checkOutAt: now } }),
-      this.prisma.volunteer.update({ where: { id: volunteer.id }, data: { dutyStatus: 'OFF_DUTY', dutyStatusAt: now } }),
-    ]);
+    const attendance = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.volunteerAttendance.updateMany({ where: { id: open.id, checkOutAt: null }, data: { checkOutAt: now } });
+      if (claimed.count === 0) throw new ConflictException('You are not checked in.');
+      await tx.volunteer.update({ where: { id: volunteer.id }, data: { dutyStatus: 'OFF_DUTY', dutyStatusAt: now } });
+      await syncPrimaryAssignment(tx, volunteer.id, now);
+      return tx.volunteerAttendance.findUniqueOrThrow({ where: { id: open.id } });
+    });
     return attendance;
   }
 
@@ -278,6 +302,15 @@ export class VolunteersService {
       `reported by ${volunteer.fullName} (${volunteer.phone})`;
     if (incident.isSos || incident.severity === 'CRITICAL') this.logger.warn(line);
     else this.logger.log(line);
+    // Race control hears about every report at once; SOS and critical ones are flagged in the title.
+    const urgent = incident.isSos || incident.severity === 'CRITICAL' || incident.severity === 'HIGH';
+    await this.notifications.notifyAdmins({
+      category: 'RACE',
+      title: incident.isSos ? `SOS at ${incident.location}` : `${urgent ? 'Urgent: ' : ''}${incident.type.replace('_', ' ').toLowerCase()} at ${incident.location}`,
+      message: `${incident.severity}: ${incident.description.slice(0, 200)} Reported by ${volunteer.fullName}${volunteer.phone ? ` (${volunteer.phone})` : ''}.`,
+      href: ADMIN_LIVE_RACE_HREF,
+    });
+    await logVolunteerEvent(this.prisma, volunteer.id, `You reported ${incident.isSos ? 'an SOS' : 'an incident'} at ${incident.location}. Race control has been alerted.`, 'INCIDENT', incident.id);
     return incident;
   }
 
@@ -324,39 +357,161 @@ export class VolunteersService {
     return updated;
   }
 
+  // ---------- Volunteer: own application ----------
+
+  /** The volunteer edits their own details. The preferred role can change only while the application is pending. */
+  async updateMine(userId: string, dto: UpdateMyVolunteerDto) {
+    const volunteer = await this.findMine(userId);
+    if (volunteer.status === 'withdrawn') throw new BadRequestException('Rejoin first to change your application.');
+    if (dto.rolePreference !== undefined && dto.rolePreference !== volunteer.rolePreference && volunteer.status !== 'pending') {
+      throw new BadRequestException('Your role is set by your shifts now. Message the volunteer desk to change it.');
+    }
+    const { data, changed } = this.editData(volunteer, dto);
+    if (!changed.length) return volunteer;
+    await this.prisma.volunteer.update({ where: { id: volunteer.id }, data });
+    await logVolunteerEvent(this.prisma, volunteer.id, `${volunteer.fullName} updated their ${changed.join(', ')}.`, 'APPLICATION');
+    return this.findMine(userId);
+  }
+
+  private editData(row: object, dto: UpdateMyVolunteerDto) {
+    const current = row as Record<string, unknown>;
+    const data: Prisma.VolunteerUpdateInput = {};
+    const changed: string[] = [];
+    const set = (key: keyof UpdateMyVolunteerDto, value: unknown) => {
+      if (value === undefined) return;
+      if (JSON.stringify(current[key] ?? null) === JSON.stringify(value ?? null)) return;
+      (data as Record<string, unknown>)[key] = value;
+      changed.push(EDITABLE_LABELS[key]);
+    };
+    set('tShirtSize', dto.tShirtSize);
+    set('emergencyContactName', dto.emergencyContactName?.trim());
+    set('emergencyContactPhone', dto.emergencyContactPhone?.trim());
+    set('availability', dto.availability?.map((a) => a.trim()).filter(Boolean));
+    set('rolePreference', dto.rolePreference);
+    set('languagesSpoken', dto.languagesSpoken === undefined ? undefined : dto.languagesSpoken.trim() || null);
+    set('dietaryRestrictions', dto.dietaryRestrictions === undefined ? undefined : dto.dietaryRestrictions.trim() || null);
+    set('medicalCertification', dto.medicalCertification);
+    return { data, changed };
+  }
+
+  /** The volunteer leaves: upcoming shifts are released and an open check-in is closed. */
+  async withdraw(userId: string, reason: string, now = new Date()) {
+    const volunteer = await this.findMine(userId);
+    if (!['pending', 'approved'].includes(volunteer.status ?? 'pending')) {
+      throw new BadRequestException('Only a pending or approved application can be withdrawn.');
+    }
+    const text = reason.trim();
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.volunteer.updateMany({
+        where: { id: volunteer.id, status: volunteer.status },
+        data: { status: 'withdrawn', withdrawnAt: now, withdrawReason: text.slice(0, 300), dutyStatus: 'OFF_DUTY', dutyStatusAt: now },
+      });
+      if (claimed.count === 0) throw new ConflictException('Your application changed. Reload and try again.');
+      await this.releaseDuty(tx, volunteer.id, 'Volunteer withdrew', 'volunteer', now);
+      await tx.user.updateMany({ where: { id: userId, status: { not: 'SUSPENDED' } }, data: { status: 'PENDING_APPROVAL' } });
+    });
+    await logVolunteerEvent(this.prisma, volunteer.id, `${volunteer.fullName} withdrew: ${text}`, 'APPLICATION');
+    await this.notifications.notifyAdmins({
+      category: 'APPROVAL',
+      title: 'Volunteer withdrew',
+      message: `${volunteer.fullName} withdrew from volunteering: ${text}`,
+      href: ADMIN_VOLUNTEER_HREF(volunteer.id),
+    });
+    return this.findMine(userId);
+  }
+
+  /** A volunteer who withdrew asks to come back; the application goes back to review. */
+  async rejoin(userId: string, now = new Date()) {
+    const volunteer = await this.findMine(userId);
+    if (volunteer.status !== 'withdrawn') throw new BadRequestException('Only a withdrawn application can be reopened.');
+    const claimed = await this.prisma.volunteer.updateMany({
+      where: { id: volunteer.id, status: 'withdrawn' },
+      data: { status: 'pending', submittedAt: now, withdrawnAt: null, withdrawReason: null },
+    });
+    if (claimed.count === 0) throw new ConflictException('Your request to rejoin was already sent.');
+    await logVolunteerEvent(this.prisma, volunteer.id, `${volunteer.fullName} asked to rejoin.`, 'APPLICATION');
+    await this.notifications.notifyAdmins({
+      category: 'APPROVAL',
+      title: 'Volunteer asked to rejoin',
+      message: `${volunteer.fullName} withdrew earlier and asked to volunteer again.`,
+      href: ADMIN_VOLUNTEER_HREF(volunteer.id),
+    });
+    return this.findMine(userId);
+  }
+
+  /** Cancels upcoming shifts and closes an open check-in when a volunteer stops volunteering. */
+  private async releaseDuty(tx: Prisma.TransactionClient, volunteerId: string, reason: string, by: string, now: Date) {
+    await tx.volunteerShift.updateMany({
+      where: { volunteerId, status: { in: LIVE_SHIFT_STATUSES }, endsAt: { gt: now } },
+      data: { status: SHIFT_STATUS.CANCELLED, statusReason: reason, respondedAt: now },
+    });
+    await tx.volunteerAttendance.updateMany({
+      where: { volunteerId, checkOutAt: null },
+      data: { checkOutAt: now, recordedBy: by, note: reason },
+    });
+    await syncPrimaryAssignment(tx, volunteerId, now);
+  }
+
   // ---------- Staff operations ----------
 
-  async approve(volunteerId: string) {
+  /**
+   * Approve a pending, rejected or withdrawn volunteer (staff own every record). Approving one that is already
+   * approved changes nothing and sends nothing, so a double click is harmless.
+   */
+  async approve(volunteerId: string, opts: DecisionOptions = {}) {
     const volunteer = await this.prisma.volunteer.findUnique({ where: { id: volunteerId } });
     if (!volunteer) throw new NotFoundException('Volunteer not found');
+    if (opts.version && volunteer.updatedAt && new Date(opts.version).getTime() !== volunteer.updatedAt.getTime()) {
+      throw new ConflictException(STALE('volunteer'));
+    }
+    if (volunteer.status === 'approved') {
+      if (volunteer.userId) await this.prisma.user.updateMany({ where: { id: volunteer.userId, status: { not: 'SUSPENDED' } }, data: { status: 'ACTIVE' } });
+      return volunteer;
+    }
     const updated = await this.prisma.$transaction(async (tx) => {
-      const rec = await tx.volunteer.update({ where: { id: volunteerId }, data: { status: 'approved', rejectionNote: null } });
+      const claimed = await tx.volunteer.updateMany({
+        where: { id: volunteerId, status: volunteer.status ?? 'pending' },
+        data: { status: 'approved', rejectionNote: null, withdrawnAt: null, withdrawReason: null },
+      });
+      if (claimed.count === 0) throw new ConflictException(STALE('volunteer'));
       // Approval never lifts an admin suspension.
       if (volunteer.userId) await tx.user.updateMany({ where: { id: volunteer.userId, status: { not: 'SUSPENDED' } }, data: { status: 'ACTIVE' } });
-      return rec;
+      return tx.volunteer.findUniqueOrThrow({ where: { id: volunteerId } });
     });
     if (volunteer.userId) {
       await this.notifications.notifyUser({
         userId: volunteer.userId,
         category: 'APPROVAL',
         title: 'Volunteer application approved',
-        message: 'Your volunteer account is now approved! Check your dashboard for station assignments.',
-        href: '/dashboard/volunteer',
+        message: 'Your volunteer account is now approved! The volunteer desk will send your shifts; you can confirm them from your dashboard.',
+        href: VOLUNTEER_HREF.home,
       });
     }
+    await logVolunteerEvent(this.prisma, volunteerId, 'Application approved by the volunteer desk.', 'APPLICATION');
+    if (opts.actor) await this.audit(opts.actor, 'VOLUNTEER_APPROVED', `Approved volunteer (was ${volunteer.status ?? 'pending'})`, volunteerId);
     return updated;
   }
 
-  async reject(volunteerId: string, note?: string) {
+  /**
+   * Reject a pending application, or remove an approved volunteer. Upcoming shifts are cancelled and an open
+   * check-in is closed, so nobody stays "on duty" after losing access.
+   */
+  async reject(volunteerId: string, note?: string, opts: DecisionOptions = {}) {
     const volunteer = await this.prisma.volunteer.findUnique({ where: { id: volunteerId } });
     if (!volunteer) throw new NotFoundException('Volunteer not found');
+    if (opts.version && volunteer.updatedAt && new Date(opts.version).getTime() !== volunteer.updatedAt.getTime()) {
+      throw new ConflictException(STALE('volunteer'));
+    }
+    const from = volunteer.status ?? 'pending';
+    if (!['pending', 'approved'].includes(from)) throw new ConflictException(`This volunteer is already ${from}.`);
     const reason = note?.trim() ? note.trim().slice(0, 300) : null;
+    const now = new Date();
     const updated = await this.prisma.$transaction(async (tx) => {
-      const rec = await tx.volunteer.update({
-        where: { id: volunteerId },
+      const claimed = await tx.volunteer.updateMany({
+        where: { id: volunteerId, status: from },
         data: {
           status: 'rejected',
-          rejectedAt: new Date(),
+          rejectedAt: now,
           rejectionNote: reason,
           assignedRole: null,
           assignedStation: null,
@@ -368,49 +523,50 @@ export class VolunteersService {
           dutyStatus: 'OFF_DUTY',
         },
       });
+      if (claimed.count === 0) throw new ConflictException(STALE('volunteer'));
+      await this.releaseDuty(tx, volunteerId, from === 'approved' ? 'Removed by the volunteer desk' : 'Application rejected', opts.actor?.email ?? 'staff', now);
       if (volunteer.userId) await tx.user.updateMany({ where: { id: volunteer.userId, status: { not: 'SUSPENDED' } }, data: { status: 'PENDING_APPROVAL' } });
-      return rec;
+      return tx.volunteer.findUniqueOrThrow({ where: { id: volunteerId } });
     });
     if (volunteer.userId) {
+      const what = from === 'approved' ? 'You were removed from the volunteer team' : 'Your volunteer application was rejected';
       await this.notifications.notifyUser({
         userId: volunteer.userId,
         category: 'APPROVAL',
-        title: 'Volunteer application rejected',
+        title: from === 'approved' ? 'Removed from the volunteer team' : 'Volunteer application rejected',
         message: reason
-          ? `Your volunteer application was rejected: ${reason} You can submit a re-appeal from your dashboard.`
-          : 'Your volunteer application was rejected. You can submit a re-appeal from your dashboard.',
-        href: '/dashboard/volunteer',
+          ? `${what}: ${reason} You can submit a re-appeal from your dashboard.`
+          : `${what}. You can submit a re-appeal from your dashboard.`,
+        href: VOLUNTEER_HREF.home,
       });
     }
+    await logVolunteerEvent(this.prisma, volunteerId, `${from === 'approved' ? 'Removed from the team' : 'Application rejected'} by the volunteer desk${reason ? `: ${reason}` : '.'}`, 'APPLICATION');
+    if (opts.actor) await this.audit(opts.actor, from === 'approved' ? 'VOLUNTEER_REMOVED' : 'VOLUNTEER_REJECTED', `${from === 'approved' ? 'Removed approved volunteer' : 'Rejected volunteer'}${reason ? `: ${reason}` : ''}`, volunteerId);
     return updated;
   }
 
-  async assign(volunteerId: string, dto: AssignVolunteerDto) {
+  /** Staff correct a volunteer's details; the volunteer is told what changed. */
+  async staffUpdate(volunteerId: string, dto: StaffUpdateVolunteerDto, actor: VolunteerStaffActor) {
     const volunteer = await this.prisma.volunteer.findUnique({ where: { id: volunteerId } });
     if (!volunteer) throw new NotFoundException('Volunteer not found');
-    if (volunteer.status !== 'approved') {
-      throw new ForbiddenException('Approve this volunteer before assigning a station, role, or shift.');
-    }
-    const text = (value: string) => value.trim() || null;
-    const data: Prisma.VolunteerUpdateInput = {};
-    if (dto.assignedRole !== undefined) data.assignedRole = text(dto.assignedRole);
-    if (dto.assignedStation !== undefined) data.assignedStation = text(dto.assignedStation);
-    if (dto.assignedSector !== undefined) data.assignedSector = text(dto.assignedSector);
-    if (dto.supervisorName !== undefined) data.supervisorName = text(dto.supervisorName);
-    if (dto.supervisorPhone !== undefined) data.supervisorPhone = text(dto.supervisorPhone);
-    if (dto.shiftStart !== undefined) data.shiftStart = new Date(dto.shiftStart);
-    if (dto.shiftEnd !== undefined) data.shiftEnd = new Date(dto.shiftEnd);
-    const updated = await this.prisma.volunteer.update({ where: { id: volunteerId }, data });
+    if (dto.version && new Date(dto.version).getTime() !== volunteer.updatedAt.getTime()) throw new ConflictException(STALE('volunteer'));
+    const { data, changed } = this.editData(volunteer, dto);
+    if (!changed.length) return volunteer;
+    const claimed = await this.prisma.volunteer.updateMany({ where: { id: volunteerId, updatedAt: volunteer.updatedAt }, data: data as Prisma.VolunteerUpdateManyMutationInput });
+    if (claimed.count === 0) throw new ConflictException(STALE('volunteer'));
+    const line = `The volunteer desk updated your ${changed.join(', ')}.`;
+    await logVolunteerEvent(this.prisma, volunteerId, line, 'APPLICATION');
     if (volunteer.userId) {
-      await this.notifications.notifyUser({
-        userId: volunteer.userId,
-        category: 'APPROVAL',
-        title: 'Volunteer duty assignment updated',
-        message: `Assigned${updated.assignedRole ? ` role: ${updated.assignedRole}` : ''}${updated.assignedStation ? ` at ${updated.assignedStation}` : ''}.`,
-        href: '/dashboard/volunteer',
-      });
+      await this.notifications.notifyUser({ userId: volunteer.userId, category: 'APPROVAL', title: 'Your volunteer details were updated', message: line, href: VOLUNTEER_HREF.application });
     }
-    return updated;
+    await this.audit(actor, 'VOLUNTEER_DETAILS_UPDATED', `Updated volunteer ${changed.join(', ')}`, volunteerId);
+    return this.prisma.volunteer.findUnique({ where: { id: volunteerId } });
+  }
+
+  private async audit(actor: VolunteerStaffActor, action: string, summary: string, targetId: string) {
+    await this.prisma.auditLog.create({
+      data: { actorEmail: actor.email, actorRole: String(actor.role), action, targetType: 'VOLUNTEER', targetId, summary: summary.slice(0, 400) },
+    });
   }
 
   /** Race-control feed: unresolved SOS first, then newest. */
@@ -420,7 +576,7 @@ export class VolunteersService {
       where: status ? { status } : undefined,
       orderBy: { createdAt: 'desc' },
       take: 200,
-      include: { volunteer: { select: { assignedStation: true, user: { select: IDENTITY_SELECT } } } },
+      include: { volunteer: { select: { id: true, assignedStation: true, user: { select: IDENTITY_SELECT } } } },
     });
     const urgent = (i: { isSos: boolean; status: string }) => (i.isSos && i.status !== 'RESOLVED' ? 1 : 0);
     // Keep the response shape race control expects: volunteer { fullName, phone, assignedStation }.
@@ -429,23 +585,40 @@ export class VolunteersService {
       .map(({ volunteer, ...incident }) => ({
         ...incident,
         volunteer: volunteer
-          ? { fullName: displayName(volunteer.user), phone: volunteer.user.phone, assignedStation: volunteer.assignedStation, avatarUrl: identityOf(volunteer.user).avatarUrl }
+          ? { id: volunteer.id, fullName: displayName(volunteer.user), phone: volunteer.user.phone, assignedStation: volunteer.assignedStation, avatarUrl: identityOf(volunteer.user).avatarUrl }
           : null,
       }));
   }
 
-  async updateIncident(id: string, dto: UpdateIncidentDto) {
+  /** Acknowledge, resolve or re-open an incident. Refused if someone else changed it first; the reporter is told. */
+  async updateIncident(id: string, dto: UpdateIncidentDto, actor?: VolunteerStaffActor) {
     const incident = await this.prisma.incident.findUnique({ where: { id } });
     if (!incident) throw new NotFoundException('Incident not found');
+    if (dto.version && new Date(dto.version).getTime() !== incident.updatedAt.getTime()) {
+      throw new ConflictException('Someone in race control already updated this incident. Reload to see it.');
+    }
     const now = new Date();
-    return this.prisma.incident.update({
-      where: { id },
+    const claimed = await this.prisma.incident.updateMany({
+      where: { id, updatedAt: incident.updatedAt },
       data: {
         status: dto.status,
         acknowledgedAt: dto.status === 'OPEN' ? incident.acknowledgedAt : (incident.acknowledgedAt ?? now),
         resolvedAt: dto.status === 'RESOLVED' ? now : null,
         resolutionNote: dto.resolutionNote?.trim() || incident.resolutionNote,
+        handledBy: actor?.email ?? incident.handledBy,
       },
     });
+    if (claimed.count === 0) throw new ConflictException('Someone in race control already updated this incident. Reload to see it.');
+    const updated = await this.prisma.incident.findUniqueOrThrow({ where: { id } });
+    if (dto.status !== incident.status) {
+      const word = dto.status === 'RESOLVED' ? 'resolved' : dto.status === 'ACKNOWLEDGED' ? 'acknowledged' : 're-opened';
+      const line = `Race control ${word} your report at ${incident.location}${dto.status === 'RESOLVED' && updated.resolutionNote ? `: ${updated.resolutionNote}` : '.'}`;
+      if (incident.volunteerId) await logVolunteerEvent(this.prisma, incident.volunteerId, line, 'INCIDENT', id);
+      await this.notifications.notifyUser({ userId: incident.reporterId, category: 'RACE', title: `Your report was ${word}`, message: line, href: VOLUNTEER_HREF.incidents });
+    }
+    if (actor) {
+      await this.audit(actor, 'INCIDENT_UPDATED', `Incident ${incident.type} at ${incident.location}: ${incident.status} -> ${dto.status}${dto.resolutionNote?.trim() ? ` (${dto.resolutionNote.trim()})` : ''}`, incident.volunteerId ?? id);
+    }
+    return updated;
   }
 }

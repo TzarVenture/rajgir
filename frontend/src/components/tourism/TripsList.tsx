@@ -137,7 +137,22 @@ export function TripsList({ bookings }: { bookings: ApiTourismGuestBooking[] }) 
                   <strong>Message from {b.partnerName}:</strong> {b.partnerNote}
                 </p>
               ) : null}
-              {b.cancelReason && b.status === "CANCELLED" ? <p className="text-xs text-charcoal-600">Reason: {b.cancelReason}</p> : null}
+              {b.status === "CANCELLED" || b.status === "DECLINED" || b.status === "EXPIRED" ? (
+                <p className="text-xs text-charcoal-600">
+                  <strong>
+                    {b.status === "DECLINED"
+                      ? `Declined by ${b.partnerName}`
+                      : b.cancelledBy === "GUEST"
+                        ? "Cancelled by you"
+                        : b.cancelledBy === "PARTNER"
+                          ? `Cancelled by ${b.partnerName}`
+                          : b.cancelledBy === "ADMIN"
+                            ? "Cancelled by admin"
+                            : "Expired automatically"}
+                  </strong>
+                  {b.cancelReason ? `: ${b.cancelReason}` : "."}
+                </p>
+              ) : null}
               {b.refundStatus === "DUE" ? (
                 <Notice tone="warning">A refund is being processed by the organisers. Banks take 5–7 working days once it is sent.</Notice>
               ) : null}

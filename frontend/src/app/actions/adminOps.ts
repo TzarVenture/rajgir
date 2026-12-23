@@ -65,28 +65,21 @@ export async function adminUndoKitCollectedAction(registrationNumber: string): P
 
 // ---------- Volunteers, influencers, incidents, users ----------
 
-export async function adminApproveVolunteerAction(id: string): Promise<ActionResult> {
-  return adminAction((ctx) => api.admin.approveVolunteer(id, ctx), "Could not approve volunteer.");
+export async function adminApproveVolunteerAction(id: string, version?: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.approveVolunteer(id, ctx, version), "Could not approve volunteer.");
 }
 
-export async function adminRejectVolunteerAction(id: string, note?: string): Promise<ActionResult> {
+export async function adminRejectVolunteerAction(id: string, note?: string, version?: string): Promise<ActionResult> {
   const reason = typeof note === "string" && note.trim() ? note.trim().slice(0, 300) : undefined;
-  return adminAction((ctx) => api.admin.rejectVolunteer(id, ctx, reason), "Could not reject volunteer.");
-}
-
-export async function adminAssignVolunteerAction(
-  id: string,
-  payload: { assignedRole?: string; assignedStation?: string; assignedSector?: string; supervisorName?: string; supervisorPhone?: string },
-): Promise<ActionResult> {
-  return adminAction((ctx) => api.admin.assignVolunteer(id, payload, ctx), "Could not assign volunteer.");
+  return adminAction((ctx) => api.admin.rejectVolunteer(id, ctx, reason, version), "Could not reject volunteer.");
 }
 
 export async function adminReviewInfluencerAction(id: string, decision: "approve" | "reject"): Promise<ActionResult> {
   return adminAction((ctx) => api.admin.reviewInfluencer(id, decision, ctx), "Could not review influencer.");
 }
 
-export async function adminUpdateIncidentAction(id: string, status: "ACKNOWLEDGED" | "RESOLVED", resolutionNote?: string): Promise<ActionResult> {
-  return adminAction((ctx) => api.admin.updateIncident(id, { status, resolutionNote }, ctx), "Could not update incident.");
+export async function adminUpdateIncidentAction(id: string, status: "OPEN" | "ACKNOWLEDGED" | "RESOLVED", resolutionNote?: string, version?: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.updateIncident(id, { status, resolutionNote, version }, ctx), "Could not update incident.");
 }
 
 export async function adminCreateUserAction(payload: {
@@ -197,9 +190,10 @@ export async function adminReviewSponsorOfferAction(
   id: string,
   decision: "approve" | "discuss" | "reject",
   note?: string,
+  version?: string,
 ): Promise<ActionResult> {
   return adminAction(
-    (ctx) => api.admin.reviewSponsorOffer(id, { decision, note }, ctx),
+    (ctx) => api.admin.reviewSponsorOffer(id, { decision, note, ...(version ? { version } : {}) }, ctx),
     "Could not review sponsor offer.",
   );
 }
@@ -213,9 +207,10 @@ export async function adminReviewSponsorGiveawayAction(
   decision: "approve" | "discuss" | "reject",
   note?: string,
   isActive?: boolean,
+  version?: string,
 ): Promise<ActionResult> {
   return adminAction(
-    (ctx) => api.admin.reviewSponsorGiveaway(id, { decision, note, isActive }, ctx),
+    (ctx) => api.admin.reviewSponsorGiveaway(id, { decision, note, isActive, ...(version ? { version } : {}) }, ctx),
     "Could not review sponsor giveaway.",
   );
 }

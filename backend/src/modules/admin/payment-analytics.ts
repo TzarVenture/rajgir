@@ -7,6 +7,7 @@
  */
 import { EXPO_STALL_LEDGER_LABEL } from '../../common/constants/vendors';
 import { TOURISM_LEDGER_LABEL } from '../tourism/tourism.rules';
+import { SPONSOR_LEDGER_LABEL } from '../sponsors/sponsors.rules';
 
 // ------------------------------------------------------------------------------------------------
 // Ranges
@@ -284,23 +285,25 @@ export function distributionStats(freq: Array<{ amount: number; count: number }>
 // Sources
 // ------------------------------------------------------------------------------------------------
 
-export const REVENUE_SOURCES = ['RACE_ENTRIES', 'EXPO_STALLS', 'TOURISM'] as const;
+export const REVENUE_SOURCES = ['RACE_ENTRIES', 'EXPO_STALLS', 'TOURISM', 'SPONSORSHIPS'] as const;
 export type RevenueSource = (typeof REVENUE_SOURCES)[number];
 
 export const SOURCE_LABELS: Record<RevenueSource, string> = {
   RACE_ENTRIES: 'Race entries',
   EXPO_STALLS: 'Expo stalls',
   TOURISM: 'Tourism (collected for partners)',
+  SPONSORSHIPS: 'Sponsorships',
 };
 
 /**
- * Where a ledger row's money came from. Stall and tourism payments are booked with a fixed
+ * Where a ledger row's money came from. Stall, tourism and sponsorship payments are booked with a fixed
  * "distance" label; everything else (gateway and manual entries) is a race entry.
  */
 export function sourceOf(distance: string | null | undefined): RevenueSource {
   const d = (distance ?? '').trim().toLowerCase();
   if (d === EXPO_STALL_LEDGER_LABEL.toLowerCase()) return 'EXPO_STALLS';
   if (d === TOURISM_LEDGER_LABEL.toLowerCase()) return 'TOURISM';
+  if (d === SPONSOR_LEDGER_LABEL.toLowerCase()) return 'SPONSORSHIPS';
   return 'RACE_ENTRIES';
 }
 

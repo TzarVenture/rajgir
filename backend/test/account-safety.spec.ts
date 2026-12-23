@@ -168,6 +168,9 @@ describe('approval decisions never lift an admin suspension', () => {
         },
       },
     };
+    // Rejecting also releases upcoming shifts and closes an open check-in (none here).
+    db.volunteerShift = { findMany: async () => [], updateMany: async () => ({ count: 0 }) };
+    db.volunteerAttendance = { updateMany: async () => ({ count: 0 }) };
     db.$transaction = (fn: any) => fn(db);
     const service = new VolunteersService(db, {} as any, new FakeNotifications().asService());
     (service as any).findMine = async () => volunteer;

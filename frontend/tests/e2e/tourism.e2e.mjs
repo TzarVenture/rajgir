@@ -280,18 +280,31 @@ describe("partner: get verified, location, amenities, review replies", () => {
 });
 
 describe("organisers: verification, edits, search/CSV, moderation", () => {
-  it("the admin Tourism page has search, date filters, CSV export, verification and reviews", async () => {
+  it("each tourism job has its own sidebar page; packages have search, date filters and CSV export", async () => {
     const { status, html } = await admin.visit("/admin/tourism");
     assert.equal(status, 200);
     const t = text(html);
-    assert.match(t, /Verification 1 to check/);
-    assert.match(t, /Reviews/);
+    assert.match(t, /Tourism Packages/);
     assert.match(t, /Export CSV/);
     assert.match(t, /Available from/);
     assert.match(html, /placeholder="Title, partner, contact…"/);
-    const v = text((await admin.visit("/admin/tourism?tab=verification")).html);
+    assert.doesNotMatch(html, /role="tablist"/, "no tabs: one page per job");
+    assert.doesNotMatch(html, /placeholder="Reference, guest, phone, partner, payment ID…"/, "bookings are only in the Bookings section");
+    for (const href of ["/admin/tourism", "/admin/bookings", "/admin/tourism/verification", "/admin/tourism/reviews", "/admin/tourism/partners"]) {
+      assert.match(html, new RegExp(`href="${href}"`), `sidebar links ${href}`);
+    }
+    const v = text((await admin.visit("/admin/tourism/verification")).html);
     assert.match(v, /GST certificate/);
     assert.match(v, /Check requested/);
+    assert.equal((await admin.visit("/admin/tourism/reviews")).status, 200);
+    assert.match(text((await admin.visit("/admin/tourism/partners")).html), /Partner Applications/);
+  });
+
+  it("old tab links land on the new pages", async () => {
+    const v = await admin.visit("/admin/tourism?tab=verification");
+    assert.equal(v.chain.at(-1), "/admin/tourism/verification");
+    const b = await admin.visit("/admin/tourism?tab=bookings");
+    assert.equal(b.chain.at(-1), "/admin/bookings");
   });
 
   it("opens the private document through the staff-only proxy, sandboxed", async () => {
@@ -320,6 +333,15 @@ describe("organisers: verification, edits, search/CSV, moderation", () => {
     assert.match(refused, /cannot change/);
     const log = tourismStore().log;
     assert.ok(log.some((l) => l.op === "admin-edit-package" && l.reason === "Agreed rate card"));
+  });
+
+  it("a save from an out-of-date screen is refused with a clear message", async () => {
+    const stale = await admin.action("/admin/tourism", "tourism.ts", "adminUpdateTourismPackageAction", [
+      STAY_ID,
+      { priceInr: 3300, reason: "Old screen", version: "2000-01-01T00:00:00.000Z" },
+    ]);
+    assert.match(stale, /changed by someone else/);
+    assert.notEqual(tourismStore().packages.find((p) => p.id === STAY_ID).priceInr, 3300);
   });
 
   it("hides a review; it leaves the public pages", async () => {

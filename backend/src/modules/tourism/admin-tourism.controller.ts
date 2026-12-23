@@ -44,7 +44,7 @@ export class AdminTourismController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Approve, reject or hide a tourism package' })
   review(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: ReviewTourismPackageDto) {
-    return this.tourism.reviewPackage(actorOf(auth), id, dto.decision, dto.note);
+    return this.tourism.reviewPackage(actorOf(auth), id, dto.decision, dto.note, dto.version);
   }
 
   @Patch('packages/:id')
@@ -130,5 +130,32 @@ export class AdminTourismController {
   @ApiOperation({ summary: 'Hide a review (reason shown to the guest) or show it again' })
   reviewVisibility(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: TourismReviewVisibilityDto) {
     return this.partners.adminSetReviewHidden(actorOf(auth), id, dto.hidden, dto.reason);
+  }
+
+  @Delete('reviews/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Admin deletes a review permanently' })
+  deleteReview(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.partners.deleteReview(actorOf(auth), id);
+  }
+
+  @Delete('replies/:replyId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Admin deletes a review reply permanently' })
+  deleteReply(@CurrentUser() auth: AuthContext, @Param('replyId', uuid) replyId: string) {
+    return this.partners.deleteReply(actorOf(auth), replyId);
+  }
+
+  @Get('reports')
+  @ApiOperation({ summary: 'List all review and reply reports submitted by owners' })
+  reports() {
+    return this.partners.adminListReports();
+  }
+
+  @Post('reports/:id/resolve')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Resolve or dismiss a review/reply report' })
+  resolveReport(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: { status?: 'RESOLVED' | 'DISMISSED' }) {
+    return this.partners.adminResolveReport(actorOf(auth), id, body?.status === 'DISMISSED' ? 'DISMISSED' : 'RESOLVED');
   }
 }

@@ -195,7 +195,10 @@ export function tourismRoutes({ req, res, path, body, user, send }) {
     const p = store.packages.find((x) => x.id === m[1]);
     if (!p) return send(404, { statusCode: 404, message: "Package not found." }), true;
     if (!body.reason || body.reason.length < 3) return send(400, { statusCode: 400, message: "Please give a short reason." }), true;
-    const { reason, ...fields } = body;
+    const { reason, version, ...fields } = body;
+    if (version !== undefined && version !== p.updatedAt) {
+      return send(409, { statusCode: 409, message: "This package was changed by someone else after you opened it. Reload to see the latest version, then try again." }), true;
+    }
     store.log.push({ op: "admin-edit-package", id: p.id, fields, reason });
     Object.assign(p, fields, { updatedAt: now() });
     return send(200, p), true;

@@ -197,6 +197,26 @@ const GLYPHS = {
       <path className={A} d="M6.5 15.5v-3a1.5 1.5 0 0 1 1.5-1.5h2.5a1.5 1.5 0 0 1 1.5 1.5v3" />
     </>
   ),
+  bookings: (
+    <>
+      <rect x="4" y="5.5" width="16" height="14.5" rx="2.5" />
+      <path d="M8 3.5v3.5M16 3.5v3.5M4 10h16" />
+      <path className={A} d="M9 15l2 2 4-4" />
+    </>
+  ),
+  payment: (
+    <>
+      <rect x="3.5" y="5.5" width="17" height="13" rx="2.2" />
+      <path d="M3.5 10h17" />
+      <path className={A} d="M7.5 14.5h4" />
+    </>
+  ),
+  star: (
+    <>
+      <path d="M12 3.8l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z" />
+      <circle className={F} cx="12" cy="12" r="1.1" />
+    </>
+  ),
   sos: (
     <>
       <circle cx="12" cy="12" r="8.5" />
@@ -247,6 +267,19 @@ const GLYPHS = {
     <>
       <path d="M12 20.5s6-5.2 6-10a6 6 0 0 0-12 0c0 4.8 6 10 6 10z" />
       <circle className={F} cx="12" cy="10.5" r="2" />
+    </>
+  ),
+  messages: (
+    <>
+      <path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H10l-4 3.5v-3.5h0a1.5 1.5 0 0 1-1.5-1.5z" />
+      <path className={A} d="M8.5 9.5h7M8.5 12.5h4.5" />
+    </>
+  ),
+  wallet: (
+    <>
+      <path d="M4.5 7.5a2 2 0 0 1 2-2h10.5v3" />
+      <rect x="4.5" y="8.5" width="15" height="11" rx="2" />
+      <circle className={F} cx="16" cy="14" r="1.2" />
     </>
   ),
   lock: (
