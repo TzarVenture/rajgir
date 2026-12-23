@@ -110,22 +110,6 @@ export class AllotBibDto {
   bibNumber: string;
 }
 
-/** Staff: auto-assign sequential bibs to unassigned runners. */
-export class AutoAllotBibsDto {
-  @ApiPropertyOptional({ example: '21.1 KM' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(32)
-  distance?: string;
-
-  @ApiPropertyOptional({ example: 21001 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  startFrom?: number;
-}
-
 export class BulkAllotBibItemDto {
   @ApiProperty({ example: 'RJG-2027-211K-5538' })
   @IsString()

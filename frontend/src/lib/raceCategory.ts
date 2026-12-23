@@ -244,6 +244,35 @@ export function toRaceCategoryView(c: PublicRaceCategory, { now = Date.now() }: 
 }
 
 /**
+ * Which situation the registration form is in. It decides what step 1 offers:
+ * OPEN        at least one race can be booked now (a runner can register for the marathon and pay);
+ * OPENS_SOON  races exist but none has opened yet (the runner can only create a profile, then register later);
+ * CLOSED      every race is closed or full right now;
+ * ENDED       race day has passed;
+ * NONE        no races have been announced.
+ * In every phase except OPEN the runner can still create their runner profile without a race and pay nothing.
+ */
+export type RegistrationPhase = "OPEN" | "OPENS_SOON" | "CLOSED" | "ENDED" | "NONE";
+
+export function registrationPhaseOf(
+  categories: Array<Pick<RaceCategoryView, "bookable" | "registrationState" | "registrationOpensAt">>,
+  raceDate: string,
+  now: number = Date.now(),
+): { phase: RegistrationPhase; opensAt: string | null } {
+  // Race day is over at the end of that day, India time.
+  const raceOver = Date.parse(`${raceDate}T23:59:59+05:30`);
+  if (Number.isFinite(raceOver) && now > raceOver) return { phase: "ENDED", opensAt: null };
+  if (categories.length === 0) return { phase: "NONE", opensAt: null };
+  if (categories.some((c) => c.bookable)) return { phase: "OPEN", opensAt: null };
+  const opening = categories
+    .filter((c) => c.registrationState === "NOT_YET_OPEN" && c.registrationOpensAt)
+    .map((c) => c.registrationOpensAt as string)
+    .sort((a, b) => Date.parse(a) - Date.parse(b));
+  if (opening.length) return { phase: "OPENS_SOON", opensAt: opening[0] };
+  return { phase: "CLOSED", opensAt: null };
+}
+
+/**
  * Where a "Register" link for a race goes: straight to that race when it can be booked, otherwise to
  * the registration form with "choose my race later" (so a closed or full race never pre-selects a
  * different one, and the runner can still sign up and pick a race when one opens).

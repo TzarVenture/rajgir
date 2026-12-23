@@ -14,7 +14,7 @@ import { ageOnRaceDay } from '../../common/constants/event';
 import { PAYMENT_PENDING, isPaid } from '../../common/constants/payments';
 import { IDENTITY_SELECT, UsersService, displayName, withIdentity } from '../users/users.service';
 import { ChooseRaceDto, CreateRunnerAppealDto, CreateRunnerDto, RegisterRunnerWithAccountDto } from './dto/create-runner.dto';
-import { AllotBibDto, AutoAllotBibsDto, BulkAllotBibsDto, KitCollectedDto, UpdateMedicalDto, UpdateRunnerProfileDto, UpsertResultDto } from './dto/runner-ops.dto';
+import { AllotBibDto, BulkAllotBibsDto, KitCollectedDto, UpdateMedicalDto, UpdateRunnerProfileDto, UpsertResultDto } from './dto/runner-ops.dto';
 import { quoteCategory } from './pricing';
 import { findApprovedLateAppeal, reserveCategoryPlaces, type AppealApplicant } from './race-capacity';
 import { registrationClosedMessage } from './registration-window';
@@ -107,7 +107,7 @@ export class RunnersService {
   }
 
   /** The runner's personal details from the form, cleaned. The same fields live on a draft and on a registration. */
-  private runnerDetails(dto: CreateRunnerDto): RunnerDetails {
+  private runnerDetails(dto: CreateRunnerDto, firstName: string): RunnerDetails {
     const dateOfBirth = new Date(dto.dateOfBirth);
     if (isNaN(dateOfBirth.getTime())) throw new BadRequestException('Invalid date of birth');
     if (!dto.waiverAgreed) throw new BadRequestException('You must accept the event waiver to register.');
@@ -116,7 +116,8 @@ export class RunnersService {
       gender: dto.gender,
       bloodGroup: dto.bloodGroup,
       tshirtSize: dto.tshirtSize,
-      bibName: dto.bibName.toUpperCase().trim(),
+      // The name printed on the bib is optional: without one the runner's first name is used.
+      bibName: (dto.bibName?.trim() || firstName.trim()).toUpperCase().slice(0, 16) || 'RUNNER',
       emergencyName: dto.emergencyName.trim(),
       emergencyRelation: dto.emergencyRelation,
       emergencyPhone: dto.emergencyPhone.trim(),
@@ -230,7 +231,7 @@ export class RunnersService {
    */
   async registerRunnerWithAccount(dto: RegisterRunnerWithAccountDto) {
     this.assertRaceChoice(dto.registration);
-    const details = this.runnerDetails(dto.registration);
+    const details = this.runnerDetails(dto.registration, dto.account.firstName);
     const account = { ...dto.account, role: Role.RUNNER };
 
     if (dto.registration.raceLater) {
@@ -260,7 +261,8 @@ export class RunnersService {
    */
   async registerRunner(userId: string, dto: CreateRunnerDto) {
     this.assertRaceChoice(dto);
-    const details = this.runnerDetails(dto);
+    const owner = await this.prisma.user.findUnique({ where: { id: userId }, select: { firstName: true } });
+    const details = this.runnerDetails(dto, owner?.firstName ?? '');
     const alreadySubmitted = (): never => {
       throw new BadRequestException('You have already submitted this registration.');
     };
@@ -727,77 +729,6 @@ export class RunnersService {
       }
       throw error;
     }
-  }
-
-  private defaultBibStart(distance: string): number {
-    const d = distance.toUpperCase();
-    if (d.includes('42')) return 42001;
-    if (d.includes('21')) return 21001;
-    if (d.includes('10')) return 10001;
-    if (d.includes('5')) return 5001;
-    if (d.includes('3')) return 3001;
-    return 1001;
-  }
-
-  async autoAllotBibs(dto: AutoAllotBibsDto) {
-    const distanceFilter = dto.distance?.trim() || undefined;
-    const unassigned = await this.prisma.runnerRegistration.findMany({
-      where: {
-        bibNumber: null,
-        paymentStatus: 'CONFIRMED',
-        ...(distanceFilter ? { raceCategory: { distance: distanceFilter } } : {}),
-      },
-      orderBy: { createdAt: 'asc' },
-      select: { id: true, registrationNumber: true, raceCategory: { select: { distance: true } } },
-    });
-
-    if (unassigned.length === 0) {
-      return { assignedCount: 0, assignments: [] as Array<{ registrationNumber: string; bibNumber: string }> };
-    }
-
-    const existingRows = await this.prisma.runnerRegistration.findMany({
-      where: { bibNumber: { not: null } },
-      select: { bibNumber: true },
-    });
-    const usedBibs = new Set(existingRows.map((r) => (r.bibNumber ?? '').toUpperCase()));
-
-    const nextCursorByDistance = new Map<string, number>();
-    const assignments: Array<{ id: string; registrationNumber: string; bibNumber: string }> = [];
-
-    for (const runner of unassigned) {
-      const dist = runner.raceCategory.distance;
-      const defaultStart = this.defaultBibStart(dist);
-      let cursor = nextCursorByDistance.get(dist) ?? (dto.startFrom && distanceFilter ? dto.startFrom : defaultStart);
-      while (usedBibs.has(String(cursor))) {
-        cursor += 1;
-      }
-      const bibNumber = String(cursor);
-      usedBibs.add(bibNumber);
-      nextCursorByDistance.set(dist, cursor + 1);
-      assignments.push({
-        id: runner.id,
-        registrationNumber: runner.registrationNumber,
-        bibNumber,
-      });
-    }
-
-    await this.prisma.$transaction(
-      assignments.map((a) =>
-        this.prisma.runnerRegistration.update({
-          where: { id: a.id },
-          data: { bibNumber: a.bibNumber },
-        }),
-      ),
-    );
-
-    this.logger.log(`Auto-allotted ${assignments.length} bib numbers.`);
-    return {
-      assignedCount: assignments.length,
-      assignments: assignments.map(({ registrationNumber, bibNumber }) => ({
-        registrationNumber,
-        bibNumber,
-      })),
-    };
   }
 
   async bulkAllotBibs(dto: BulkAllotBibsDto) {

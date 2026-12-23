@@ -15,6 +15,7 @@ export default function RegistrationPageShell({
   eyebrow,
   crumb,
   width = "form",
+  heroVariant = "display",
   children,
 }: {
   title: string;
@@ -24,6 +25,8 @@ export default function RegistrationPageShell({
   crumb: string;
   /** "form" = 760px column, "wide" = 1100px (runner wizard with order summary). */
   width?: "form" | "wide";
+  /** Heading style; the runner page uses "plain" (Inter, sentence case). */
+  heroVariant?: "display" | "plain";
   children: ReactNode;
 }) {
   return (
@@ -32,7 +35,7 @@ export default function RegistrationPageShell({
       <main className="flex-1 bg-surface-soft">
         <div className={cn("mx-auto w-full px-4 pb-16 pt-6 sm:px-6 lg:px-8", width === "wide" ? "max-w-[1180px]" : "max-w-[824px]")}>
           <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Register", href: "/register" }, { label: crumb }]} />
-          <PageHero title={title} subtitle={subtitle} eyebrow={eyebrow} align="left" />
+          <PageHero title={title} subtitle={subtitle} eyebrow={eyebrow} align="left" variant={heroVariant} />
           {children}
         </div>
       </main>

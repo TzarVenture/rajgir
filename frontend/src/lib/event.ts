@@ -22,6 +22,16 @@ export const EVENT = {
       { date: "2027-11-20", hours: "10:00 AM - 6:00 PM" },
     ],
   },
+  /** How a runner gets their bib and kit. Bib numbers are given out at the expo; admin enters each number from the panel. */
+  bibCollection: {
+    summary: "You get your bib number and race kit in person at the expo.",
+    bring: [
+      "An original government photo ID (Aadhaar, passport, driving licence or voter ID)",
+      "Your registration number, or the confirmation on your phone",
+    ],
+    proxy: "Someone collecting for you needs a signed letter from you, a copy of your photo ID and their own original photo ID.",
+    raceMorning: "Kits can also be collected at the start venue on race morning.",
+  },
   volunteerBriefing: { at: "2027-11-20T15:00:00+05:30", venue: "Rajgir Sports Complex" },
   /** Help lines. Race control is optional until the number is issued. */
   contacts: {

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import SiteHeader from "@/components/layout/SiteHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
 import { PayNow } from "@/components/payments/PayNow";
-import { Badge, Card, Notice } from "@/components/ui";
+import { Card, Notice } from "@/components/ui";
 import { api } from "@/lib/api";
 import { authContext, requireUser } from "@/lib/auth/session";
 import { EVENT, formatDate, formatINR } from "@/lib/event";
@@ -44,15 +44,14 @@ export default async function PayRunnerRegistrationPage({
       <main className="flex-1 bg-surface-soft px-4 py-10 sm:px-6">
         <div className="mx-auto w-full max-w-xl">
           <div className="mb-6 text-center">
-            <Badge tone="heritage">{EVENT.name}</Badge>
-            <h1 className="mt-3 font-barlow text-[32px] font-bold uppercase leading-[1.05] tracking-tight text-charcoal-900 sm:text-[40px]">Complete your payment</h1>
+            <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em] text-charcoal-900 sm:text-[34px]">Complete your payment</h1>
             <p className="mt-2 text-sm text-charcoal-600">
-              Your registration <span className="font-semibold text-charcoal-800">{r.registrationNumber}</span> is saved. It is confirmed as soon as the payment goes through.
+              Registration <span className="font-semibold text-charcoal-800">{r.registrationNumber}</span> is saved. Your place is confirmed once the payment goes through.
             </p>
           </div>
 
           <Card className="mb-5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-charcoal-500">Order summary</h2>
+            <h2 className="text-[15px] font-semibold text-charcoal-900">Order summary</h2>
             <dl className="mt-3 space-y-2 text-sm">
               <div className="flex justify-between gap-4">
                 <dt className="text-charcoal-700">
@@ -74,7 +73,7 @@ export default async function PayRunnerRegistrationPage({
               ) : null}
               <div className="flex justify-between gap-4 border-t border-charcoal-200 pt-3 text-base">
                 <dt className="font-bold text-charcoal-900">Total to pay</dt>
-                <dd className="font-barlow text-2xl font-bold text-charcoal-900">{formatINR(r.netAmount)}</dd>
+                <dd className="text-2xl font-semibold text-charcoal-900">{formatINR(r.netAmount)}</dd>
               </div>
             </dl>
             <p className="mt-2 text-xs text-charcoal-500">Inclusive of GST. Race on {formatDate(EVENT.raceDate)}, {EVENT.city}.</p>
@@ -83,7 +82,7 @@ export default async function PayRunnerRegistrationPage({
           <PayNow amountLabel={formatINR(r.netAmount)} registrationNumber={r.registrationNumber} autoOpen />
 
           <Notice tone="info" className="mt-5">
-            Closed the payment window or the payment failed? Nothing is lost: use the button above to try again. A deducted payment is confirmed automatically.
+            Payment window closed or payment failed? Use the button above to try again. If money was deducted, your place is confirmed automatically.
           </Notice>
         </div>
       </main>
