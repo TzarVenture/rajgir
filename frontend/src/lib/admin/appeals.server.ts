@@ -9,6 +9,7 @@ import {
   runnerLimitRows,
   sortAppeals,
   sponsorOfferRows,
+  tourismPackageRows,
   volunteerAppealRows,
   type AppealKind,
   type AppealRow,
@@ -62,6 +63,12 @@ export async function loadAppeals(kind: AppealKind, status: AppealStatusFilter, 
       const res = await api.admin.sponsorSubmissions(ctx);
       if (!res.success || !res.data) return failed(res.error);
       rows = sponsorOfferRows(res.data.offers);
+      break;
+    }
+    case "tourism-package": {
+      const res = await api.tourism.adminPackages(ctx);
+      if (!res.success || !res.data) return failed(res.error);
+      rows = tourismPackageRows(res.data);
       break;
     }
     default:

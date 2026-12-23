@@ -62,7 +62,7 @@ const totalBookings = (p: ApiTourismOwnerPackage) => Object.values(p.bookingCoun
  */
 export function PackageManager({ partnerStatus, packages }: { partnerStatus: string; packages: ApiTourismOwnerPackage[] }) {
   const router = useRouter();
-  const [editing, setEditing] = useState<{ id: string | null; value: ApiTourismPackageInput; live: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ id: string | null; value: ApiTourismPackageInput; live: boolean; version?: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "success" | "error" | "warning"; text: string } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -98,7 +98,11 @@ export function PackageManager({ partnerStatus, packages }: { partnerStatus: str
       return;
     }
     await tourismPhotoChangedAction();
-    setMessage({ tone: "success", text: "Photo updated." });
+    setMessage(
+      json?.backToReview
+        ? { tone: "warning", text: "Photo updated. Because guests would see a new photo, the package is back in review and hidden until approved." }
+        : { tone: "success", text: "Photo updated." },
+    );
     router.refresh();
   };
 
@@ -110,7 +114,13 @@ export function PackageManager({ partnerStatus, packages }: { partnerStatus: str
       setMessage({ tone: "error", text: "The photo could not be removed." });
       return;
     }
+    const json = await res.json().catch(() => null);
     await tourismPhotoChangedAction();
+    setMessage(
+      json?.backToReview
+        ? { tone: "warning", text: "Photo removed. The package is back in review and hidden until approved." }
+        : { tone: "success", text: "Photo removed." },
+    );
     router.refresh();
   };
 
@@ -195,7 +205,7 @@ export function PackageManager({ partnerStatus, packages }: { partnerStatus: str
                   ) : null}
 
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <Button size="sm" variant="secondary" icon={LuPencil} disabled={busy} onClick={() => setEditing({ id: p.id, value: inputOf(p), live: p.status === "APPROVED" })}>
+                    <Button size="sm" variant="secondary" icon={LuPencil} disabled={busy} onClick={() => setEditing({ id: p.id, value: inputOf(p), live: p.status === "APPROVED", version: p.updatedAt })}>
                       Edit
                     </Button>
                     <Button
@@ -265,7 +275,9 @@ export function PackageManager({ partnerStatus, packages }: { partnerStatus: str
           live={editing.live}
           onClose={() => setEditing(null)}
           onSave={async (value) => {
-            const res = editing.id ? await updateTourismPackageAction(editing.id, value) : await createTourismPackageAction(value);
+            const res = editing.id
+              ? await updateTourismPackageAction(editing.id, { ...value, version: editing.version })
+              : await createTourismPackageAction(value);
             if (!res.success) return res.error ?? "We could not save this package.";
             setEditing(null);
             const backToReview = editing.live && res.data?.status === "PENDING";

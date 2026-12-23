@@ -196,6 +196,7 @@ export function bookingAdminView(b: TourismBooking & { orders?: OrderLite[] }) {
     guestEmail: b.guestEmail,
     guestAccountDeleted: b.userId === null,
     payment: paymentOf(b.orders),
+    updatedAt: b.updatedAt.toISOString(),
   };
 }
 

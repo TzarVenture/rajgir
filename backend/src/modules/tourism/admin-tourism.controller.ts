@@ -44,7 +44,7 @@ export class AdminTourismController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Approve, reject or hide a tourism package' })
   review(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: ReviewTourismPackageDto) {
-    return this.tourism.reviewPackage(actorOf(auth), id, dto.decision, dto.note);
+    return this.tourism.reviewPackage(actorOf(auth), id, dto.decision, dto.note, dto.version);
   }
 
   @Patch('packages/:id')

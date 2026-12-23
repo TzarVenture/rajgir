@@ -2,33 +2,55 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LuCalendarCheck, LuCheck, LuUserX, LuX } from "react-icons/lu";
+import { LuCalendarCheck, LuCheck, LuDownload, LuSearch, LuUserX, LuX } from "react-icons/lu";
 import {
   acceptTourismBookingAction,
   declineTourismBookingAction,
   markTourismArrivalAction,
   partnerCancelTourismBookingAction,
 } from "@/app/actions/tourism";
-import { Badge, Button, EmptyState, Field, Modal, Notice, Textarea } from "@/components/ui";
+import { Badge, Button, EmptyState, Field, Modal, Notice, TextInput, Textarea } from "@/components/ui";
 import type { ApiTourismBookingStatus, ApiTourismPartnerBooking } from "@/lib/api";
-import { BOOKING_STATUS, bookingDates, formatInr, formatInstant, kindLabel } from "@/lib/tourismPackages";
+import { BOOKING_STATUS, bookingDates, formatInr, formatInstant, kindLabel, matchesText, toCsv } from "@/lib/tourismPackages";
 
-type Tab = "action" | "upcoming" | "past";
+type Tab = "all" | "action" | "upcoming" | "cancelled";
 
-const TABS: { key: Tab; label: string; statuses: ApiTourismBookingStatus[] }[] = [
+const TABS: { key: Tab; label: string; statuses: ApiTourismBookingStatus[] | null }[] = [
+  { key: "all", label: "All", statuses: null },
   { key: "action", label: "Needs your reply", statuses: ["REQUESTED"] },
   { key: "upcoming", label: "Accepted & confirmed", statuses: ["AWAITING_PAYMENT", "CONFIRMED"] },
-  { key: "past", label: "Past & closed", statuses: ["CHECKED_IN", "NO_SHOW", "DECLINED", "CANCELLED", "EXPIRED"] },
+  { key: "cancelled", label: "Cancelled & closed", statuses: ["CHECKED_IN", "NO_SHOW", "DECLINED", "CANCELLED", "EXPIRED"] },
 ];
 
 type Dialog = { kind: "accept" | "decline" | "cancel"; booking: ApiTourismPartnerBooking } | null;
 
-/** Today's date in India as 'YYYY-MM-DD'. */
 const todayIndia = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
+function downloadCsv(filename: string, csv: string) {
+  const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function cancelledByLabel(by: ApiTourismPartnerBooking["cancelledBy"]): string {
+  if (by === "GUEST") return "Cancelled by guest";
+  if (by === "PARTNER") return "Cancelled by you";
+  if (by === "ADMIN") return "Cancelled by admin";
+  if (by === "SYSTEM") return "Expired automatically";
+  return "Cancelled";
+}
+
+/** Pure booking management view for tourism partners (analytics live on Overview). */
 export function PartnerBookings({ bookings }: { bookings: ApiTourismPartnerBooking[] }) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>(bookings.some((b) => b.status === "REQUESTED") ? "action" : "upcoming");
+  const [tab, setTab] = useState<Tab>(bookings.some((b) => b.status === "REQUESTED") ? "action" : "all");
+  const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -36,8 +58,44 @@ export function PartnerBookings({ bookings }: { bookings: ApiTourismPartnerBooki
   const [message, setMessage] = useState<string | null>(null);
   const today = todayIndia();
 
-  const counts = useMemo(() => Object.fromEntries(TABS.map((t) => [t.key, bookings.filter((b) => t.statuses.includes(b.status)).length])) as Record<Tab, number>, [bookings]);
-  const shown = bookings.filter((b) => TABS.find((t) => t.key === tab)!.statuses.includes(b.status));
+  const counts = useMemo(
+    () =>
+      Object.fromEntries(
+        TABS.map((t) => [t.key, t.statuses ? bookings.filter((b) => t.statuses!.includes(b.status)).length : bookings.length]),
+      ) as Record<Tab, number>,
+    [bookings],
+  );
+  const activeTab = TABS.find((t) => t.key === tab)!;
+  const shown = bookings.filter(
+    (b) =>
+      (!activeTab.statuses || activeTab.statuses.includes(b.status)) &&
+      matchesText(query, b.reference, b.packageTitle, b.guestName, b.guestEmail, b.guestPhone),
+  );
+
+  const exportCsv = () => {
+    downloadCsv(
+      `tourism-bookings-${new Date().toISOString().slice(0, 10)}.csv`,
+      toCsv(
+        ["Reference", "Status", "Cancelled By", "Reason", "Package", "Kind", "Guest", "Phone", "Email", "Dates", "Units", "Guests", "Total INR", "Created At"],
+        shown.map((b) => [
+          b.reference,
+          b.status,
+          b.cancelledBy ?? "",
+          b.cancelReason ?? "",
+          b.packageTitle,
+          b.kind,
+          b.guestName,
+          b.guestPhone ?? "",
+          b.guestEmail ?? "",
+          bookingDates(b),
+          b.units,
+          b.guests,
+          b.totalInr,
+          b.createdAt,
+        ]),
+      ),
+    );
+  };
 
   const open = (kind: "accept" | "decline" | "cancel", booking: ApiTourismPartnerBooking) => {
     setText("");
@@ -97,28 +155,40 @@ export function PartnerBookings({ bookings }: { bookings: ApiTourismPartnerBooki
     <div className="space-y-4">
       {message ? <Notice tone="info">{message}</Notice> : null}
 
-      <div role="tablist" aria-label="Booking groups" className="flex flex-wrap gap-2">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            role="tab"
-            type="button"
-            aria-selected={tab === t.key}
-            onClick={() => setTab(t.key)}
-            className={`rounded-full border px-4 py-1.5 text-sm font-semibold transition ${
-              tab === t.key ? "border-brand-red bg-brand-red text-white" : "border-charcoal-200 bg-white text-charcoal-700 hover:border-brand-red"
-            }`}
-          >
-            {t.label} <span className="opacity-80">({counts[t.key]})</span>
-          </button>
-        ))}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div role="tablist" aria-label="Booking groups" className="flex flex-wrap gap-2">
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              role="tab"
+              type="button"
+              aria-selected={tab === t.key}
+              onClick={() => setTab(t.key)}
+              className={`rounded-full border px-4 py-1.5 text-sm font-semibold transition ${
+                tab === t.key ? "border-brand-red bg-brand-red text-white" : "border-charcoal-200 bg-white text-charcoal-700 hover:border-brand-red"
+              }`}
+            >
+              {t.label} <span className="opacity-80">({counts[t.key]})</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="relative w-full sm:w-64">
+            <span className="sr-only">Search bookings</span>
+            <LuSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-400" aria-hidden />
+            <TextInput value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ref, package, guest…" className="pl-9" />
+          </label>
+          <Button size="sm" variant="secondary" icon={LuDownload} onClick={exportCsv} disabled={shown.length === 0}>
+            Export CSV
+          </Button>
+        </div>
       </div>
 
       {shown.length === 0 ? (
         <EmptyState
           icon={LuCalendarCheck}
           title={tab === "action" ? "No requests waiting" : "Nothing here yet"}
-          description={tab === "action" ? "New booking requests from runners, volunteers and visitors appear here. You'll also get a notification." : "Bookings move here as they progress."}
+          description={tab === "action" ? "New booking requests from guests appear here. You'll also get a notification." : "Bookings move here as they progress."}
         />
       ) : (
         <div className="space-y-3">
@@ -177,12 +247,6 @@ export function PartnerBookings({ bookings }: { bookings: ApiTourismPartnerBooki
                       <dd className="inline">{formatInstant(b.payBy)}</dd>
                     </div>
                   ) : null}
-                  {b.paidAt ? (
-                    <div>
-                      <dt className="inline font-semibold">Paid: </dt>
-                      <dd className="inline">{formatInstant(b.paidAt)}</dd>
-                    </div>
-                  ) : null}
                 </dl>
 
                 {b.specialRequests ? (
@@ -191,14 +255,11 @@ export function PartnerBookings({ bookings }: { bookings: ApiTourismPartnerBooki
                   </p>
                 ) : null}
                 {b.partnerNote ? <p className="mt-2 text-sm text-charcoal-600">Your note: {b.partnerNote}</p> : null}
-                {b.cancelReason ? (
+                {b.status === "CANCELLED" || b.status === "DECLINED" || b.status === "EXPIRED" ? (
                   <p className="mt-2 text-sm text-charcoal-600">
-                    {b.status === "DECLINED" ? "Declined" : "Cancelled"}
-                    {b.cancelledBy ? ` by ${b.cancelledBy.toLowerCase()}` : ""}: {b.cancelReason}
+                    <strong>{b.status === "DECLINED" ? "Declined by you" : cancelledByLabel(b.cancelledBy)}</strong>
+                    {b.cancelReason ? `: ${b.cancelReason}` : "."}
                   </p>
-                ) : null}
-                {b.refundStatus ? (
-                  <p className="mt-1 text-xs text-charcoal-500">Refund {b.refundStatus === "DUE" ? "due from the organisers" : "completed"}.</p>
                 ) : null}
 
                 <div className="mt-3 flex flex-wrap gap-2">

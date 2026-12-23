@@ -727,14 +727,14 @@ export const api = {
 
     partnerPackages: (ctx: CallContext) => get<{ partnerStatus: string; packages: ApiTourismOwnerPackage[] }>("tourism/partner/packages", ctx),
     createPackage: (payload: ApiTourismPackageInput, ctx: CallContext) => post<ApiTourismOwnerPackage>("tourism/partner/packages", payload, ctx),
-    updatePackage: (id: string, payload: Partial<ApiTourismPackageInput>, ctx: CallContext) =>
+    updatePackage: (id: string, payload: Partial<ApiTourismPackageInput> & { version?: string }, ctx: CallContext) =>
       send<ApiTourismOwnerPackage>("PATCH", `tourism/partner/packages/${id}`, payload, ctx),
     submitPackage: (id: string, ctx: CallContext) => post<ApiTourismOwnerPackage>(`tourism/partner/packages/${id}/submit`, {}, ctx),
     withdrawPackage: (id: string, ctx: CallContext) => post<ApiTourismOwnerPackage>(`tourism/partner/packages/${id}/withdraw`, {}, ctx),
     deletePackage: (id: string, ctx: CallContext) =>
       request<{ success: boolean }>(`tourism/partner/packages/${id}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
     uploadPackagePhoto: (id: string, form: FormData, ctx: CallContext) =>
-      request<{ imageUrl: string }>(`tourism/partner/packages/${id}/photo`, {
+      request<{ imageUrl: string; backToReview?: boolean }>(`tourism/partner/packages/${id}/photo`, {
         method: "POST",
         headers: contextHeaders(ctx),
         body: form,
@@ -742,7 +742,7 @@ export const api = {
         signal: AbortSignal.timeout(60_000),
       }),
     removePackagePhoto: (id: string, ctx: CallContext) =>
-      request<{ imageUrl: null }>(`tourism/partner/packages/${id}/photo`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+      request<{ imageUrl: null; backToReview?: boolean }>(`tourism/partner/packages/${id}/photo`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
 
     partnerBookings: (ctx: CallContext) => get<ApiTourismPartnerBooking[]>("tourism/partner/bookings", ctx),
     acceptBooking: (id: string, note: string | undefined, ctx: CallContext) =>
@@ -754,12 +754,12 @@ export const api = {
       post<{ success: boolean }>(`tourism/partner/bookings/${id}/cancel`, { reason }, ctx),
 
     adminPackages: (ctx: CallContext) => get<ApiTourismAdminPackage[]>("admin/tourism/packages", ctx),
-    reviewPackage: (id: string, decision: "approve" | "reject" | "hide", note: string | undefined, ctx: CallContext) =>
-      post<ApiTourismOwnerPackage>(`admin/tourism/packages/${id}/review`, { decision, ...(note ? { note } : {}) }, ctx),
+    reviewPackage: (id: string, decision: "approve" | "reject" | "hide", note: string | undefined, version: string | undefined, ctx: CallContext) =>
+      post<ApiTourismOwnerPackage>(`admin/tourism/packages/${id}/review`, { decision, ...(note ? { note } : {}), ...(version ? { version } : {}) }, ctx),
     featurePackage: (id: string, featured: boolean, ctx: CallContext) => post<ApiTourismOwnerPackage>(`admin/tourism/packages/${id}/feature`, { featured }, ctx),
     adminDeletePackage: (id: string, ctx: CallContext) =>
       request<{ success: boolean }>(`admin/tourism/packages/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
-    adminUpdatePackage: (id: string, payload: Partial<ApiTourismPackageInput> & { reason: string }, ctx: CallContext) =>
+    adminUpdatePackage: (id: string, payload: Partial<ApiTourismPackageInput> & { reason: string; version?: string }, ctx: CallContext) =>
       send<ApiTourismOwnerPackage>("PATCH", `admin/tourism/packages/${id}`, payload, ctx),
     adminBookings: (ctx: CallContext) => get<ApiTourismAdminBooking[]>("admin/tourism/bookings", ctx),
     adminEditBooking: (id: string, payload: ApiTourismBookingEdit, ctx: CallContext) =>
@@ -1639,6 +1639,7 @@ export interface ApiAppealsSummary {
   lateEntry: number;
   volunteer: number;
   sponsorOffers: number;
+  tourismPackages?: number;
   total: number;
 }
 
@@ -2563,6 +2564,8 @@ export interface ApiTourismBookingEdit {
   guestPhone?: string;
   specialRequests?: string;
   reason: string;
+  /** updatedAt of the booking as staff loaded it: the API refuses the edit if it changed since. */
+  version?: string;
 }
 
 export interface ApiTourismPartnerBooking extends ApiTourismBookingCore {
@@ -2578,6 +2581,7 @@ export interface ApiTourismAdminBooking extends ApiTourismBookingCore {
   guestPhone: string;
   guestEmail: string;
   guestAccountDeleted: boolean;
+  updatedAt?: string;
 }
 
 export interface ApiTourismOrder {
