@@ -26,7 +26,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
       <PortalShell
         groups={nav.groups}
         menu={nav.menu}
-        user={{ name: user.name, role, roleLabel: nav.roleLabel, email: user.email, avatarUrl: user.avatarUrl ?? null }}
+        user={{ name: user.name, role, roleLabel: nav.roleLabel, email: user.email, status: user.status, avatarUrl: user.avatarUrl ?? null }}
         raceIso={startDateTime("00:00")}
       >
         {user.status === "PENDING_APPROVAL" ? (
