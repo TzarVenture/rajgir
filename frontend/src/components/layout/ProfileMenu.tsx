@@ -2,12 +2,13 @@
 
 import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
-import { LuChevronDown, LuLayoutDashboard, LuLogOut, LuSettings } from "react-icons/lu";
+import { usePathname } from "next/navigation";
+import { LuChevronDown, LuHouse, LuLayoutDashboard, LuLogOut, LuSettings } from "react-icons/lu";
 import { logout } from "@/app/actions/auth";
 import { Badge } from "@/components/ui";
 import { Avatar } from "@/components/profile/Avatar";
 import type { BadgeTone } from "@/components/ui";
-import { roleLabel } from "@/lib/auth/roles";
+import { dashboardPathForRole, roleLabel } from "@/lib/auth/roles";
 import { isStaffRole, profileSettingsHref } from "@/lib/navigation/memberNav";
 import { useDismiss } from "./useDismiss";
 
@@ -38,14 +39,20 @@ export function ProfileMenu({
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(open, close, ref);
 
   const staff = isStaffRole(role);
   const settings = profileSettingsHref(role);
-  const home = staff ? "/admin/dashboard" : "/dashboard";
+  const home = staff ? "/admin/dashboard" : dashboardPathForRole(role);
   const st = status ? STATUS[status] : undefined;
+
+  const handleNav = (href: string) => (e: React.MouseEvent) => {
+    if (pathname === href) e.preventDefault();
+    close();
+  };
 
   const onMenuKey = (event: React.KeyboardEvent) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -88,11 +95,15 @@ export function ProfileMenu({
           </div>
 
           <div className="space-y-0.5 p-2">
-            <Link href={home} role="menuitem" onClick={close} className={ITEM}>
+            <Link href="/races" role="menuitem" onClick={handleNav("/races")} className={ITEM}>
+              <LuHouse className="h-5 w-5 text-charcoal-500" aria-hidden />
+              Home
+            </Link>
+            <Link href={home} role="menuitem" onClick={handleNav(home)} className={ITEM}>
               <LuLayoutDashboard className="h-5 w-5 text-charcoal-500" aria-hidden />
               Portal
             </Link>
-            <Link href={settings} role="menuitem" onClick={close} className={ITEM}>
+            <Link href={settings} role="menuitem" onClick={handleNav(settings)} className={ITEM}>
               <LuSettings className="h-5 w-5 text-charcoal-500" aria-hidden />
               Profile settings
             </Link>
