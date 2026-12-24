@@ -38,6 +38,7 @@ const EXPECTED_PUBLIC = [
   'POST /registrations/:type/register-with-account',
   // Published results, photos, videos, press releases and press kit for the public website (read-only;
   // the services return only PUBLISHED content and nothing internal).
+  'GET /content/event',
   'GET /content/media',
   'GET /content/results',
   'GET /content/albums',

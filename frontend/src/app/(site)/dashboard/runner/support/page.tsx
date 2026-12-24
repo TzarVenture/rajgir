@@ -14,6 +14,7 @@ import { loadRunnerDashboard } from "@/lib/dashboardData";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { authContext, requireUser } from "@/lib/auth/session";
 import { EVENT } from "@/lib/event";
+import { loadEventInfo } from "@/lib/eventInfo.server";
 import { Badge, Notice } from "@/components/ui";
 import { SectionCard } from "@/components/dashboard/DashboardParts";
 import { SupportFaqAccordion } from "@/components/dashboard/support/SupportFaqAccordion";
@@ -28,7 +29,7 @@ export default async function RunnerSupportPage() {
   const user = await requireUser("/dashboard/runner/support");
   if (user.role !== "RUNNER") redirect("/dashboard");
 
-  const ctx = await authContext();
+  const [ctx, event] = await Promise.all([authContext(), loadEventInfo()]);
   const load = ctx
     ? await loadRunnerDashboard(ctx)
     : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
@@ -159,9 +160,9 @@ export default async function RunnerSupportPage() {
                 <LuMapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-red" aria-hidden />
                 <div>
                   <p className="font-semibold text-charcoal-900">Expo Help Desk (In-Person)</p>
-                  <p className="text-charcoal-600 mt-0.5">{EVENT.expo.venue}</p>
+                  <p className="text-charcoal-600 mt-0.5">{event.expo.venue}</p>
                   <p className="text-[11px] text-charcoal-500 mt-1">
-                    Operating during expo hours: {EVENT.expo.days.map((d) => d.hours).join(", ")}
+                    Operating during expo hours: {event.expo.days.map((d) => d.hours).join(", ")}
                   </p>
                 </div>
               </div>

@@ -6,6 +6,7 @@ import SiteHeader from "@/components/layout/SiteHeader";
 import { Notice } from "@/components/ui";
 import { guardRegistration } from "@/lib/auth/registrationGate";
 import { loadRaceCategories } from "@/lib/raceCategories.server";
+import { loadEventInfo } from "@/lib/eventInfo.server";
 import RunnerRegistrationWizard from "./RunnerRegistrationWizard";
 
 export const metadata: Metadata = {
@@ -20,7 +21,7 @@ export default async function RunnerRegisterPage({ searchParams }: { searchParam
   // Race categories, fees, age limits and registration windows come from the race_categories table
   // (admin console > Events). When no race can be entered right now, the wizard offers only
   // "choose my race later", so people can still register and pick their race from the runner portal.
-  const [{ ok, categories }, appeals] = await Promise.all([loadRaceCategories(), getMyRunnerLateAppeals()]);
+  const [{ ok, categories }, appeals, event] = await Promise.all([loadRaceCategories(), getMyRunnerLateAppeals(), loadEventInfo()]);
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-white font-manrope text-charcoal-900">
@@ -34,7 +35,7 @@ export default async function RunnerRegisterPage({ searchParams }: { searchParam
           </div>
         ) : (
           <Suspense fallback={<div className="mx-auto max-w-md py-20 text-center text-sm text-charcoal-500">Loading...</div>}>
-            <RunnerRegistrationWizard user={user} categories={categories} initialAppeals={appeals} />
+            <RunnerRegistrationWizard event={event} user={user} categories={categories} initialAppeals={appeals} />
           </Suspense>
         )}
       </main>

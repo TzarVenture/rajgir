@@ -2,7 +2,7 @@
 
 import React from "react";
 import { LuCheck, LuChevronDown } from "react-icons/lu";
-import { EVENT, formatClock, formatDate, formatINR } from "@/lib/event";
+import { EVENT, formatClock, formatDate, formatINR, type EventInfo } from "@/lib/event";
 import type { RegistrationPhase } from "@/lib/raceCategory";
 import type { CategoryRow } from "./formState";
 
@@ -14,6 +14,7 @@ export function accentOf(category: CategoryRow | null): string {
 }
 
 export interface PanelProps {
+  event: EventInfo;
   category: CategoryRow | null;
   /** Creating a profile without a marathon entry. */
   profileOnly: boolean;
@@ -57,12 +58,12 @@ function statusLine(phase: RegistrationPhase, opensAt: string | null): string {
 }
 
 /** Everything the runner might want to know while filling in the form: when and where, what is included, bib and kit, cost. */
-function PanelBody({ category, profileOnly, phase, opensAt, hideBibAndKit }: PanelProps) {
+function PanelBody({ event, category, profileOnly, phase, opensAt, hideBibAndKit }: PanelProps) {
   const marathon = category && !profileOnly;
   return (
     <div className="space-y-3">
       <div>
-        <p className="text-base font-semibold text-white">{EVENT.name}</p>
+        <p className="text-base font-semibold text-white">{event.name}</p>
         <p className="mt-0.5 text-[13px] text-white/60">
           {formatDate(EVENT.raceDate, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
         </p>
@@ -98,7 +99,7 @@ function PanelBody({ category, profileOnly, phase, opensAt, hideBibAndKit }: Pan
             <Block title="Bib and kit">
               <p className="text-sm text-white/85">{EVENT.bibCollection.summary}</p>
               <ul className="mt-1.5 space-y-0.5 text-[13px] text-white/60">
-                {EVENT.expo.days.map((d) => (
+                {event.expo.days.map((d) => (
                   <li key={d.date}>
                     {formatDate(d.date, { weekday: "short", day: "numeric", month: "short" })}, {d.hours}
                   </li>
@@ -124,7 +125,7 @@ function PanelBody({ category, profileOnly, phase, opensAt, hideBibAndKit }: Pan
             <Block title="Race day">
               <dl>
                 <Row stack label="Start and finish" value={EVENT.startFinish} />
-                <Row stack label="Expo" value={EVENT.expo.venue} />
+                <Row stack label="Expo" value={event.expo.venue} />
               </dl>
             </Block>
           ) : null}
@@ -154,13 +155,13 @@ export function EntryPanel(props: PanelProps) {
 
 /** Phones and tablets: the same information, folded away above the form. */
 export function EntryBar(props: PanelProps) {
-  const { category, profileOnly } = props;
+  const { event, category, profileOnly } = props;
   const marathon = category && !profileOnly;
   return (
     <details className="group overflow-hidden rounded-2xl text-white lg:hidden" style={glow(accentOf(profileOnly ? null : category))}>
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0">
-          <span className="block truncate text-sm font-semibold">{EVENT.name}</span>
+          <span className="block truncate text-sm font-semibold">{event.name}</span>
           <span className="block truncate text-xs text-white/60">{marathon ? `${category.distance}, ${formatINR(category.fee)}` : "Runner profile, nothing to pay today"}</span>
         </span>
         <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-white/80">

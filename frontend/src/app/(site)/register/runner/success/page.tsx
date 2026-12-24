@@ -8,6 +8,7 @@ import SuccessContent from "./SuccessContent";
 import { getRegistrationDetails } from "@/app/actions/registerRunner";
 import { qrDataUrl, runnerQrPayload } from "@/lib/qr";
 import { EVENT, formatDate } from "@/lib/event";
+import { loadEventInfo } from "@/lib/eventInfo.server";
 import { isPaid } from "@/lib/payments";
 
 export const metadata: Metadata = {
@@ -21,7 +22,7 @@ export default async function RegisterSuccessPage({
   searchParams: Promise<{ reg_no?: string }>;
 }) {
   const { reg_no } = await searchParams;
-  const registration = reg_no ? await getRegistrationDetails(reg_no) : null;
+  const [registration, event] = await Promise.all([reg_no ? getRegistrationDetails(reg_no) : null, loadEventInfo()]);
   const paid = registration ? isPaid(registration.payment_status) : false;
   const qr = registration && paid
     ? await qrDataUrl(runnerQrPayload(registration.registration_number, registration.qr_code_token))
@@ -33,7 +34,7 @@ export default async function RegisterSuccessPage({
 
       <main className="flex-1 bg-surface-soft px-4 py-10 sm:px-6">
         {registration && paid ? (
-          <SuccessContent registration={registration} qrDataUrl={qr} raceDateLabel={formatDate(EVENT.raceDate)} />
+          <SuccessContent event={event} registration={registration} qrDataUrl={qr} raceDateLabel={formatDate(EVENT.raceDate)} />
         ) : (
           <Card className="mx-auto max-w-md" padded={false}>
             <div className="p-4 sm:p-6">

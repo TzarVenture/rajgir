@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { MediaKind, MediaSection, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EVENT_SETTING_KEYS, toPublicEventInfo } from '../../common/constants/event-settings';
 import { formatRaceTime, normalizeBibs } from './content.util';
 import type { PublicLeaderboardQueryDto } from './dto/content.dto';
 import { MediaService, itemView } from './media.service';
@@ -75,6 +76,15 @@ export class PublicContentService {
     private readonly prisma: PrismaService,
     private readonly media: MediaService,
   ) {}
+
+  /** The event settings runners may see. Every other platform setting stays with staff. */
+  async eventInfo() {
+    const rows = await this.prisma.platformSetting.findMany({
+      where: { key: { in: [...EVENT_SETTING_KEYS] } },
+      select: { key: true, value: true },
+    });
+    return toPublicEventInfo(rows);
+  }
 
   // ------------------------------------------------------------------ hubs
 

@@ -3,6 +3,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { api, type CallContext } from "@/lib/api";
 import { authContext } from "@/lib/auth/session";
+import { CONTENT_CACHE_TAG } from "@/lib/api";
 import { RACE_CATEGORIES_TAG } from "@/lib/raceCategories.server";
 import type { ActionResult } from "@/app/actions/dashboard";
 
@@ -300,5 +301,8 @@ export async function adminUpdatePermissionAction(id: string, payload: Record<st
 }
 
 export async function adminUpsertSettingAction(payload: { key: string; value: string; category?: string; description?: string }): Promise<ActionResult> {
-  return adminAction((ctx) => api.admin.upsertSetting(payload, ctx), "Could not save setting.");
+  const result = await adminAction((ctx) => api.admin.upsertSetting(payload, ctx), "Could not save setting.");
+  // Runner pages show the event settings from a cache.
+  updateTag(CONTENT_CACHE_TAG);
+  return result;
 }

@@ -9,6 +9,7 @@ import { loadRaceCategories } from "@/lib/raceCategories.server";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { authContext, requireUser } from "@/lib/auth/session";
 import { EVENT, ageCategory, ageOnRaceDay, daysToRace, formatClock, formatDate, nowMs, startDateTime } from "@/lib/event";
+import { loadEventInfo } from "@/lib/eventInfo.server";
 import { trainingPlan } from "@/lib/training";
 import { runnerRaceDetails } from "@/lib/raceCategory";
 import { computeCertificate } from "@/lib/runnerDashboardHelpers";
@@ -37,7 +38,7 @@ export default async function RunnerDashboard({
 
   const resolvedSearch = searchParams ? await searchParams : undefined;
   const reg = resolvedSearch?.reg;
-  const ctx = await authContext();
+  const [ctx, event] = await Promise.all([authContext(), loadEventInfo()]);
   const load = ctx
     ? await loadRunnerDashboard(ctx, reg)
     : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
@@ -67,12 +68,12 @@ export default async function RunnerDashboard({
   const now = nowMs();
   const raceOver = now > new Date(startIso).getTime() + ops.cutoffMinutes * 60_000;
   const training = trainingPlan(ops);
-  const { certificate } = computeCertificate(r, fullName, ageGroup, ops, raceOver);
+  const { certificate } = computeCertificate(r, fullName, ageGroup, ops, raceOver, event.name);
 
   const regQuery = `?reg=${encodeURIComponent(r.registrationNumber)}`;
-  const expoStart = new Date(`${EVENT.expo.days[0].date}T00:00:00+05:30`).getTime();
+  const expoStart = new Date(`${event.expo.days[0].date}T00:00:00+05:30`).getTime();
   const expoOpenSoon = now >= expoStart - 14 * 86_400_000;
-  const expoDays = EVENT.expo.days.map((d) => formatDate(d.date, { year: undefined })).join(" or ");
+  const expoDays = event.expo.days.map((d) => formatDate(d.date, { year: undefined })).join(" or ");
   const daysLeft = raceOver ? 0 : Math.max(0, daysToRace(now));
 
   const medicalConfirmed =
@@ -89,7 +90,7 @@ export default async function RunnerDashboard({
     raceOver,
     hasResult: Boolean(r.result),
     certificateReady: Boolean(certificate),
-    expoText: `Pick up at ${EVENT.expo.venue} on ${expoDays}`,
+    expoText: `Pick up at ${event.expo.venue} on ${expoDays}`,
     gunLabel,
     dateLabel: formatDate(EVENT.raceDate, { weekday: "long" }),
   });

@@ -10,7 +10,7 @@ import { Button, Notice } from "@/components/ui";
 import type { ApiRunnerLateAppeal } from "@/lib/api";
 import { postRegistrationPath } from "@/lib/auth/paths";
 import type { AppUser } from "@/lib/auth/session";
-import { EVENT, ageOnRaceDay, formatCutoff, formatINR } from "@/lib/event";
+import { EVENT, ageOnRaceDay, formatCutoff, formatINR, type EventInfo } from "@/lib/event";
 import { RUNNER_CHOOSE_RACE_PAGE, payPageFor } from "@/lib/payments";
 import { registrationPhaseOf, type RaceCategoryView, type RegistrationPhase } from "@/lib/raceCategory";
 import DetailsStep from "./DetailsStep";
@@ -22,6 +22,7 @@ import ReviewStep from "./ReviewStep";
 import TShirtSizeModal from "./TShirtSizeModal";
 
 interface Props {
+  event: EventInfo;
   user?: AppUser;
   /** Race categories from the database (may be empty or none open). Then the runner can only choose their race later. */
   categories: RaceCategoryView[];
@@ -32,7 +33,7 @@ interface Props {
  * Runner registration in three steps: race, details, review and pay. The API decides the price, the age check and
  * the place (see runners.service.ts); this form only collects and checks the input first.
  */
-export default function RunnerRegistrationWizard({ user, categories: categoryList, initialAppeals = [] }: Props) {
+export default function RunnerRegistrationWizard({ event, user, categories: categoryList, initialAppeals = [] }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [appeals, setAppeals] = useState<ApiRunnerLateAppeal[]>(initialAppeals);
@@ -237,6 +238,7 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
     profileOnly ? { label: "Review and save", hint: "Confirm" } : { ...STEPS[2] },
   ];
   const panel = {
+    event,
     category,
     profileOnly,
     phase,
@@ -246,7 +248,7 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
 
   return (
     <div className="mx-auto w-full max-w-[1240px] px-4 pb-32 pt-6 sm:px-6 lg:px-8 lg:pb-16">
-      <h1 className="sr-only">Runner registration, {EVENT.name}</h1>
+      <h1 className="sr-only">Runner registration, {event.name}</h1>
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[380px_minmax(0,1fr)] lg:gap-8">
         <div className="hidden lg:sticky lg:block lg:overflow-y-auto lg:rounded-3xl lg:[scrollbar-width:none]" style={{ top: stickyTop, maxHeight: `calc(100vh - ${stickyTop + 16}px)` }}>
@@ -290,7 +292,7 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
             ) : null}
 
             {step === 3 ? (
-              <ReviewStep {...shared} participantName={participantName} accountEmail={accountEmail} accountPhone={accountPhone} age={age} category={category} onEdit={goTo} />
+              <ReviewStep event={event} {...shared} participantName={participantName} accountEmail={accountEmail} accountPhone={accountPhone} age={age} category={category} onEdit={goTo} />
             ) : null}
 
             {/* Phones: the action bar stays at the bottom of the screen so Continue is always in reach. */}

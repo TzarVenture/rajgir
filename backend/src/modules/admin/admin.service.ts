@@ -1,3 +1,4 @@
+import { EVENT_SETTING_DEFAULTS, eventSettingError } from '../../common/constants/event-settings';
 import {
   BadRequestException,
   ConflictException,
@@ -1785,22 +1786,22 @@ export class AdminService {
   // -------------------------------------------------------------------------
 
   async listSettings() {
-    const count = await this.prisma.platformSetting.count();
-    if (count === 0) {
-      await this.prisma.platformSetting.createMany({
-        data: [
-          { key: 'event_name', value: 'Rajgir Heritage Marathon 2027', category: 'EVENT', description: 'Official event display name' },
-          { key: 'race_date', value: '2027-02-14', category: 'EVENT', description: 'Race day ISO date' },
-          { key: 'registration_open', value: 'true', category: 'FEATURES', description: 'Allow new runner registrations' },
-          { key: 'group_max_quota', value: '50', category: 'QUOTA', description: 'Default runner cap before 50+ appeal' },
-          { key: 'support_email', value: 'help@rajgirmarathon.com', category: 'CONTACT', description: 'Official runner helpdesk email' },
-        ],
-      });
-    }
+    // Adds any setting that is missing; a value staff have saved is never overwritten.
+    await this.prisma.platformSetting.createMany({
+      skipDuplicates: true,
+      data: [
+        ...EVENT_SETTING_DEFAULTS.map((s) => ({ ...s, category: 'EVENT' })),
+        { key: 'registration_open', value: 'true', category: 'FEATURES', description: 'Allow new runner registrations' },
+        { key: 'group_max_quota', value: '50', category: 'QUOTA', description: 'Default runner cap before 50+ appeal' },
+        { key: 'support_email', value: 'help@rajgirmarathon.com', category: 'CONTACT', description: 'Official runner helpdesk email' },
+      ],
+    });
     return this.prisma.platformSetting.findMany({ orderBy: { category: 'asc' } });
   }
 
   async upsertSetting(dto: UpsertSettingDto, actor: AdminActor) {
+    const invalid = eventSettingError(dto.key, dto.value.trim());
+    if (invalid) throw new BadRequestException(invalid);
     const rec = await this.prisma.platformSetting.upsert({
       where: { key: dto.key },
       create: {
