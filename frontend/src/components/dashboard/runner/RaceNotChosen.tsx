@@ -29,14 +29,14 @@ export function ChooseRaceFirst({ feature }: { feature: string }) {
         </PortalLinkButton>
       }
     >
-      Your runner details are saved. Your {feature} appears here once you have chosen your race and completed the payment.
+      Your runner details are saved. Your {feature} appears here once you have chosen a race and paid for it.
     </StatePanel>
   );
 }
 
 const HOW_IT_WORKS = [
   "Choose your race here whenever registration is open; add-ons and coupons are applied then.",
-  "Pay securely to confirm your place; your registration number is issued straight away.",
+  "Pay securely to register; your registration number is issued as soon as the payment goes through.",
   "Your bib, race-day details and results then appear in this portal.",
 ];
 
@@ -56,7 +56,7 @@ export function AwaitingRaceOverview({
   const nextStepText = !categoriesLoaded
     ? "We could not load the races just now. Please refresh in a moment."
     : open.length > 0
-      ? `${open.length} race${open.length === 1 ? " is" : "s are"} open for registration. Places are given out when you choose, so popular races can fill up.`
+      ? `${open.length} race${open.length === 1 ? " is" : "s are"} open for registration. Your place is taken when you pay, so popular races can fill up.`
       : upcoming.length > 0
         ? `Registration opens soon (first race opens ${upcoming[0].unavailableLabel?.replace(/^Opens /, "") ?? "soon"}). We will remind you.`
         : "No race is open for registration right now. We will remind you as soon as one opens.";
@@ -65,8 +65,8 @@ export function AwaitingRaceOverview({
     <div className="pt-stack" style={{ gap: 32 }}>
       <PageHeader
         title={`Welcome, ${runner.firstName || "runner"}`}
-        subtitle="You are registered as a runner. Choose your race to get your registration number, bib and race-day details."
-        meta={<StatusBadge tone="info">Race not chosen yet</StatusBadge>}
+        subtitle="Your runner details are saved. Choose a race and pay to register and get your registration number."
+        meta={<StatusBadge tone="info">Not registered for a race yet</StatusBadge>}
         actions={
           open.length > 0 ? (
             <PortalLinkButton href={RUNNER_CHOOSE_RACE_PAGE} variant="primary">

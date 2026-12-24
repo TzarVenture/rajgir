@@ -10,7 +10,7 @@ import type { ApiSession } from "@/lib/api";
 export const SESSION_COOKIE = "rajgir_session";
 /** Where to send the user after email verification (set at sign-up, read by /auth/callback). */
 export const NEXT_COOKIE = "rajgir_next";
-/** Staged registration cookie before final registration step is submitted (no DB user yet). */
+/** Staged registration cookie before final registration step is submitted (no DB user yet). Encrypted: lib/auth/pendingCookie.ts. */
 export const PENDING_REG_COOKIE = "rajgir_pending_reg";
 
 export interface PendingAccount {
@@ -21,34 +21,6 @@ export interface PendingAccount {
   password: string;
   redirect?: string;
   createdAt: number;
-}
-
-export function encodePendingRegistration(account: PendingAccount): string {
-  return Buffer.from(JSON.stringify(account), "utf-8").toString("base64url");
-}
-
-export function decodePendingRegistration(raw: string | undefined | null): PendingAccount | null {
-  if (!raw) return null;
-  try {
-    const json = Buffer.from(raw, "base64url").toString("utf-8");
-    const parsed = JSON.parse(json);
-    if (
-      typeof parsed.firstName !== "string" ||
-      typeof parsed.lastName !== "string" ||
-      typeof parsed.email !== "string" ||
-      typeof parsed.mobile !== "string" ||
-      typeof parsed.password !== "string"
-    ) {
-      return null;
-    }
-    // Expire staged registration after 4 hours
-    if (typeof parsed.createdAt === "number" && Date.now() - parsed.createdAt > 4 * 60 * 60 * 1000) {
-      return null;
-    }
-    return parsed as PendingAccount;
-  } catch {
-    return null;
-  }
 }
 
 export interface StoredSession {

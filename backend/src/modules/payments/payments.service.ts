@@ -6,6 +6,8 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PAYMENT_CONFIRMED, gstShareOfInclusive, isPaid } from '../../common/constants/payments';
 import { IDENTITY_SELECT, displayName } from '../users/users.service';
 import { PaymentGateway } from './payment.gateway';
+import { assertCategoryOpen } from '../runners/race-capacity';
+import { withRegistrationNumber } from '../runners/registration-number';
 import { VerifyPaymentDto } from './dto/payments.dto';
 import { EXPO_STALL_LEDGER_LABEL, STALL_HOLD_MINUTES, STALL_ORDER_STATUS, categoryAllowed, isFoodVendor } from '../../common/constants/vendors';
 import { stallMirror } from '../registrations/vendor-stalls.util';
@@ -19,7 +21,8 @@ export interface RunnerOrderResponse {
   currency: string;
   /** Public key id (never the secret). Returned here so the frontend needs no build-time key. */
   keyId: string;
-  registrationNumber: string;
+  checkoutId: string;
+  distance: string;
   prefill: { name: string; email: string; contact: string };
 }
 
@@ -42,6 +45,12 @@ export interface VendorStallVerifyResult {
   expoZone: string;
   message: string | null;
 }
+
+/** RunnerCheckout.data: everything a registration needs besides the runner, race and number. */
+type CheckoutData = Omit<Prisma.RunnerRegistrationUncheckedCreateInput, 'userId' | 'raceCategoryId' | 'registrationNumber' | 'dateOfBirth' | 'netAmount'> & {
+  dateOfBirth: string;
+  netAmount: number;
+};
 
 interface WebhookEnvelope {
   event?: string;
@@ -68,50 +77,54 @@ export class PaymentsService {
   }
 
   /**
-   * Creates (or reuses) the gateway order for the signed-in runner's own registration. The amount always
-   * comes from the stored registration, never from the request.
+   * Creates (or reuses) the gateway order for one of the signed-in runner's checkouts. The amount
+   * always comes from the stored checkout, never from the request.
    */
-  async createRunnerOrder(userId: string, registrationNumber?: string): Promise<RunnerOrderResponse> {
+  async createRunnerOrder(userId: string, checkoutId?: string): Promise<RunnerOrderResponse> {
     this.assertConfigured();
 
-    const reg = registrationNumber
-      ? await this.prisma.runnerRegistration.findFirst({
-          where: { userId, registrationNumber },
-          include: { user: { select: IDENTITY_SELECT } },
-        })
-      : (await this.prisma.runnerRegistration.findFirst({
-          where: { userId, paymentStatus: { not: PAYMENT_CONFIRMED } },
-          orderBy: { createdAt: 'desc' },
-          include: { user: { select: IDENTITY_SELECT } },
-        })) ??
-        (await this.prisma.runnerRegistration.findFirst({
-          where: { userId },
-          orderBy: { createdAt: 'desc' },
-          include: { user: { select: IDENTITY_SELECT } },
-        }));
-    if (!reg) throw new NotFoundException('You do not have a runner registration to pay for.');
-    if (isPaid(reg.paymentStatus)) throw new ConflictException('This registration is already paid.');
-    if (reg.netAmount < 1) throw new BadRequestException('Nothing to pay for this registration.');
+    const checkout = await this.prisma.runnerCheckout.findFirst({
+      where: { userId, ...(checkoutId ? { id: checkoutId } : {}) },
+      orderBy: { updatedAt: 'desc' },
+      include: { user: { select: IDENTITY_SELECT }, raceCategory: true },
+    });
+    if (!checkout) throw new NotFoundException('There is nothing waiting for payment. Choose a race first.');
+    const paid = await this.prisma.runnerRegistration.findFirst({
+      where: { userId, raceCategoryId: checkout.raceCategoryId, paymentStatus: PAYMENT_CONFIRMED },
+      select: { id: true },
+    });
+    if (paid) throw new ConflictException(`You are already registered for ${checkout.raceCategory.distance}.`);
+    // The race may have filled or closed since it was chosen: do not take money for it then.
+    await assertCategoryOpen(this.prisma, checkout.raceCategory, { userId, email: checkout.user.email });
+    if (checkout.netAmount < 1) throw new BadRequestException('Nothing to pay for this race.');
 
-    const amountPaise = reg.netAmount * 100;
-    const prefill = { name: displayName(reg.user), email: reg.user.email, contact: reg.user.phone ?? '' };
+    const amountPaise = checkout.netAmount * 100;
+    const distance = checkout.raceCategory.distance;
+    const prefill = { name: displayName(checkout.user), email: checkout.user.email, contact: checkout.user.phone ?? '' };
+    const response = (orderId: string, currency: string): RunnerOrderResponse => ({
+      orderId,
+      amountPaise,
+      currency,
+      keyId: this.gateway.keyId(),
+      checkoutId: checkout.id,
+      distance,
+      prefill,
+    });
 
     // Reuse an open order for the same amount so retries and page refreshes do not pile up orders.
     const open = await this.prisma.paymentOrder.findFirst({
-      where: { registrationId: reg.id, status: 'CREATED', amountPaise },
+      where: { checkoutId: checkout.id, status: 'CREATED', amountPaise },
       orderBy: { createdAt: 'desc' },
     });
-    if (open) {
-      return { orderId: open.providerOrderId, amountPaise, currency: open.currency, keyId: this.gateway.keyId(), registrationNumber: reg.registrationNumber, prefill };
-    }
+    if (open) return response(open.providerOrderId, open.currency);
 
     // Razorpay receipts are limited to 40 characters.
-    const receipt = `${reg.registrationNumber}-${randomBytes(4).toString('hex')}`.slice(0, 40);
-    const order = await this.gateway.createOrder({ amountPaise, receipt, notes: { registrationNumber: reg.registrationNumber } });
+    const receipt = `RUN-${checkout.id.slice(0, 8)}-${randomBytes(4).toString('hex')}`;
+    const order = await this.gateway.createOrder({ amountPaise, receipt, notes: { checkoutId: checkout.id, distance } });
     await this.prisma.paymentOrder.create({
-      data: { registrationId: reg.id, providerOrderId: order.id, receipt: order.receipt, amountPaise, currency: order.currency },
+      data: { checkoutId: checkout.id, providerOrderId: order.id, receipt: order.receipt, amountPaise, currency: order.currency },
     });
-    return { orderId: order.id, amountPaise, currency: order.currency, keyId: this.gateway.keyId(), registrationNumber: reg.registrationNumber, prefill };
+    return response(order.id, order.currency);
   }
 
   /** The browser reports a finished payment; the signature proves Razorpay issued it for this order. */
@@ -120,89 +133,156 @@ export class PaymentsService {
 
     const order = await this.prisma.paymentOrder.findUnique({
       where: { providerOrderId: dto.razorpay_order_id },
-      include: { registration: { select: { userId: true, registrationNumber: true } } },
+      include: { registration: { select: { userId: true } }, checkout: { select: { userId: true } } },
     });
     // Same answer for "no such order" and "someone else's order": do not reveal which.
-    if (!order || order.registration.userId !== userId) throw new NotFoundException('Payment order not found.');
+    const ownerId = order?.checkout?.userId ?? order?.registration?.userId;
+    if (!order || ownerId !== userId) throw new NotFoundException('Payment order not found.');
 
     if (!this.gateway.verifyPaymentSignature(dto.razorpay_order_id, dto.razorpay_payment_id, dto.razorpay_signature)) {
       this.logger.warn(`Payment signature mismatch for order ${dto.razorpay_order_id}`);
       throw new BadRequestException('We could not verify this payment. If money was deducted it will be confirmed automatically.');
     }
 
-    await this.markOrderPaid(dto.razorpay_order_id, dto.razorpay_payment_id, null);
-    return { paymentStatus: PAYMENT_CONFIRMED, registrationNumber: order.registration.registrationNumber };
+    const { registrationNumber } = await this.markOrderPaid(dto.razorpay_order_id, dto.razorpay_payment_id, null);
+    return { paymentStatus: PAYMENT_CONFIRMED, registrationNumber };
   }
 
   /**
-   * The single place a registration becomes paid. Verify (browser) and the webhook both call it, in any
-   * order and any number of times: only the first call changes anything.
+   * The single place a runner becomes registered. Verify (browser) and the webhook both call it, in
+   * any order and any number of times: only the first call changes anything.
+   *
+   * The money has been taken by now, so the entry is created even if the race filled or closed while
+   * the runner was paying (the organisers accept going slightly over capacity). A second payment for
+   * a race the runner already holds is recorded and flagged to the admins for refund.
    */
-  async markOrderPaid(providerOrderId: string, providerPaymentId: string, method: string | null): Promise<{ changed: boolean }> {
-    const outcome = await this.prisma.$transaction(async (tx) => {
-      const order = await tx.paymentOrder.findUnique({
-        where: { providerOrderId },
-        include: { registration: { include: { user: { select: IDENTITY_SELECT }, raceCategory: { select: { distance: true } } } } },
-      });
-      if (!order) throw new NotFoundException('Payment order not found.');
-
-      const moved = await tx.paymentOrder.updateMany({
-        where: { id: order.id, status: { not: 'PAID' } },
-        data: { status: 'PAID', providerPaymentId, method, paidAt: new Date(), failureReason: null },
-      });
-      if (moved.count === 0) {
-        if (order.providerPaymentId && order.providerPaymentId !== providerPaymentId) {
-          this.logger.warn(`Second payment ${providerPaymentId} arrived for already-paid order ${providerOrderId}; refund it in the gateway.`);
-        }
-        return { changed: false };
-      }
-
-      const reg = order.registration;
-      const confirmedAt = new Date();
-      await tx.runnerRegistration.update({ where: { id: reg.id }, data: { paymentStatus: PAYMENT_CONFIRMED, paidAt: confirmedAt } });
-      // (A late-entry pass is used up when it reserves the place, in reserveCategoryPlaces.)
-      await tx.paymentTransaction.create({
-        data: {
-          registrationNumber: reg.registrationNumber,
-          payerName: displayName(reg.user),
-          payerEmail: reg.user.email,
-          distance: reg.raceCategory.distance,
-          amount: reg.netAmount,
-          gstAmount: gstShareOfInclusive(reg.netAmount),
-          method: (method ?? 'RAZORPAY').toUpperCase().slice(0, 32),
-          referenceCode: providerPaymentId.slice(0, 80),
-          status: 'CAPTURED',
-          notes: `Razorpay order ${providerOrderId}`,
-        },
-      });
-      this.logger.log(`Payment confirmed: ${reg.registrationNumber} (${providerPaymentId})`);
-      return {
-        changed: true,
-        userId: reg.userId,
-        registrationNumber: reg.registrationNumber,
-        distance: reg.raceCategory.distance,
-        payerName: displayName(reg.user),
-      };
+  async markOrderPaid(providerOrderId: string, providerPaymentId: string, method: string | null): Promise<{ changed: boolean; registrationNumber: string }> {
+    const found = await this.prisma.paymentOrder.findUnique({
+      where: { providerOrderId },
+      include: { checkout: { select: { raceCategory: { select: { distance: true } } } } },
     });
+    if (!found) throw new NotFoundException('Payment order not found.');
 
-    if (outcome.changed && 'userId' in outcome) {
+    const outcome = await withRegistrationNumber(found.checkout?.raceCategory.distance ?? '', (newNumber) =>
+      this.prisma.$transaction(async (tx) => {
+        const order = await tx.paymentOrder.findUnique({
+          where: { providerOrderId },
+          include: {
+            registration: { include: { user: { select: IDENTITY_SELECT }, raceCategory: { select: { distance: true } } } },
+            checkout: { include: { user: { select: IDENTITY_SELECT }, raceCategory: { select: { distance: true } } } },
+          },
+        });
+        if (!order) throw new NotFoundException('Payment order not found.');
+
+        const moved = await tx.paymentOrder.updateMany({
+          where: { id: order.id, status: { not: 'PAID' } },
+          data: { status: 'PAID', providerPaymentId, method, paidAt: new Date(), failureReason: null },
+        });
+        if (moved.count === 0) {
+          if (order.providerPaymentId && order.providerPaymentId !== providerPaymentId) {
+            this.logger.warn(`Second payment ${providerPaymentId} arrived for already-paid order ${providerOrderId}; refund it in the gateway.`);
+          }
+          // Re-read: the other call may have linked the registration after our first look.
+          const done = await tx.paymentOrder.findUnique({ where: { providerOrderId }, include: { registration: { select: { registrationNumber: true } } } });
+          return { changed: false as const, registrationNumber: done?.registration?.registrationNumber ?? '' };
+        }
+
+        const confirmedAt = new Date();
+        const amount = order.amountPaise / 100;
+        const { checkout } = order;
+        let registration: { id: string; registrationNumber: string };
+        let duplicate = false;
+
+        if (order.registration) {
+          // An order opened before checkouts existed: its registration is already there.
+          registration = order.registration;
+          await tx.runnerRegistration.update({ where: { id: registration.id }, data: { paymentStatus: PAYMENT_CONFIRMED, paidAt: confirmedAt } });
+        } else {
+          if (!checkout) throw new NotFoundException('Payment order not found.');
+          // Queue payments for one category, so two orders for the same runner cannot both create an entry.
+          await tx.$queryRaw`SELECT id FROM race_categories WHERE id = ${checkout.raceCategoryId}::uuid FOR UPDATE`;
+          const existing = await tx.runnerRegistration.findFirst({
+            where: { userId: checkout.userId, raceCategoryId: checkout.raceCategoryId },
+            select: { id: true, registrationNumber: true, paymentStatus: true },
+          });
+          const data = checkout.data as unknown as CheckoutData;
+          const priceChanged = data.netAmount !== amount;
+          const entry = {
+            ...data,
+            dateOfBirth: new Date(data.dateOfBirth),
+            // What was actually charged, if the race was re-priced after this order was opened.
+            ...(priceChanged ? { baseFee: amount, grossAmount: amount, discountAmount: 0, couponCode: null } : {}),
+            netAmount: amount,
+            paymentStatus: PAYMENT_CONFIRMED,
+            paidAt: confirmedAt,
+          };
+          if (existing && isPaid(existing.paymentStatus)) {
+            duplicate = true;
+            registration = existing;
+          } else if (existing) {
+            registration = await tx.runnerRegistration.update({ where: { id: existing.id }, data: entry });
+          } else {
+            registration = await tx.runnerRegistration.create({
+              data: { ...entry, userId: checkout.userId, raceCategoryId: checkout.raceCategoryId, registrationNumber: newNumber },
+            });
+          }
+          await tx.runnerDraft.deleteMany({ where: { userId: checkout.userId } });
+          if (checkout.lateAppealId) {
+            await tx.runnerLateAppeal.updateMany({ where: { id: checkout.lateAppealId, status: 'APPROVED' }, data: { status: 'USED', usedAt: confirmedAt } });
+          }
+          await tx.paymentOrder.updateMany({ where: { id: order.id }, data: { registrationId: registration.id } });
+        }
+
+        const payer = (checkout ?? order.registration)!;
+        await tx.paymentTransaction.create({
+          data: {
+            registrationNumber: registration.registrationNumber,
+            payerName: displayName(payer.user),
+            payerEmail: payer.user.email,
+            distance: payer.raceCategory.distance,
+            amount,
+            gstAmount: gstShareOfInclusive(amount),
+            method: (method ?? 'RAZORPAY').toUpperCase().slice(0, 32),
+            referenceCode: providerPaymentId.slice(0, 80),
+            status: 'CAPTURED',
+            notes: `${duplicate ? 'DUPLICATE PAYMENT, refund due. ' : ''}Razorpay order ${providerOrderId}`,
+          },
+        });
+        this.logger.log(`Payment confirmed: ${registration.registrationNumber} (${providerPaymentId})${duplicate ? ' DUPLICATE' : ''}`);
+        return {
+          changed: true as const,
+          duplicate,
+          userId: payer.userId,
+          registrationNumber: registration.registrationNumber,
+          distance: payer.raceCategory.distance,
+          payerName: displayName(payer.user),
+        };
+      }),
+    );
+
+    if (outcome.changed) {
+      const href = `/dashboard/runner?reg=${encodeURIComponent(outcome.registrationNumber)}`;
       await Promise.all([
         this.notifications.notifyUser({
           userId: outcome.userId,
           category: 'PAYMENT',
-          title: `Payment confirmed (${outcome.distance})`,
-          message: `Your payment for registration ${outcome.registrationNumber} has been confirmed.`,
-          href: `/dashboard/runner?reg=${encodeURIComponent(outcome.registrationNumber)}`,
+          title: outcome.duplicate ? `Second payment received (${outcome.distance})` : `You are registered (${outcome.distance})`,
+          message: outcome.duplicate
+            ? `You were already registered (${outcome.registrationNumber}). The extra payment will be refunded.`
+            : `Your payment is confirmed. Registration ${outcome.registrationNumber}.`,
+          href,
         }),
         this.notifications.notifyAdmins({
           category: 'PAYMENT',
-          title: `Payment received: ${outcome.registrationNumber}`,
-          message: `${outcome.payerName} completed payment for ${outcome.distance}.`,
+          title: outcome.duplicate ? `Refund due: ${outcome.registrationNumber}` : `New runner registration: ${outcome.distance}`,
+          message: outcome.duplicate
+            ? `${outcome.payerName} paid twice for ${outcome.distance}. Refund payment ${providerPaymentId}.`
+            : `${outcome.payerName} paid and registered for ${outcome.distance} (${outcome.registrationNumber}).`,
           href: '/admin/registrations',
         }),
       ]);
     }
-    return { changed: outcome.changed };
+    return { changed: outcome.changed, registrationNumber: outcome.registrationNumber };
   }
 
   /**

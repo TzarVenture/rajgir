@@ -13,8 +13,8 @@ export const metadata: Metadata = {
   description: "Register for the Rajgir Marathon 2027. Choose your race, add your details and pay online.",
 };
 
-export default async function RunnerRegisterPage() {
-  const { user, notice } = await guardRegistration("RUNNER");
+export default async function RunnerRegisterPage({ searchParams }: { searchParams?: Promise<{ distance?: string }> }) {
+  const { user, notice } = await guardRegistration("RUNNER", (await searchParams)?.distance);
   if (notice) return notice;
 
   // Race categories, fees, age limits and registration windows come from the race_categories table

@@ -310,7 +310,12 @@ export class UsersService {
     const identity = identityOf(user);
     for (const [role, key] of ROLE_PROFILES) {
       const raw = user[key];
-      const profile = (Array.isArray(raw) ? raw[0] : raw) as Record<string, unknown> | null | undefined;
+      // A runner is registered for a race only once it is paid.
+      const profile = (
+        key === "runnerRegistrations"
+          ? (raw as Array<{ paymentStatus?: string | null }> | undefined)?.find((r) => r.paymentStatus === "CONFIRMED")
+          : Array.isArray(raw) ? raw[0] : raw
+      ) as Record<string, unknown> | null | undefined;
       if (profile) {
         if (key === "runnerDraft") {
           // Details saved, race not chosen yet: nothing to pay, no registration number.
@@ -399,7 +404,7 @@ export class UsersService {
       const hasEntry = Array.isArray(raw) ? raw.length > 0 : Boolean(raw);
       if (hasEntry) {
         // Runners are allowed to enter additional race categories (uniqueness per category is enforced by runners.service & DB).
-        if (existingRole === Role.RUNNER && role === Role.RUNNER) continue;
+        if (key === "runnerRegistrations" && role === Role.RUNNER) continue;
         throw new ConflictException(
           key === "runnerDraft" && role === Role.RUNNER
             ? "Your runner details are already saved. Choose your race from your runner portal."

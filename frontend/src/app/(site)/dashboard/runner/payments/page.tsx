@@ -7,7 +7,6 @@ import { Badge, Card, Notice } from "@/components/ui";
 import { authContext, requireUser } from "@/lib/auth/session";
 import { loadRunnerDashboard } from "@/lib/dashboardData";
 import { EVENT, formatClock, formatCutoff, formatDate, formatINR } from "@/lib/event";
-import { PAY_PAGE, isPaid } from "@/lib/payments";
 import { loadRaceCategories } from "@/lib/raceCategories.server";
 import { runnerRaceDetails } from "@/lib/raceCategory";
 
@@ -72,7 +71,6 @@ export default async function RunnerPaymentsPage() {
       <div className="space-y-4">
         {allRegistrations.map((entry) => {
           const ops = runnerRaceDetails(entry).ops;
-          const paid = isPaid(entry.paymentStatus);
           const raceDateLabel = formatDate(EVENT.raceDate, { weekday: "long" });
           const startLabel = formatClock(ops.startTime);
           const expoDates = EVENT.expo.days.map((d) => formatDate(d.date, { year: undefined, weekday: "short" })).join(" & ");
@@ -83,7 +81,7 @@ export default async function RunnerPaymentsPage() {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="brand">{entry.distance} {entry.raceTitle}</Badge>
-                    <Badge tone={paid ? "success" : "warning"}>{paid ? "Payment Confirmed" : "Payment Pending"}</Badge>
+                    <Badge tone="success">Payment Confirmed</Badge>
                     <Badge tone={ops.timed ? "info" : "neutral"}>{ops.timed ? "Chip Timed" : "Non-Timed"}</Badge>
                   </div>
                   <p className="mt-2 font-mono text-xs font-semibold text-charcoal-500">
@@ -133,23 +131,13 @@ export default async function RunnerPaymentsPage() {
                 >
                   <span>View in Overview</span>
                 </Link>
-                {paid ? (
-                  <Link
-                    href="/dashboard/runner/invoice"
-                    className="inline-flex items-center gap-1.5 rounded-btn border border-charcoal-300 bg-white px-3.5 py-2 text-xs font-semibold text-charcoal-800 hover:bg-charcoal-100"
-                  >
-                    <LuReceipt className="h-3.5 w-3.5 text-brand-red" aria-hidden />
-                    <span>Invoice &amp; Certificate</span>
-                  </Link>
-                ) : (
-                  <Link
-                    href={`${PAY_PAGE}?reg=${encodeURIComponent(entry.registrationNumber)}`}
-                    className="inline-flex items-center gap-1.5 rounded-btn bg-brand-red px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-brand-red-dark"
-                  >
-                    <LuCreditCard className="h-3.5 w-3.5" aria-hidden />
-                    <span>Pay Now ({formatINR(entry.netAmount)})</span>
-                  </Link>
-                )}
+                <Link
+                  href={`/dashboard/runner/invoice?reg=${encodeURIComponent(entry.registrationNumber)}`}
+                  className="inline-flex items-center gap-1.5 rounded-btn border border-charcoal-300 bg-white px-3.5 py-2 text-xs font-semibold text-charcoal-800 hover:bg-charcoal-100"
+                >
+                  <LuReceipt className="h-3.5 w-3.5 text-brand-red" aria-hidden />
+                  <span>Invoice &amp; Certificate</span>
+                </Link>
               </div>
             </Card>
           );

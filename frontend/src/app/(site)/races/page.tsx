@@ -3,7 +3,9 @@ import Link from "next/link";
 import SiteHeader from "@/components/layout/SiteHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
 import { RaceRow } from "@/components/races/RaceRow";
-import { requireUser } from "@/lib/auth/session";
+import { api } from "@/lib/api";
+import { authContext, requireUser } from "@/lib/auth/session";
+import { isPaid } from "@/lib/payments";
 import { EVENT, daysToRace, formatClock, formatDate } from "@/lib/event";
 import { firstStartTime, registerHref } from "@/lib/raceCategory";
 import { loadRaceCategories } from "@/lib/raceCategories.server";
@@ -19,7 +21,10 @@ export const metadata: Metadata = {
  */
 export default async function RacesPage() {
   const user = await requireUser("/races");
-  const registeredRunner = user.role === "RUNNER" && user.status === "ACTIVE";
+  const ctx = user.role === "RUNNER" ? await authContext() : null;
+  const mine = ctx ? await api.registrations.me(ctx) : null;
+  // Only a paid entry counts as registered.
+  const registeredRunner = Boolean(mine?.success && mine.data?.registered && mine.data.role === "RUNNER" && isPaid(mine.data.status));
   const { ok: categoriesOk, categories } = await loadRaceCategories();
   // Shortest first, the way a runner scans a list of distances.
   const races = [...categories].sort((a, b) => a.ops.distanceKm - b.ops.distanceKm);

@@ -23,20 +23,20 @@ import { Badge, Notice } from "@/components/ui";
 import { SectionCard } from "@/components/dashboard/DashboardParts";
 import { CertificateModal } from "@/components/dashboard/CertificateModal";
 import { PrintSectionButton } from "@/components/dashboard/PrintSectionButton";
-import { PaymentPending } from "@/components/payments/PaymentPending";
-import { isPaid } from "@/lib/payments";
+import { RaceSwitcher } from "@/components/dashboard/runner/RaceSwitcher";
 
 export const metadata = {
   title: "Registration Invoice & Finisher Certificate | Rajgir Marathon 2027",
 };
 
-export default async function RunnerInvoicePage() {
+export default async function RunnerInvoicePage({ searchParams }: { searchParams?: Promise<{ reg?: string }> }) {
   const user = await requireUser("/dashboard/runner/invoice");
   if (user.role !== "RUNNER") redirect("/dashboard");
 
+  const reg = (await searchParams)?.reg;
   const ctx = await authContext();
   const load = ctx
-    ? await loadRunnerDashboard(ctx)
+    ? await loadRunnerDashboard(ctx, reg)
     : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
 
   if (load.kind === "not-registered") return <RegistrationMissing roleLabel="Runner" registerHref="/register/runner" />;
@@ -51,7 +51,7 @@ export default async function RunnerInvoicePage() {
   }
 
   const r: ApiRunnerRegistration = load.data;
-  if (!isPaid(r.paymentStatus)) return <PaymentPending what="invoice" />;
+  const races = (r.registrations ?? [r]).map((e) => ({ registrationNumber: e.registrationNumber, label: e.distance }));
   const ops = runnerRaceDetails(r).ops;
   const fullName = `${r.firstName} ${r.lastName}`.trim();
   const age = ageOnRaceDay(r.dateOfBirth);
@@ -87,6 +87,7 @@ export default async function RunnerInvoicePage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          {races.length > 1 ? <RaceSwitcher races={races} active={r.registrationNumber} basePath="/dashboard/runner/invoice" /> : null}
           <PrintSectionButton targetId="runner-invoice-card" title={`Invoice ${r.registrationNumber}`} label="Print Tax Invoice" />
         </div>
       </div>
@@ -198,6 +199,7 @@ export default async function RunnerInvoicePage() {
             </div>
 
             <CertificateModal
+              key={r.registrationNumber}
               certificate={certificate}
               lockedReason={lockedReason}
               buttonLabel="View & Print Official Certificate"

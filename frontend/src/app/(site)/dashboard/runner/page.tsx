@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { LuCalendar, LuFlag, LuIdCard, LuShieldCheck } from "react-icons/lu";
+import { LuCalendar, LuFlag, LuIdCard, } from "react-icons/lu";
 import type { ApiRunnerRegistration } from "@/lib/api";
 import { loadRunnerDashboard } from "@/lib/dashboardData";
 import { AwaitingRaceOverview } from "@/components/dashboard/runner/RaceNotChosen";
@@ -13,10 +13,8 @@ import { trainingPlan } from "@/lib/training";
 import { runnerRaceDetails } from "@/lib/raceCategory";
 import { computeCertificate } from "@/lib/runnerDashboardHelpers";
 import { runnerStage } from "@/lib/runnerStage";
-import { PAY_PAGE, isPaid } from "@/lib/payments";
 import { DashboardHeading, DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
 import {
-  MiniDonutChart,
   ProgressBarCard,
   QuickActionsCard,
   StepTrackerCard,
@@ -71,8 +69,7 @@ export default async function RunnerDashboard({
   const training = trainingPlan(ops);
   const { certificate } = computeCertificate(r, fullName, ageGroup, ops, raceOver);
 
-  const paid = isPaid(r.paymentStatus);
-  const payHref = `${PAY_PAGE}?reg=${encodeURIComponent(r.registrationNumber)}`;
+  const regQuery = `?reg=${encodeURIComponent(r.registrationNumber)}`;
   const expoStart = new Date(`${EVENT.expo.days[0].date}T00:00:00+05:30`).getTime();
   const expoOpenSoon = now >= expoStart - 14 * 86_400_000;
   const expoDays = EVENT.expo.days.map((d) => formatDate(d.date, { year: undefined })).join(" or ");
@@ -85,8 +82,6 @@ export default async function RunnerDashboard({
       Boolean(r.emergencyPhone?.trim()));
 
   const stage = runnerStage({
-    paid,
-    payHref,
     medicalConfirmed,
     limited,
     kitCollected: Boolean(r.kitCollectedAt),
@@ -101,13 +96,10 @@ export default async function RunnerDashboard({
 
   const journeyFlags = [
     true,
-    paid,
     Boolean(r.bibNumber),
     Boolean(r.result),
   ];
   const stepsDone = journeyFlags.filter(Boolean).length;
-  const paidRaces = allRegistrations.filter((e) => isPaid(e.paymentStatus)).length;
-  const pendingRaces = Math.max(0, allRegistrations.length - paidRaces);
 
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -131,7 +123,7 @@ export default async function RunnerDashboard({
         eyebrow={
           <>
             <Badge tone="brand">{r.distance} {r.raceTitle}</Badge>
-            <Badge tone={paid ? "success" : "warning"}>{paid ? "Confirmed" : "Payment pending"}</Badge>
+            <Badge tone="success">Confirmed</Badge>
           </>
         }
         title={`Hi, ${r.firstName || fullName}`}
@@ -161,11 +153,10 @@ export default async function RunnerDashboard({
       </div>
 
       {/* KPI Row */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Races Booked" value={String(allRegistrations.length)} hint={`${paidRaces} paid`} icon={LuFlag} />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard label="Races Booked" value={String(allRegistrations.length)} hint="Paid and confirmed" icon={LuFlag} />
         <StatCard label="Days to Race" value={String(daysLeft)} hint={formatDate(EVENT.raceDate, { weekday: "short", year: undefined })} icon={LuCalendar} />
         <StatCard label="Bib Number" value={r.bibNumber || "Pending"} hint={r.kitCollectedAt ? "Kit collected" : "Collect at expo"} icon={LuIdCard} />
-        <StatCard label="Payment Status" value={paid ? "Paid" : "Pending"} hint={r.distance} icon={LuShieldCheck} />
       </div>
 
       {/* Race Lifecycle Step Tracker */}
@@ -174,27 +165,21 @@ export default async function RunnerDashboard({
         steps={[
           {
             label: "Registered",
-            detail: `${r.distance} entry created`,
+            detail: `${r.distance} entry paid`,
             state: "done",
             href: "/dashboard/runner/race",
           },
           {
-            label: "Payment",
-            detail: paid ? "Entry fee confirmed" : "Complete payment to confirm",
-            state: paid ? "done" : "active",
-            href: paid ? "/dashboard/runner/race" : payHref,
-          },
-          {
             label: "Bib",
             detail: r.bibNumber ? `Bib #${r.bibNumber} allotted` : "Waiting for allotment",
-            state: r.bibNumber ? "done" : paid ? "active" : "upcoming",
-            href: "/dashboard/runner/bib",
+            state: r.bibNumber ? "done" : "active",
+            href: `/dashboard/runner/bib${regQuery}`,
           },
           {
             label: "Kit & Race Day",
             detail: r.result ? "Result published" : r.kitCollectedAt ? "Kit collected — ready" : `Gun time ${gunLabel}`,
             state: r.result ? "done" : r.kitCollectedAt ? "active" : "upcoming",
-            href: r.result ? "/dashboard/runner/splits" : "/dashboard/runner/bib",
+            href: r.result ? "/dashboard/runner/splits" : `/dashboard/runner/bib${regQuery}`,
           },
         ]}
       />
@@ -209,14 +194,6 @@ export default async function RunnerDashboard({
             color="#e31b23"
             subtitle={`${training.totalWeeks}-week training plan ready for your ${r.distance}`}
           />
-          <MiniDonutChart
-            title="Registrations Overview"
-            centerLabel="Races"
-            data={[
-              { label: "Paid & confirmed", value: paidRaces, color: "#137a45" },
-              { label: "Payment pending", value: pendingRaces, color: "#c78a12" },
-            ]}
-          />
         </div>
 
         <BibStub bibNumber={r.bibNumber} bibName={r.bibName} distance={r.distance} color={ops.bibColor} ink={ops.bibInk} />
@@ -225,7 +202,7 @@ export default async function RunnerDashboard({
       <QuickActionsCard
         actions={[
           { label: "My Races & Payments", description: "View entries or book another race", href: "/dashboard/runner/race" },
-          { label: "Digital Bib Pass", description: "Open QR pass for kit pickup", href: "/dashboard/runner/bib" },
+          { label: "Digital Bib Pass", description: "Open QR pass for kit pickup", href: `/dashboard/runner/bib${regQuery}` },
           { label: "Training Plan", description: `${training.totalWeeks}-week schedule`, href: "/dashboard/runner/training" },
           { label: "Medical Profile", description: "Update emergency details", href: "/dashboard/runner/medical" },
         ]}
@@ -236,7 +213,7 @@ export default async function RunnerDashboard({
         <DetailList
           rows={allRegistrations.map((entry) => ({
             label: `${entry.distance} (${entry.registrationNumber})`,
-            value: isPaid(entry.paymentStatus) ? "Paid & Confirmed" : "Payment Pending",
+            value: "Paid & Confirmed",
           }))}
         />
       </SectionCard>

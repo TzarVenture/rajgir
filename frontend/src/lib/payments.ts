@@ -1,7 +1,9 @@
 import type { ApiPaymentOrder } from "@/lib/api";
 
-/** Where a runner with an unpaid registration goes to pay. */
+/** Where a runner pays for a race they chose. They are registered once the payment is confirmed. */
 export const PAY_PAGE = "/register/runner/pay";
+
+export const payPageFor = (checkoutId: string): string => `${PAY_PAGE}?checkout=${encodeURIComponent(checkoutId)}`;
 
 /** Where a runner who registered with "choose my race later" picks their race (then pays as usual). */
 export const RUNNER_CHOOSE_RACE_PAGE = "/dashboard/runner/race";
@@ -29,9 +31,13 @@ export interface CheckoutOptions {
   modal: { ondismiss: () => void };
 }
 
+/** A gateway order plus what Checkout should call it: a race entry's distance, or a description. */
+export type CheckoutOrder = Pick<ApiPaymentOrder, "orderId" | "amountPaise" | "currency" | "keyId" | "prefill"> &
+  ({ distance: string } | { description: string });
+
 /** The options object for `new Razorpay(options)`. Pure, so it is unit-tested. */
 export function buildCheckoutOptions(
-  order: ApiPaymentOrder,
+  order: CheckoutOrder,
   handlers: { onSuccess: (response: CheckoutResponse) => void; onDismiss: () => void },
 ): CheckoutOptions {
   return {
@@ -39,7 +45,7 @@ export function buildCheckoutOptions(
     amount: order.amountPaise,
     currency: order.currency,
     name: "Rajgir Marathon",
-    description: `Registration ${order.registrationNumber}`,
+    description: "description" in order ? order.description : `${order.distance} race entry`,
     order_id: order.orderId,
     prefill: order.prefill,
     theme: { color: "#E31B23" },

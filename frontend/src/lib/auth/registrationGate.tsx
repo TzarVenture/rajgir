@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
-import { RUNNER_AWAITING_RACE, api } from "@/lib/api";
+import { api } from "@/lib/api";
 import { AlreadyRegisteredNotice, OtherRegistrationNotice } from "@/components/registration/RegistrationNotice";
 import { getRoleOption, registerPathForRole, type RoleValue } from "@/lib/auth/roles";
 import { authContext, getPendingRegistration, getSession, requireUser, type AppUser } from "@/lib/auth/session";
-import { PAY_PAGE, RUNNER_CHOOSE_RACE_PAGE, isPaid } from "@/lib/payments";
+import { RUNNER_CHOOSE_RACE_PAGE } from "@/lib/payments";
 
 /**
  * Shared check for every registration page (/register/runner, /register/volunteer, ...).
@@ -12,9 +12,12 @@ import { PAY_PAGE, RUNNER_CHOOSE_RACE_PAGE, isPaid } from "@/lib/payments";
  * - Staged registration (pending cookie): allows the user to complete their role form without being in the DB yet.
  * - Authenticated: checks if already registered (same type or another), returns user.
  * - Anonymous / no staged registration: sends to sign-up to enter basic details first.
+ *
+ * `distance` is the race a runner clicked "Register" on; it is kept through sign-up and the portal.
  */
-export async function guardRegistration(role: RoleValue): Promise<{ user: AppUser; notice: ReactNode | null }> {
-  const path = registerPathForRole(role);
+export async function guardRegistration(role: RoleValue, distance?: string): Promise<{ user: AppUser; notice: ReactNode | null }> {
+  const query = distance ? `?distance=${encodeURIComponent(distance)}` : "";
+  const path = `${registerPathForRole(role)}${query}`;
   const pending = await getPendingRegistration();
   const session = await getSession();
 
@@ -33,12 +36,8 @@ export async function guardRegistration(role: RoleValue): Promise<{ user: AppUse
 
     if (mine?.success && mine.data?.registered) {
       const { role: currentRole, status } = mine.data;
-      if (role === "RUNNER" && currentRole === "RUNNER") {
-        // Details saved with "choose my race later": the race is picked in the runner portal.
-        if (status === RUNNER_AWAITING_RACE) redirect(RUNNER_CHOOSE_RACE_PAGE);
-        // A runner whose payment is still pending is sent to pay (their registration is already saved).
-        if (!isPaid(status)) redirect(PAY_PAGE);
-      }
+      // A runner enters their first or next race in the portal, with their saved details.
+      if (role === "RUNNER" && currentRole === "RUNNER") redirect(`${RUNNER_CHOOSE_RACE_PAGE}${query}`);
       if (currentRole === role) {
         return { user, notice: <AlreadyRegisteredNotice name={user.name} role={currentRole} status={status} /> };
       }

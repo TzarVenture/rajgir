@@ -100,6 +100,7 @@ model User {
   communityQuota        CommunityOwnerQuota?
   communityMemberships  CommunityMember[]
   communityJoinRequests CommunityJoinRequest[]
+  runnerCheckouts       RunnerCheckout[]
 
   @@index([email])
   @@index([phone])
@@ -1137,6 +1138,7 @@ model EventCategoryConfig {
   resultRelease        ResultRelease?
   mediaAlbums          MediaAlbum[]
   volunteerShifts      VolunteerShift[]
+  checkouts     RunnerCheckout[]
 
   @@map("race_categories")
 }
@@ -1307,9 +1309,13 @@ model PlatformSetting {
 // ---------------------------------------------------------------------------
 
 model PaymentOrder {
-  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  registrationId String             @map("registration_id") @db.Uuid
-  registration   RunnerRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Set once the payment has created the registration.
+  registrationId String?             @map("registration_id") @db.Uuid
+  registration   RunnerRegistration? @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  /// What this order is buying. Null only on orders created before checkouts existed.
+  checkoutId     String?             @map("checkout_id") @db.Uuid
+  checkout       RunnerCheckout?     @relation(fields: [checkoutId], references: [id], onDelete: Cascade)
 
   provider          String    @default("RAZORPAY") @db.VarChar(16)
   /// The gateway's order id (order_xxx). Unique: it is how verify and webhook find the order.
@@ -1328,7 +1334,32 @@ model PaymentOrder {
   updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([registrationId])
+  @@index([checkoutId])
   @@map("payment_orders")
+}
+
+/// A race a runner is paying for. It is not a registration: nothing shows as registered and no
+/// place is taken until the payment is confirmed (PaymentsService.markOrderPaid creates the
+/// registration from `data`). One per runner and category; choosing the race again refreshes it.
+model RunnerCheckout {
+  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String              @map("user_id") @db.Uuid
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  raceCategoryId String              @map("race_category_id") @db.Uuid
+  raceCategory   EventCategoryConfig @relation(fields: [raceCategoryId], references: [id], onDelete: Cascade)
+  /// The price to charge, in rupees, decided by the server.
+  netAmount      Int                 @map("net_amount")
+  /// Runner details and price breakdown the registration is created from.
+  data           Json
+  /// The late-entry pass this checkout relies on; used up when the payment confirms.
+  lateAppealId   String?             @map("late_appeal_id") @db.Uuid
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  paymentOrders PaymentOrder[]
+
+  @@unique([userId, raceCategoryId])
+  @@map("runner_checkouts")
 }
 
 /// Every webhook the gateway sent. The unique event id makes redelivery harmless.

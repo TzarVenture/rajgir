@@ -72,7 +72,7 @@ export function PortalMyPayments({ bookings }: { bookings: ApiTourismGuestBookin
       const order = started.data;
       const rzp = new window.Razorpay(
         buildCheckoutOptions(
-          { ...order, registrationNumber: `Booking ${order.reference}` },
+          { ...order, description: `Booking ${order.reference}` },
           {
             onSuccess: async (response) => {
               const confirmed = await confirmTourismPaymentAction(response);

@@ -8,7 +8,8 @@ const order: ApiPaymentOrder = {
   amountPaise: 99_900,
   currency: "INR",
   keyId: "rzp_test_123",
-  registrationNumber: "RJG-2027-10K-1234",
+  checkoutId: "7d1f0c3a-0000-4000-8000-000000000001",
+  distance: "10 KM",
   prefill: { name: "Asha Runner", email: "asha@example.com", contact: "9876543210" },
 };
 
@@ -31,7 +32,7 @@ describe("Razorpay checkout options", () => {
     assert.equal(opts.amount, 99_900);
     assert.equal(opts.currency, "INR");
     assert.equal(opts.name, "Rajgir Marathon");
-    assert.match(opts.description, /RJG-2027-10K-1234/);
+    assert.match(opts.description, /10 KM/);
     assert.deepEqual(opts.prefill, order.prefill);
     assert.equal(opts.theme.color, "#E31B23");
   });

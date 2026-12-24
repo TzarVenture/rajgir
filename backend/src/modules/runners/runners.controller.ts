@@ -1,5 +1,5 @@
 import { clampPage } from '../../common/http/pagination';
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, ParseUUIDPipe, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -43,6 +43,13 @@ export class RunnersController {
   @ApiOperation({ summary: 'Choose my race (runners who registered with "choose my race later"); payment follows' })
   chooseRace(@CurrentUser() auth: AuthContext, @Body() dto: ChooseRaceDto) {
     return this.runnersService.chooseRace(auth.dbUser.id, dto);
+  }
+
+  @Get('me/checkout')
+  @Roles(Role.RUNNER)
+  @ApiOperation({ summary: 'The race I am paying for (?id=, default the latest)' })
+  getMyCheckout(@CurrentUser() auth: AuthContext, @Query('id', new ParseUUIDPipe({ optional: true })) id?: string) {
+    return this.runnersService.getCheckout(auth.dbUser.id, id);
   }
 
   @Post('me/revoke-race')

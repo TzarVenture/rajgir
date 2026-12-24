@@ -54,9 +54,11 @@ export default async function RunnerProfilePage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="brand">{raceChosen ? `${r.distance} ${r.raceTitle}` : "Race not chosen yet"}</Badge>
-          <Badge tone="success">
-            <LuBadgeCheck className="h-3.5 w-3.5" aria-hidden /> Registered Runner
-          </Badge>
+          {raceChosen ? (
+            <Badge tone="success">
+              <LuBadgeCheck className="h-3.5 w-3.5" aria-hidden /> Registered Runner
+            </Badge>
+          ) : null}
         </div>
       </div>
 

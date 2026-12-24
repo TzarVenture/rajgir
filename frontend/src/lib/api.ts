@@ -51,20 +51,18 @@ export interface ApiUser {
 
 /**
  * Result of a runner registration. With a race: registration number, price and payment follow.
- * With "choose my race later" (raceLater): the details are saved, and there is no registration
- * number, race or payment until the runner picks a race in the portal.
+ * Nothing is registered yet: a chosen race comes back as a checkout to pay for. With "choose my
+ * race later" (raceLater) only the details are saved, and there is no checkout either.
  */
 export interface ApiRunnerRegisterResult {
   success: boolean;
   raceLater?: boolean;
-  registrationNumber: string | null;
+  checkoutId: string | null;
   runnerName: string;
   bibName: string;
   distance: string | null;
   raceTitle: string | null;
   email: string | null;
-  paymentStatus: string | null;
-  qrToken: string | null;
 }
 
 /** registrations/me status of a runner who saved their details but has not chosen a race yet. */
@@ -109,8 +107,23 @@ export interface ApiPaymentOrder {
   currency: string;
   /** Public key id; the secret never leaves the API. */
   keyId: string;
-  registrationNumber: string;
+  checkoutId: string;
+  distance: string;
   prefill: { name: string; email: string; contact: string };
+}
+
+/** A race chosen but not paid for. It is not a registration until the payment is confirmed. */
+export interface ApiRunnerCheckout {
+  checkoutId: string;
+  distance: string;
+  raceTitle: string;
+  baseFee: number;
+  selectedAddons: { id: string; title: string; price: number }[];
+  discountAmount: number;
+  couponCode: string | null;
+  netAmount: number;
+  /** Set once it has been paid. */
+  registrationNumber: string | null;
 }
 
 export interface ApiVendorStallOrder {
@@ -822,14 +835,14 @@ export const api = {
   },
 
   payments: {
-    /** Creates (or reuses) the gateway order for the signed-in runner's own registration. */
-    createRunnerOrder: (ctx: CallContext, reg?: string) =>
+    /** Creates (or reuses) the gateway order for one of the signed-in runner's checkouts. */
+    createRunnerOrder: (ctx: CallContext, checkoutId?: string) =>
       post<ApiPaymentOrder>(
-        reg ? `payments/runner/order?reg=${encodeURIComponent(reg)}` : "payments/runner/order",
+        checkoutId ? `payments/runner/order?checkout=${encodeURIComponent(checkoutId)}` : "payments/runner/order",
         {},
         ctx,
       ),
-    /** Sends what Checkout returned; the API verifies the signature and confirms the registration. */
+    /** Sends what Checkout returned; the API verifies the signature and creates the registration. */
     verifyRunnerPayment: (
       payload: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string },
       ctx: CallContext,
@@ -971,6 +984,10 @@ export const api = {
       payload: { categoryDistance: string; selectedAddons?: string[]; couponCode?: string; estimatedFinishTime?: string },
       ctx: CallContext,
     ) => post<ApiRunnerRegisterResult>("runners/me/race", payload, ctx),
+
+    /** What the pay page shows (default: the latest race chosen). */
+    checkout: (ctx: CallContext, id?: string) =>
+      get<ApiRunnerCheckout>(id ? `runners/me/checkout?id=${encodeURIComponent(id)}` : "runners/me/checkout", ctx),
 
     /** Owner or staff only. */
     get: (registrationNumber: string, ctx: CallContext) =>

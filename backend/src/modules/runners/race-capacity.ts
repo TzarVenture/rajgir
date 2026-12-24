@@ -96,3 +96,28 @@ export async function reserveCategoryPlaces(
     });
   }
 }
+
+/**
+ * Whether someone may start paying for this category now. Throws when it is closed (unless they
+ * hold an approved late-entry pass, whose id is returned) or full. Nothing is reserved: the place is
+ * taken only when the payment confirms, so a race can end slightly over capacity.
+ */
+export async function assertCategoryOpen(
+  db: Pick<Prisma.TransactionClient, 'runnerLateAppeal' | 'runnerRegistration'>,
+  category: { id: string; distance: string; capacity: number; isActive: boolean; registrationOpensAt: Date | null; registrationClosesAt: Date | null },
+  applicant?: AppealApplicant,
+): Promise<{ lateAppealId: string | null }> {
+  const closedMsg = !category.isActive
+    ? `Registrations for ${category.distance} are closed.`
+    : registrationClosedMessage(category.distance, category);
+  let lateAppealId: string | null = null;
+  if (closedMsg) {
+    lateAppealId = await findApprovedLateAppeal(db, category.id, applicant);
+    if (!lateAppealId) throw new BadRequestException({ code: 'REGISTRATION_CLOSED', message: closedMsg });
+  }
+  const used = await db.runnerRegistration.count({ where: { raceCategoryId: category.id } });
+  if (used >= category.capacity) {
+    throw new ConflictException({ code: 'CATEGORY_FULL', message: `${category.distance} is full. Please choose another category.`, spotsLeft: 0 });
+  }
+  return { lateAppealId };
+}

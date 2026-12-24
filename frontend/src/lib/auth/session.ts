@@ -8,12 +8,11 @@ import {
   PENDING_REG_COOKIE,
   SESSION_COOKIE,
   PendingAccount,
-  decodePendingRegistration,
   decodeSession,
-  encodePendingRegistration,
   encodeSession,
   sessionCookieOptions,
 } from "@/lib/auth/cookie";
+import { decodePendingRegistration, encodePendingRegistration } from "@/lib/auth/pendingCookie";
 import { REFRESH_FAILED_HEADER, classifyMeResponse, clientIpFromHeaders, type SessionStatus } from "@/lib/auth/sessionState";
 
 /**
