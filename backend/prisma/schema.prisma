@@ -171,6 +171,8 @@ model RunnerRegistration {
   medicalUpdatedAt    DateTime? @map("medical_updated_at") @db.Timestamptz(6)
 
   result        RaceResult?
+  /// Set when the runner reached the race venue on race day (GPS check-in or marked by staff).
+  arrival       RunnerArrival?
   paymentOrders PaymentOrder[]
 
   @@unique([userId, raceCategoryId])
@@ -1139,8 +1141,41 @@ model EventCategoryConfig {
   mediaAlbums          MediaAlbum[]
   volunteerShifts      VolunteerShift[]
   checkouts     RunnerCheckout[]
+  /// Race location (start point): runners get Google Maps directions to it and check in there on race day.
+  /// Staff paste a Google Maps link; the coordinates are read from it. Null = not set yet.
+  locationName       String?              @map("location_name") @db.VarChar(120)
+  /// Gate, landmark, parking: shown to runners with the map.
+  locationDirections String?              @map("location_directions") @db.VarChar(500)
+  /// The Google Maps link staff pasted (kept for reference; directions are built from the coordinates).
+  mapsLink           String?              @map("maps_link") @db.VarChar(2000)
+  latitude           Float?
+  longitude          Float?
+  /// A runner of this race within this many metres of the point counts as arrived.
+  checkInRadiusM     Int                  @default(300) @map("check_in_radius_m")
 
   @@map("race_categories")
+}
+
+/// A runner reached their race's location on race day: by their phone's GPS, or marked by staff.
+model RunnerArrival {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  registrationId String             @unique @map("registration_id") @db.Uuid
+  registration   RunnerRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  /// GPS (the runner checked in) or STAFF (marked by the organisers).
+  method         String             @db.VarChar(8)
+  latitude       Float?
+  longitude      Float?
+  /// Accuracy the phone reported, in metres.
+  accuracyM      Int?               @map("accuracy_m")
+  /// Metres between the runner and the race location at check-in.
+  distanceM      Int?               @map("distance_m")
+  arrivedAt      DateTime           @default(now()) @map("arrived_at") @db.Timestamptz(6)
+  /// Staff email when the organisers marked the arrival.
+  markedBy       String?            @map("marked_by") @db.VarChar(160)
+  note           String?            @db.VarChar(300)
+
+  @@index([arrivedAt])
+  @@map("runner_arrivals")
 }
 
 enum LateAppealStatus {

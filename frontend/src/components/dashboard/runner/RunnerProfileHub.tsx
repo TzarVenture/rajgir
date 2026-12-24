@@ -7,7 +7,6 @@ import {
   LuKey,
   LuLock,
   LuPencil,
-  LuRotateCcw,
   LuShieldAlert,
   LuTrash2,
   LuTriangleAlert,
@@ -20,7 +19,6 @@ import {
   type RunnerProfileInput,
   type PasswordChangeInput,
 } from "@/app/actions/dashboard";
-import { revokeRunnerRace } from "@/app/actions/registerRunner";
 import { Button, Field, Modal, Notice, PasswordInput, Select, TextInput } from "@/components/ui";
 import { DetailList } from "@/components/dashboard/DashboardParts";
 
@@ -48,12 +46,9 @@ export interface RunnerProfileData {
 export function RunnerProfileHub({
   initial,
   readOnly = false,
-  revokeRegistration,
 }: {
   initial: RunnerProfileData;
   readOnly?: boolean;
-  /** Registration number the Revoke button acts on; omit when no race is chosen yet. */
-  revokeRegistration?: string;
 }) {
   const router = useRouter();
 
@@ -93,26 +88,6 @@ export function RunnerProfileHub({
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deleteError, setDeleteError] = useState("");
   const [deletePending, startDeleteTransition] = useTransition();
-
-  // Revoke Race State
-  const [revokeOpen, setRevokeOpen] = useState(false);
-  const [revokeError, setRevokeError] = useState("");
-  const [revokePending, startRevokeTransition] = useTransition();
-
-  function handleRevokeRace() {
-    setRevokeError("");
-    startRevokeTransition(async () => {
-      if (!revokeRegistration) return;
-      const res = await revokeRunnerRace(revokeRegistration);
-      if (!res.success) {
-        setRevokeError(res.error ?? "Could not revoke your race category.");
-        return;
-      }
-      setRevokeOpen(false);
-      router.push("/dashboard/runner/race");
-      router.refresh();
-    });
-  }
 
   // Profile Edit Handlers
   function openProfileEditor() {
@@ -241,7 +216,7 @@ export function RunnerProfileHub({
           )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
           <DetailList
             rows={[
               { label: "Full Name", value: `${profile.firstName} ${profile.lastName}` },
@@ -251,38 +226,6 @@ export function RunnerProfileHub({
               { label: "Event T-Shirt Size", value: <span className="font-semibold">Size {profile.tshirtSize}</span> },
             ]}
           />
-
-          <DetailList
-            rows={[
-              { label: "Registered Race", value: `${profile.distance} ${profile.raceTitle}` },
-              { label: "City & State", value: `${profile.city}, ${profile.state}` },
-              { label: "Postal PIN Code", value: profile.pincode },
-              { label: "Country", value: profile.country || "India" },
-              { label: "Running Club", value: profile.runningClub || "Independent Athlete" },
-            ]}
-          />
-        </div>
-
-        <div className="rounded-btn bg-surface-soft p-3.5 text-xs text-charcoal-600 border border-charcoal-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <p className="leading-relaxed">
-            <span className="font-semibold text-charcoal-800">Race Category ({profile.distance}):</span>{" "}
-            Want to switch to another distance or appeal a closed category? You can revoke your current race entry before kit collection; your personal and medical details stay saved, and your new category locks in once payment is completed.
-          </p>
-          {!readOnly && revokeRegistration && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              icon={LuRotateCcw}
-              className="shrink-0"
-              onClick={() => {
-                setRevokeError("");
-                setRevokeOpen(true);
-              }}
-            >
-              Revoke / Change Race
-            </Button>
-          )}
         </div>
       </div>
 
@@ -611,48 +554,6 @@ export function RunnerProfileHub({
             </Button>
           </div>
         </form>
-      </Modal>
-
-      {/* Revoke Race Confirmation Modal */}
-      <Modal
-        open={revokeOpen}
-        onClose={() => !revokePending && setRevokeOpen(false)}
-        title="Revoke current race category?"
-      >
-        <div className="space-y-4">
-          <Notice tone="warning" title="Your current race slot will be released">
-            Revoking <strong>{profile.distance} {profile.raceTitle}</strong> removes your current race registration and frees your category slot (allowed even after payment, before kit collection). Your personal, medical, and address details stay saved so you can immediately choose another category or submit a late-entry appeal. Your new category will only lock in after payment is completed.
-          </Notice>
-
-          {revokeError && (
-            <Notice tone="error" title="Could not revoke race">
-              {revokeError}
-            </Notice>
-          )}
-
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-charcoal-200">
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              onClick={() => setRevokeOpen(false)}
-              disabled={revokePending}
-            >
-              Keep Current Race
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              size="md"
-              icon={LuRotateCcw}
-              loading={revokePending}
-              disabled={revokePending}
-              onClick={handleRevokeRace}
-            >
-              Yes, Revoke & Choose Race
-            </Button>
-          </div>
-        </div>
       </Modal>
     </div>
   );

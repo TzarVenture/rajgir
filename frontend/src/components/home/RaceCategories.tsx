@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LuArrowRight, LuCheck } from "react-icons/lu";
+import { LuArrowRight, LuCheck, LuMapPin } from "react-icons/lu";
 
 import { formatClock, formatCutoff, formatINR } from "@/lib/event";
 import { registerHref, type RaceCategoryView } from "@/lib/raceCategory";
@@ -222,6 +222,22 @@ export function RaceCategories({ categories, available }: { categories: RaceCate
                     </li>
                   ))}
                 </ul>
+                {c.location ? (
+                  <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] leading-5">
+                    <LuMapPin className="h-4 w-4 shrink-0" style={{ color: accent }} aria-hidden />
+                    <span>Starts at {c.location.name?.trim() || "the race start"}</span>
+                    <a
+                      href={c.location.mapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold underline underline-offset-2"
+                      style={{ color: accent }}
+                      aria-label={`Get directions to ${c.location.name?.trim() || "the race start"} in Google Maps (opens in a new tab)`}
+                    >
+                      Get directions
+                    </a>
+                  </p>
+                ) : null}
                 {!c.bookable ? (
                   <>
                     <p className="mt-5 text-[13.5px] font-medium text-[var(--rd-mute)]">

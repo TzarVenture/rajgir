@@ -1,4 +1,5 @@
 import type { CategoryOps } from "@/lib/event";
+import type { ApiRaceLocation } from "@/lib/api";
 
 /**
  * Race categories come from one place: the race_categories table, managed by staff in the admin
@@ -37,6 +38,8 @@ export interface PublicRaceCategory extends CategorySource {
   /** Registration window (ISO date-times); null or absent = no limit on that side. */
   registrationOpensAt?: string | null;
   registrationClosesAt?: string | null;
+  /** Where the race starts, with a Google Maps directions link (null or absent: not set yet). */
+  location?: ApiRaceLocation | null;
 }
 
 /** Whether a category takes entries now, by its registration window (mirrors the API rule). */

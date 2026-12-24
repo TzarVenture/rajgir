@@ -17,6 +17,9 @@ export function RaceRow({ race: c }: { race: RaceCategoryView }) {
   // Only what staff entered in the admin console (Events); the view's built-in fallback copy is not shown here.
   const description = c.description?.trim() ?? "";
   const perks = (Array.isArray(c.perks) ? c.perks : []).map((p) => p.trim()).filter(Boolean);
+  const loc = c.location ?? null;
+  const placeName = loc?.name?.trim() || "the race start";
+  const venueNote = loc?.directions?.trim() ?? "";
   const lowStock = c.bookable && c.spotsLeft <= Math.max(25, Math.round(c.capacity * 0.05));
 
   return (
@@ -35,6 +38,20 @@ export function RaceRow({ race: c }: { race: RaceCategoryView }) {
           {c.terrain?.trim() ? `${c.terrain.trim()}. ` : ""}
           {c.isTimed ? "Chip timed." : "Not timed."}
         </p>
+        {loc ? (
+          <p className="rr-venue">
+            <span className="rr-venue__name">
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" />
+                <circle cx="12" cy="9.5" r="2.5" />
+              </svg>
+              Starts at {placeName}
+            </span>
+            <a className="rr-venue__go" href={loc.mapsUrl} target="_blank" rel="noopener noreferrer" aria-label={`Get directions to ${placeName} in Google Maps (opens in a new tab)`}>
+              Get directions
+            </a>
+          </p>
+        ) : null}
       </div>
 
       <dl className="rr-facts">
@@ -67,10 +84,11 @@ export function RaceRow({ race: c }: { race: RaceCategoryView }) {
         )}
       </div>
 
-      {description || perks.length > 0 ? (
+      {description || perks.length > 0 || venueNote ? (
         <details className="rr-more">
           <summary>Details</summary>
           {description ? <p className="rr-desc">{description}</p> : null}
+          {venueNote ? <p className="rr-desc">Getting there: {venueNote}</p> : null}
           {perks.length > 0 ? (
             <ul>
               {perks.map((item) => (
