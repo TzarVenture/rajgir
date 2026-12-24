@@ -2,10 +2,11 @@
 
 import React from "react";
 import { Checkbox, FieldMessage } from "@/components/ui";
-import { EVENT, formatDate } from "@/lib/event";
+import { EVENT, formatDate, type EventInfo } from "@/lib/event";
 import type { CategoryRow, StepProps } from "./formState";
 
 interface ReviewStepProps extends StepProps {
+  event: EventInfo;
   participantName: string;
   accountEmail: string;
   accountPhone: string;
@@ -29,14 +30,14 @@ function Row({ label, children, onEdit }: { label: string; children: React.React
 }
 
 /** Where and when the bib and kit are handed over, from the one event config. */
-function ExpoLines() {
+function ExpoLines({ event }: { event: EventInfo }) {
   return (
     <>
       <p>
-        {EVENT.bibCollection.summary} {EVENT.expo.venue}:
+        {EVENT.bibCollection.summary} {event.expo.venue}:
       </p>
       <ul className="mt-1 list-disc space-y-0.5 pl-5">
-        {EVENT.expo.days.map((d) => (
+        {event.expo.days.map((d) => (
           <li key={d.date}>
             {formatDate(d.date, { weekday: "short", day: "numeric", month: "short" })}, {d.hours}
           </li>
@@ -46,7 +47,7 @@ function ExpoLines() {
   );
 }
 
-export default function ReviewStep({ form, setField, errors, participantName, accountEmail, accountPhone, age, category, onEdit }: ReviewStepProps) {
+export default function ReviewStep({ event, form, setField, errors, participantName, accountEmail, accountPhone, age, category, onEdit }: ReviewStepProps) {
   return (
     <div className="space-y-6">
       <h2 className="text-2xl font-semibold tracking-[-0.01em] text-charcoal-900">{category ? "Review and pay" : "Review your profile"}</h2>
@@ -88,7 +89,7 @@ export default function ReviewStep({ form, setField, errors, participantName, ac
           <>
             <p>You pay online and your place in the marathon is confirmed.</p>
             <div className="mt-2">
-              <ExpoLines />
+              <ExpoLines event={event} />
             </div>
             <p className="mt-2">Bring {EVENT.bibCollection.bring[0].charAt(0).toLowerCase() + EVENT.bibCollection.bring[0].slice(1)}.</p>
           </>

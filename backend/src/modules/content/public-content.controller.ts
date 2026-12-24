@@ -11,6 +11,12 @@ import { PublicContentService } from './public-content.service';
 export class PublicContentController {
   constructor(private readonly content: PublicContentService) {}
 
+  @Get('event')
+  @ApiOperation({ summary: 'Event name, race day and expo details shown to runners' })
+  eventInfo() {
+    return this.content.eventInfo();
+  }
+
   @Get('media')
   @ApiOperation({ summary: 'What the /media page shows: latest press, albums, videos' })
   mediaHighlights() {

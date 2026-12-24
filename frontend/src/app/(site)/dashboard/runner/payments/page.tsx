@@ -7,6 +7,7 @@ import { Badge, Card, Notice } from "@/components/ui";
 import { authContext, requireUser } from "@/lib/auth/session";
 import { loadRunnerDashboard } from "@/lib/dashboardData";
 import { EVENT, formatClock, formatCutoff, formatDate, formatINR } from "@/lib/event";
+import { loadEventInfo } from "@/lib/eventInfo.server";
 import { loadRaceCategories } from "@/lib/raceCategories.server";
 import { runnerRaceDetails } from "@/lib/raceCategory";
 
@@ -18,7 +19,7 @@ export default async function RunnerPaymentsPage() {
   const user = await requireUser("/dashboard/runner/payments");
   if (user.role !== "RUNNER") redirect("/dashboard");
 
-  const ctx = await authContext();
+  const [ctx, event] = await Promise.all([authContext(), loadEventInfo()]);
   const load = ctx
     ? await loadRunnerDashboard(ctx)
     : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
@@ -73,7 +74,7 @@ export default async function RunnerPaymentsPage() {
           const ops = runnerRaceDetails(entry).ops;
           const raceDateLabel = formatDate(EVENT.raceDate, { weekday: "long" });
           const startLabel = formatClock(ops.startTime);
-          const expoDates = EVENT.expo.days.map((d) => formatDate(d.date, { year: undefined, weekday: "short" })).join(" & ");
+          const expoDates = event.expo.days.map((d) => formatDate(d.date, { year: undefined, weekday: "short" })).join(" & ");
 
           return (
             <Card key={entry.registrationNumber} className="space-y-4">
@@ -119,7 +120,7 @@ export default async function RunnerPaymentsPage() {
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wider text-charcoal-500">Venue (Where)</p>
                     <p className="text-sm font-semibold text-charcoal-900">{EVENT.startFinish}</p>
-                    <p className="text-xs text-charcoal-600">{EVENT.city} · Expo at {EVENT.expo.venue}</p>
+                    <p className="text-xs text-charcoal-600">{EVENT.city} · Expo at {event.expo.venue}</p>
                   </div>
                 </div>
               </div>

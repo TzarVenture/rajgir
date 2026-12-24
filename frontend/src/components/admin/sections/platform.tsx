@@ -892,7 +892,7 @@ export function SettingsSection({ settings }: { settings: ApiPlatformSetting[] }
 
   return (
     <div className="space-y-4">
-      <Notice tone="info">Settings are stored here for the team. The website and API do not read them yet, so changing a value has no effect on the site.</Notice>
+      <Notice tone="info">Runners see the event_name, expo_venue and expo_day settings on their pages. Other settings, including race_date, are stored for the team only and change nothing on the site.</Notice>
       <Toolbar>
         <Button
           type="button"

@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { LuArrowRight, LuCircleCheck, LuPrinter } from "react-icons/lu";
 import { Button, Card, LinkButton } from "@/components/ui";
-import { EVENT, formatDate } from "@/lib/event";
+import { EVENT, formatDate, type EventInfo } from "@/lib/event";
 
 interface SuccessContentProps {
   registration: {
@@ -27,6 +27,7 @@ interface SuccessContentProps {
   /** QR generated on our server (the token is never sent to a third-party QR service). */
   qrDataUrl: string;
   raceDateLabel: string;
+  event: EventInfo;
 }
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
@@ -39,7 +40,7 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
 }
 
 /** Shown after a paid registration: what was booked, and the one thing left to do (collect bib and kit at the expo). */
-export default function SuccessContent({ registration, qrDataUrl: qrUrl, raceDateLabel }: SuccessContentProps) {
+export default function SuccessContent({ registration, qrDataUrl: qrUrl, raceDateLabel, event }: SuccessContentProps) {
   return (
     <div className="mx-auto w-full max-w-2xl">
       <div className="mb-6 text-center">
@@ -57,7 +58,7 @@ export default function SuccessContent({ registration, qrDataUrl: qrUrl, raceDat
           <div className="flex flex-wrap items-center justify-between gap-3 border-b-4 border-brand-red px-5 py-4 sm:px-6">
             <div className="flex items-center gap-3">
               <img src="/images/mainLogo.png" alt="Rajgir Marathon" className="h-9 w-auto object-contain" />
-              <span className="text-sm font-semibold text-charcoal-900">{EVENT.name}</span>
+              <span className="text-sm font-semibold text-charcoal-900">{event.name}</span>
             </div>
             <div className="text-right">
               <span className="block text-xs text-charcoal-500">Registration number</span>
@@ -89,9 +90,9 @@ export default function SuccessContent({ registration, qrDataUrl: qrUrl, raceDat
         <h2 id="next-heading" className="text-base font-semibold text-charcoal-900">
           Next: collect your bib and kit at the expo
         </h2>
-        <p className="mt-1 text-sm text-charcoal-600">{EVENT.expo.venue}</p>
+        <p className="mt-1 text-sm text-charcoal-600">{event.expo.venue}</p>
         <ul className="mt-2 space-y-0.5 text-sm text-charcoal-700">
-          {EVENT.expo.days.map((d) => (
+          {event.expo.days.map((d) => (
             <li key={d.date}>
               {formatDate(d.date, { weekday: "long", day: "numeric", month: "long" })}, {d.hours}
             </li>

@@ -176,3 +176,30 @@ export function daysToRace(now: number = Date.now()): number {
   const race = new Date(`${EVENT.raceDate}T00:00:00${IST_OFFSET}`).getTime();
   return Math.ceil((race - now) / 86_400_000);
 }
+
+/** The event facts staff can edit in the admin console. */
+export interface EventInfo {
+  name: string;
+  expo: { venue: string; days: { date: string; hours: string }[] };
+}
+
+/** What GET /content/event returns; null where staff have set nothing usable. */
+export interface PublishedEventInfo {
+  name: string | null;
+  raceDate: string | null;
+  expo: { venue: string | null; days: { date: string | null; hours: string | null }[] };
+}
+
+/** The published values over the built-in ones, value by value. */
+export function mergeEventInfo(published?: PublishedEventInfo | null): EventInfo {
+  return {
+    name: published?.name || EVENT.name,
+    expo: {
+      venue: published?.expo?.venue || EVENT.expo.venue,
+      days: EVENT.expo.days.map((fallback, i) => ({
+        date: published?.expo?.days?.[i]?.date || fallback.date,
+        hours: published?.expo?.days?.[i]?.hours || fallback.hours,
+      })),
+    },
+  };
+}

@@ -1,3 +1,4 @@
+import type { PublishedEventInfo } from "@/lib/event";
 /**
  * Rajgir Marathon - Frontend API Client for NestJS Backend Service
  */
@@ -1467,6 +1468,7 @@ export const api = {
 
   /** Published results, photos, videos and press for the public site (cached 60 s; admin changes refresh at once). */
   content: {
+    event: () => publicGet<PublishedEventInfo>("content/event"),
     media: () => publicGet<ApiMediaHighlights>("content/media"),
     results: () => publicGet<ApiResultsHighlights>("content/results"),
     albums: (section: ApiGallerySection, page = 1) => publicGet<ApiPaged<ApiPublicAlbum>>(`content/albums?section=${section}&page=${page}`),

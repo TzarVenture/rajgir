@@ -6,6 +6,7 @@ import { ChooseRaceFirst } from "@/components/dashboard/runner/RaceNotChosen";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { authContext, requireUser } from "@/lib/auth/session";
 import { EVENT, formatClock, formatDate, formatDateTime } from "@/lib/event";
+import { loadEventInfo } from "@/lib/eventInfo.server";
 import { runnerRaceDetails } from "@/lib/raceCategory";
 import { qrDataUrl, runnerQrPayload } from "@/lib/qr";
 import { PortalIcon } from "@/components/icons/portal/PortalIcon";
@@ -23,7 +24,7 @@ export default async function RunnerBibPage({ searchParams }: { searchParams?: P
   if (user.role !== "RUNNER") redirect("/dashboard");
 
   const reg = (await searchParams)?.reg;
-  const ctx = await authContext();
+  const [ctx, event] = await Promise.all([authContext(), loadEventInfo()]);
   const load = ctx
     ? await loadRunnerDashboard(ctx, reg)
     : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
@@ -78,7 +79,7 @@ export default async function RunnerBibPage({ searchParams }: { searchParams?: P
             <BibFlipCard
               key={r.registrationNumber}
               data={{
-                eventName: EVENT.name,
+                eventName: event.name,
                 registrationNumber: r.registrationNumber,
                 bibNumber: r.bibNumber,
                 bibName: r.bibName,
@@ -119,9 +120,9 @@ export default async function RunnerBibPage({ searchParams }: { searchParams?: P
             <ul className="pt-ruled">
               <li>
                 <span>Venue</span>
-                <span>{EVENT.expo.venue}</span>
+                <span>{event.expo.venue}</span>
               </li>
-              {EVENT.expo.days.map((d) => (
+              {event.expo.days.map((d) => (
                 <li key={d.date}>
                   <span>{formatDate(d.date, { weekday: "short", day: "numeric", month: "short" })}</span>
                   <span>{d.hours}</span>

@@ -17,6 +17,7 @@ import {
   nowMs,
   startDateTime,
 } from "@/lib/event";
+import { loadEventInfo } from "@/lib/eventInfo.server";
 import { runnerRaceDetails } from "@/lib/raceCategory";
 import { gstBreakdown, computeCertificate } from "@/lib/runnerDashboardHelpers";
 import { Badge, Notice } from "@/components/ui";
@@ -34,7 +35,7 @@ export default async function RunnerInvoicePage({ searchParams }: { searchParams
   if (user.role !== "RUNNER") redirect("/dashboard");
 
   const reg = (await searchParams)?.reg;
-  const ctx = await authContext();
+  const [ctx, event] = await Promise.all([authContext(), loadEventInfo()]);
   const load = ctx
     ? await loadRunnerDashboard(ctx, reg)
     : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
@@ -64,7 +65,7 @@ export default async function RunnerInvoicePage({ searchParams }: { searchParams
   const gst = gstBreakdown(r.netAmount, r.state);
   const isTaxInvoice = Boolean(TAX.organizerGstin);
 
-  const { certificate, lockedReason } = computeCertificate(r, fullName, ageGroup, ops, raceOver);
+  const { certificate, lockedReason } = computeCertificate(r, fullName, ageGroup, ops, raceOver, event.name);
 
   return (
     <div className="space-y-6 lg:space-y-8">

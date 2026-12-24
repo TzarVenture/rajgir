@@ -38,7 +38,8 @@ export function computeCertificate(
   fullName: string,
   ageGroup: string,
   ops: { timed: boolean; distanceKm: number },
-  raceOver: boolean
+  raceOver: boolean,
+  eventName: string = EVENT.name
 ): { certificate: CertificateData | null; lockedReason: string } {
   let certificate: CertificateData | null = null;
   let lockedReason = "";
@@ -50,7 +51,7 @@ export function computeCertificate(
         recipient: fullName,
         statement: (
           <>
-            successfully completed the <strong>{r.distance} {r.raceTitle}</strong> at the {EVENT.name}, {EVENT.city}, on{" "}
+            successfully completed the <strong>{r.distance} {r.raceTitle}</strong> at the {eventName}, {EVENT.city}, on{" "}
             {formatDate(EVENT.raceDate)}.
           </>
         ),
@@ -75,7 +76,7 @@ export function computeCertificate(
       recipient: fullName,
       statement: (
         <>
-          took part in the <strong>{r.distance} {r.raceTitle}</strong> at the {EVENT.name}, {EVENT.city}, on {formatDate(EVENT.raceDate)}.
+          took part in the <strong>{r.distance} {r.raceTitle}</strong> at the {eventName}, {EVENT.city}, on {formatDate(EVENT.raceDate)}.
         </>
       ),
       highlights: [],

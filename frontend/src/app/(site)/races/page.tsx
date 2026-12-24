@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { authContext, requireUser } from "@/lib/auth/session";
 import { isPaid } from "@/lib/payments";
 import { EVENT, daysToRace, formatClock, formatDate } from "@/lib/event";
+import { loadEventInfo } from "@/lib/eventInfo.server";
 import { firstStartTime, registerHref } from "@/lib/raceCategory";
 import { loadRaceCategories } from "@/lib/raceCategories.server";
 
@@ -25,7 +26,7 @@ export default async function RacesPage() {
   const mine = ctx ? await api.registrations.me(ctx) : null;
   // Only a paid entry counts as registered.
   const registeredRunner = Boolean(mine?.success && mine.data?.registered && mine.data.role === "RUNNER" && isPaid(mine.data.status));
-  const { ok: categoriesOk, categories } = await loadRaceCategories();
+  const [{ ok: categoriesOk, categories }, event] = await Promise.all([loadRaceCategories(), loadEventInfo()]);
   // Shortest first, the way a runner scans a list of distances.
   const races = [...categories].sort((a, b) => a.ops.distanceKm - b.ops.distanceKm);
   const someClosed = races.some((c) => !c.bookable);
@@ -97,10 +98,10 @@ export default async function RacesPage() {
               Race week
             </h2>
             <p className="rr-note" style={{ marginTop: 4 }}>
-              Expo at {EVENT.expo.venue}. Start and finish at {EVENT.startFinish}.
+              Expo at {event.expo.venue}. Start and finish at {EVENT.startFinish}.
             </p>
             <ul className="rr-ruled">
-              {EVENT.expo.days.map((d) => (
+              {event.expo.days.map((d) => (
                 <li key={d.date}>
                   <span>Expo and bib collection, {dayLabel(d.date)}</span>
                   <span>{d.hours}</span>
