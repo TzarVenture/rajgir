@@ -8,7 +8,6 @@ import SuccessContent from "./SuccessContent";
 import { getRegistrationDetails } from "@/app/actions/registerRunner";
 import { qrDataUrl, runnerQrPayload } from "@/lib/qr";
 import { EVENT, formatDate } from "@/lib/event";
-import { PaymentPending } from "@/components/payments/PaymentPending";
 import { isPaid } from "@/lib/payments";
 
 export const metadata: Metadata = {
@@ -33,9 +32,7 @@ export default async function RegisterSuccessPage({
       <SiteHeader />
 
       <main className="flex-1 bg-surface-soft px-4 py-10 sm:px-6">
-        {registration && !paid ? (
-          <PaymentPending what="confirmation pass and QR code" />
-        ) : registration ? (
+        {registration && paid ? (
           <SuccessContent registration={registration} qrDataUrl={qr} raceDateLabel={formatDate(EVENT.raceDate)} />
         ) : (
           <Card className="mx-auto max-w-md" padded={false}>
@@ -43,7 +40,7 @@ export default async function RegisterSuccessPage({
               <EmptyState
                 icon={LuSearchX}
                 title="Registration not found"
-                description="We couldn't locate a registration with the provided reference number. If you just registered, please verify your email."
+                description="We couldn't locate a paid registration with the provided reference number. If you just registered, please verify your email."
                 action={
                   <LinkButton href="/register/runner" size="md">
                     Start new registration

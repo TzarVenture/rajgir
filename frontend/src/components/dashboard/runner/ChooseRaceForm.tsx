@@ -7,7 +7,7 @@ import { PortalButton, PortalNotice } from "@/components/portal/primitives";
 import { LateAppealModal, appealForCategory, isLateAppealApproved, appealButtonLabel, previousAppealNote } from "@/components/registration/LateAppealModal";
 import type { ApiRunnerLateAppeal } from "@/lib/api";
 import { ageOnRaceDay, formatClock, formatCutoff, formatINR } from "@/lib/event";
-import { PAY_PAGE } from "@/lib/payments";
+import { payPageFor } from "@/lib/payments";
 import type { RaceCategoryView } from "@/lib/raceCategory";
 import { availableAddons } from "@/lib/schemas/runnerRegistration";
 
@@ -37,12 +37,15 @@ export function ChooseRaceForm({
   initialAppeals = [],
   registeredCategoryIds = [],
   registeredDistances = [],
+  initialDistance = "",
 }: {
   categories: RaceCategoryView[];
   dateOfBirth: string;
   initialAppeals?: ApiRunnerLateAppeal[];
   registeredCategoryIds?: string[];
   registeredDistances?: string[];
+  /** The race the runner clicked "Register" on, pre-selected when they can enter it. */
+  initialDistance?: string;
 }) {
   const router = useRouter();
   const [appeals, setAppeals] = useState<ApiRunnerLateAppeal[]>(initialAppeals);
@@ -51,7 +54,7 @@ export function ChooseRaceForm({
   const isAlreadyRegistered = (c: RaceCategoryView) => registeredCategoryIds.includes(c.id) || registeredDistances.includes(c.distance);
   const isApprovedFor = (c: RaceCategoryView) => !c.bookable && c.spotsLeft > 0 && isLateAppealApproved(appealForCategory(appeals, c.id));
   const canEnter = (c: RaceCategoryView) => !isAlreadyRegistered(c) && (c.bookable || isApprovedFor(c)) && age >= c.minAge;
-  const firstChoice = categories.find(canEnter);
+  const firstChoice = categories.find((c) => c.distance === initialDistance && canEnter(c)) ?? categories.find(canEnter);
 
   const [selectedDistance, setSelectedDistance] = useState(firstChoice?.distance ?? "");
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
@@ -106,9 +109,9 @@ export function ChooseRaceForm({
         couponCode: couponCode || undefined,
         estimatedFinishTime: current.isTimed ? eft || undefined : undefined,
       });
-      if (result.success) {
-        // The entry is saved as pending; the next step is paying for it.
-        router.push(result.registrationNumber ? `${PAY_PAGE}?reg=${encodeURIComponent(result.registrationNumber)}` : PAY_PAGE);
+      if (result.success && result.checkoutId) {
+        // Nothing is registered yet; paying does that.
+        router.push(payPageFor(result.checkoutId));
         return;
       }
       setError(result.error ?? "We could not save your race. Please try again.");

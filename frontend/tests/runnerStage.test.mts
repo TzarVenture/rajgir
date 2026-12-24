@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 import { runnerStage, type RunnerStageInput } from "@/lib/runnerStage";
 
 const base: RunnerStageInput = {
-  paid: true,
-  payHref: "/register/runner/pay?reg=R1",
   medicalConfirmed: true,
   limited: false,
   kitCollected: false,
@@ -19,13 +17,7 @@ const base: RunnerStageInput = {
 const stage = (over: Partial<RunnerStageInput>) => runnerStage({ ...base, ...over });
 
 describe("runner overview stage", () => {
-  it("asks for payment first, even when medical is also missing", () => {
-    const s = stage({ paid: false, medicalConfirmed: false });
-    assert.equal(s.key, "pay");
-    assert.equal(s.action?.href, base.payHref);
-  });
-
-  it("asks for medical details next", () => {
+  it("asks for medical details first", () => {
     const s = stage({ medicalConfirmed: false });
     assert.equal(s.key, "medical");
     assert.equal(s.action?.href, "/dashboard/runner/medical");

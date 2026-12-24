@@ -15,7 +15,8 @@ export const metadata = {
  * Where a runner who registered with "choose my race later" picks their race. Runners who already
  * have a race are sent on (to pay, or to their overview); everyone else to the registration form.
  */
-export default async function ChooseRacePage() {
+export default async function ChooseRacePage({ searchParams }: { searchParams?: Promise<{ distance?: string }> }) {
+  const distance = (await searchParams)?.distance;
   const user = await requireUser("/dashboard/runner/race");
   if (user.role !== "RUNNER") redirect(user.role ? "/dashboard" : "/register/runner");
 
@@ -55,6 +56,7 @@ export default async function ChooseRacePage() {
           initialAppeals={appeals}
           registeredCategoryIds={registeredCategoryIds}
           registeredDistances={registeredDistances}
+          initialDistance={distance}
         />
       ) : (
         <PortalNotice tone="err" title="Race categories could not be loaded">

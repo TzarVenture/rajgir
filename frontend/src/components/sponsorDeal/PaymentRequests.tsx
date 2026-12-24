@@ -53,7 +53,7 @@ export function PaymentRequests({ payments, viewer, showSponsor = false }: { pay
       const order = started.data;
       const rzp = new window.Razorpay(
         buildCheckoutOptions(
-          { ...order, registrationNumber: `Sponsorship ${order.reference}` },
+          { ...order, description: `Sponsorship ${order.reference}` },
           {
             onSuccess: async (response) => {
               const confirmed = await confirmSponsorPaymentAction(response);

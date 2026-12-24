@@ -11,7 +11,7 @@ import type { ApiRunnerLateAppeal } from "@/lib/api";
 import { postRegistrationPath } from "@/lib/auth/paths";
 import type { AppUser } from "@/lib/auth/session";
 import { EVENT, ageOnRaceDay, formatCutoff, formatINR } from "@/lib/event";
-import { PAY_PAGE, RUNNER_CHOOSE_RACE_PAGE } from "@/lib/payments";
+import { RUNNER_CHOOSE_RACE_PAGE, payPageFor } from "@/lib/payments";
 import { registrationPhaseOf, type RaceCategoryView, type RegistrationPhase } from "@/lib/raceCategory";
 import DetailsStep from "./DetailsStep";
 import { STEPS, initialFormState, type CategoryRow, type FieldErrors, type FormState } from "./formState";
@@ -206,8 +206,8 @@ export default function RunnerRegistrationWizard({ user, categories: categoryLis
 
       if (result.success && result.raceLater) {
         router.push(result.signedIn === false ? postRegistrationPath("RUNNER", false, accountEmail) : RUNNER_CHOOSE_RACE_PAGE);
-      } else if (result.success && result.registrationNumber) {
-        router.push(result.signedIn === false ? postRegistrationPath("RUNNER", false, accountEmail) : PAY_PAGE);
+      } else if (result.success && result.checkoutId) {
+        router.push(result.signedIn === false ? postRegistrationPath("RUNNER", false, accountEmail) : payPageFor(result.checkoutId));
       } else {
         setGlobalError(result.error || "We could not save your registration. Please try again.");
         if (result.fieldErrors) setErrors(result.fieldErrors);

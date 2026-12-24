@@ -12,20 +12,20 @@ import { PortalIcon } from "@/components/icons/portal/PortalIcon";
 import { PageHeader, PortalNotice, PortalLinkButton, StatusBadge } from "@/components/portal/primitives";
 import { BibFlipCard } from "@/components/dashboard/runner/BibFlipCard";
 import { PrintSectionButton } from "@/components/dashboard/PrintSectionButton";
-import { PaymentPending } from "@/components/payments/PaymentPending";
-import { isPaid } from "@/lib/payments";
+import { RaceSwitcher } from "@/components/dashboard/runner/RaceSwitcher";
 
 export const metadata = {
   title: "Digital Bib Pass & Kit Pickup | Rajgir Marathon 2027",
 };
 
-export default async function RunnerBibPage() {
+export default async function RunnerBibPage({ searchParams }: { searchParams?: Promise<{ reg?: string }> }) {
   const user = await requireUser("/dashboard/runner/bib");
   if (user.role !== "RUNNER") redirect("/dashboard");
 
+  const reg = (await searchParams)?.reg;
   const ctx = await authContext();
   const load = ctx
-    ? await loadRunnerDashboard(ctx)
+    ? await loadRunnerDashboard(ctx, reg)
     : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
 
   if (load.kind === "not-registered") return <RegistrationMissing roleLabel="Runner" registerHref="/register/runner" />;
@@ -40,7 +40,7 @@ export default async function RunnerBibPage() {
   }
 
   const r: ApiRunnerRegistration = load.data;
-  if (!isPaid(r.paymentStatus)) return <PaymentPending what="bib pass and QR code" />;
+  const races = (r.registrations ?? [r]).map((e) => ({ registrationNumber: e.registrationNumber, label: e.distance }));
   const category = runnerRaceDetails(r);
   const ops = category.ops;
   const fullName = `${r.firstName} ${r.lastName}`.trim();
@@ -64,13 +64,19 @@ export default async function RunnerBibPage() {
         meta={
           r.kitCollectedAt ? <StatusBadge tone="ok">Kit collected</StatusBadge> : <StatusBadge tone="warn">Kit pickup pending</StatusBadge>
         }
-        actions={<PrintSectionButton targetId="bib-card-container" title={`Race Pass ${r.registrationNumber}`} label="Print Bib Pass" />}
+        actions={
+          <>
+            {races.length > 1 ? <RaceSwitcher races={races} active={r.registrationNumber} basePath="/dashboard/runner/bib" /> : null}
+            <PrintSectionButton targetId="bib-card-container" title={`Race Pass ${r.registrationNumber}`} label="Print Bib Pass" />
+          </>
+        }
       />
 
       <div className="pt-bib-layout">
         <section aria-label="Your bib pass">
           <div id="bib-card-container">
             <BibFlipCard
+              key={r.registrationNumber}
               data={{
                 eventName: EVENT.name,
                 registrationNumber: r.registrationNumber,

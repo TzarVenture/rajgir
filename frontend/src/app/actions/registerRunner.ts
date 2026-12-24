@@ -9,10 +9,8 @@ export interface RegisterRunnerResult {
   success: boolean;
   /** True when the runner chose to pick their race later: details saved, nothing to pay yet. */
   raceLater?: boolean;
-  registrationNumber?: string;
-  /** PENDING until the payment is confirmed. */
-  paymentStatus?: string;
-  qrToken?: string;
+  /** The race waiting to be paid for. There is no registration until it is. */
+  checkoutId?: string;
   error?: string;
   fieldErrors?: Record<string, string>;
   /** True when the account now has a session. False means the email must be verified first. */
@@ -39,8 +37,9 @@ export async function submitRunnerRegistration(rawData: unknown): Promise<Regist
     return { success: false, error: "Please correct the highlighted errors in the form.", fieldErrors: fieldErrorsOf(parsed.error.issues) };
   }
 
-  const pending = await getPendingRegistration();
   const ctx = await authContext();
+  // Someone signed in registers as themselves, whatever sign-up they left unfinished in this browser.
+  const pending = ctx ? null : await getPendingRegistration();
 
   if (!ctx && !pending) {
     return { success: false, error: "Please sign in to complete your registration." };
@@ -107,16 +106,14 @@ export async function submitRunnerRegistration(rawData: unknown): Promise<Regist
   return {
     success: true,
     raceLater: Boolean(res.data.raceLater),
-    registrationNumber: res.data.registrationNumber ?? undefined,
-    paymentStatus: res.data.paymentStatus ?? undefined,
-    qrToken: res.data.qrToken ?? undefined,
+    checkoutId: res.data.checkoutId ?? undefined,
     signedIn,
   };
 }
 
 /**
- * A runner who registered with "choose my race later" picks their race from the portal. Their saved
- * details become a race entry (priced by the API); the next step is paying for it, as for any registration.
+ * A runner enters a race from the portal. The API prices it and saves a checkout; paying for it
+ * creates the registration.
  */
 export async function chooseRunnerRace(rawData: unknown): Promise<RegisterRunnerResult> {
   const parsed = raceChoiceSchema.safeParse(rawData);
@@ -144,8 +141,7 @@ export async function chooseRunnerRace(rawData: unknown): Promise<RegisterRunner
   return {
     success: true,
     raceLater: false,
-    registrationNumber: res.data.registrationNumber ?? undefined,
-    paymentStatus: res.data.paymentStatus ?? undefined,
+    checkoutId: res.data.checkoutId ?? undefined,
     signedIn: true,
   };
 }

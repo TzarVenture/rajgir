@@ -1,9 +1,10 @@
 /**
  * Decides the one thing the runner overview puts first ("Up next"). Pure and framework free so it can be unit tested.
- * First match wins: payment, medical, kit pickup, then the post-race states, then "all set".
+ * First match wins: medical, kit pickup, then the post-race states, then "all set". Payment is not a stage:
+ * an entry only exists once it is paid.
  */
 
-export type RunnerStageKey = "pay" | "medical" | "kit" | "result" | "awaiting-result" | "ready";
+export type RunnerStageKey = "medical" | "kit" | "result" | "awaiting-result" | "ready";
 
 export interface StageLink {
   label: string;
@@ -20,8 +21,6 @@ export interface RunnerStage {
 }
 
 export interface RunnerStageInput {
-  paid: boolean;
-  payHref: string;
   medicalConfirmed: boolean;
   /** Live race systems are down: editing medical details is not possible, so no action is offered. */
   limited: boolean;
@@ -40,14 +39,6 @@ export interface RunnerStageInput {
 }
 
 export function runnerStage(i: RunnerStageInput): RunnerStage {
-  if (!i.paid) {
-    return {
-      key: "pay",
-      title: "Complete your payment",
-      text: "Your place is confirmed once the payment goes through.",
-      action: { label: "Pay now", href: i.payHref },
-    };
-  }
   if (!i.medicalConfirmed && !i.raceOver) {
     return {
       key: "medical",

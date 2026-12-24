@@ -86,7 +86,7 @@ export function VendorStallMarketplace({ data }: { data: ApiVendorStallsResponse
         const { order } = started;
         const rzp = new window.Razorpay(
           buildCheckoutOptions(
-            { ...order, registrationNumber: `Stall ${order.stallNumber}` },
+            { ...order, description: `Stall ${order.stallNumber}` },
             {
               onSuccess: async (response) => {
                 const confirmed = await confirmVendorStallPayment(response);

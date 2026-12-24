@@ -134,6 +134,8 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
   }
 
   await saveSession(res.data.session);
+  // A sign-up left half way must not be used for this account later.
+  await clearPendingRegistration();
   redirect(next ?? homePath(res.data.user));
 }
 

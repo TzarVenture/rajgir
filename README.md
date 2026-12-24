@@ -73,8 +73,11 @@ database with the migrations applied; they are skipped otherwise. Never point it
 - **Choose later:** a runner can register without a race (always possible, and the only option when no
   race is open). Their details are saved in `runner_drafts`; they have no registration number, bib or
   payment yet. In the runner portal they pick a race at `/dashboard/runner/race`
-  (`POST /runners/me/race`), which turns the draft into a normal `runner_registrations` entry
-  (pending payment) in one transaction, and they go on to pay as usual.
+  (`POST /runners/me/race`) and pay for it.
+- A runner is registered only once payment succeeds. Choosing a race saves a `runner_checkouts` row, which
+  holds no place; `PaymentsService.markOrderPaid` (browser verify or webhook) creates the
+  `runner_registrations` entry. Someone who pays is registered even if the race filled meanwhile.
+  `RAZORPAY_WEBHOOK_SECRET` must be set, or a browser closed after paying leaves no registration.
 - Staff see how many runners have not chosen a race on the admin dashboard, and can send them a
   campaign (audience "Runners who have not chosen a race yet").
 

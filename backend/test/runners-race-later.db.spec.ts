@@ -2,6 +2,8 @@ import { after, before, describe, it } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { HttpException } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
+import { PaymentGateway } from '../src/modules/payments/payment.gateway';
+import { PaymentsService } from '../src/modules/payments/payments.service';
 import { AdminService } from '../src/modules/admin/admin.service';
 import { RunnersService } from '../src/modules/runners/runners.service';
 import { UsersService, RUNNER_AWAITING_RACE } from '../src/modules/users/users.service';
@@ -48,6 +50,20 @@ describe('choose my race later (PostgreSQL)', { skip: !url && 'set TEST_DATABASE
   let prisma: PrismaClient;
   let users: UsersService;
   let runners: RunnersService;
+  let payments: PaymentsService;
+  const gateway = {
+    isConfigured: () => true,
+    keyId: () => 'rzp_test_fake',
+    createOrder: async (input: { amountPaise: number; receipt: string }) => ({ id: `order_${tag}_${input.receipt}`, amountPaise: input.amountPaise, currency: 'INR', receipt: input.receipt }),
+    verifyPaymentSignature: () => true,
+    verifyWebhookSignature: () => true,
+  } as unknown as PaymentGateway;
+  let payment = 0;
+  /** Pays for a checkout the way the browser does. */
+  async function pay(userId: string, checkoutId: string) {
+    const order = await payments.createRunnerOrder(userId, checkoutId);
+    return payments.verifyRunnerPayment(userId, { razorpay_order_id: order.orderId, razorpay_payment_id: `pay_${tag}_${payment++}`, razorpay_signature: 's' });
+  }
   // Letters only: category names feed the digits of registration numbers.
   const tag = Array.from({ length: 8 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('');
   const userIds: string[] = [];
@@ -73,10 +89,12 @@ describe('choose my race later (PostgreSQL)', { skip: !url && 'set TEST_DATABASE
     prisma = new PrismaClient({ datasources: { db: { url } } });
     users = new UsersService(prisma as any, {} as any);
     runners = new RunnersService(prisma as any, users, new FakeNotifications().asService());
+    payments = new PaymentsService(prisma as any, gateway, new FakeNotifications().asService());
   });
 
   after(async () => {
     if (!prisma) return;
+    await prisma.paymentTransaction.deleteMany({ where: { referenceCode: { startsWith: `pay_${tag}` } } });
     await prisma.runnerRegistration.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } }); // drafts cascade
     await prisma.eventCategoryConfig.deleteMany({ where: { id: { in: categoryIds } } });
@@ -87,8 +105,7 @@ describe('choose my race later (PostgreSQL)', { skip: !url && 'set TEST_DATABASE
     const user = await newUser('Later');
     const res = await runners.registerRunner(user.id, { ...details, raceLater: true });
     assert.equal(res.raceLater, true);
-    assert.equal(res.registrationNumber, null);
-    assert.equal(res.paymentStatus, null);
+    assert.equal(res.checkoutId, null);
 
     const saved = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, include: { runnerDraft: true, runnerRegistrations: true } });
     assert.equal(saved.role, 'RUNNER');
@@ -148,53 +165,67 @@ describe('choose my race later (PostgreSQL)', { skip: !url && 'set TEST_DATABASE
     assert.equal(await prisma.runnerRegistration.count({ where: { userId: user.id } }), 0);
   });
 
-  it('turns the saved details into a priced, pending race entry and removes the draft', async () => {
+  it('choosing a race registers nothing until it is paid', async () => {
     const user = await newUser('Chooser');
     await runners.registerRunner(user.id, { ...details, raceLater: true });
     const cat = await newCategory('21.1 KM', { fee: 1400 });
 
-    const res = await runners.chooseRace(user.id, { categoryDistance: cat.distance, selectedAddons: ['hoodie', 'hoodie', 'unknown'], couponCode: 'earlybird', estimatedFinishTime: '1:55' });
+    const res = await runners.chooseRace(user.id, { categoryDistance: cat.distance, estimatedFinishTime: '1:55' });
     assert.equal(res.raceLater, false);
-    assert.match(res.registrationNumber!, /^RJG-2027-211K-\d{4}$/);
-    assert.equal(res.paymentStatus, 'PENDING');
+    assert.equal(await prisma.runnerRegistration.count({ where: { userId: user.id } }), 0, 'abandoning here leaves nothing registered');
+    assert.equal(await prisma.runnerDraft.count({ where: { userId: user.id } }), 1);
+    assert.equal((await users.getRegistration(user.id))?.status, RUNNER_AWAITING_RACE);
+    assert.equal((await runners.getCheckout(user.id, res.checkoutId!)).registrationNumber, null);
 
+    const paid = await pay(user.id, res.checkoutId!);
+    assert.match(paid.registrationNumber, /^RJG-2027-211K-\d{4}$/);
     const reg = await prisma.runnerRegistration.findFirstOrThrow({ where: { userId: user.id } });
-    assert.equal(reg.raceCategoryId, cat.id);
-    // Add-ons and coupons are switched off (pricing.ts): they are ignored and the runner pays the race fee.
-    assert.deepEqual([reg.baseFee, reg.grossAmount, reg.discountAmount, reg.netAmount, reg.couponCode], [1400, 1400, 0, 1400, null]);
+    assert.deepEqual([reg.raceCategoryId, reg.paymentStatus, reg.baseFee, reg.netAmount], [cat.id, 'CONFIRMED', 1400, 1400]);
     assert.deepEqual([reg.bibName, reg.city, reg.emergencyPhone, reg.estimatedFinishTime], ['ASHA', 'Patna', '9876543211', '1:55']);
     assert.equal(reg.dateOfBirth.toISOString().slice(0, 10), '1995-08-15');
     assert.equal(await prisma.runnerDraft.count({ where: { userId: user.id } }), 0);
+    assert.equal((await users.getRegistration(user.id))?.status, 'CONFIRMED');
+    assert.equal((await runners.getCheckout(user.id, res.checkoutId!)).registrationNumber, paid.registrationNumber);
 
-    const mine = await users.getRegistration(user.id);
-    assert.equal(mine?.status, 'PENDING', 'from now on it is an ordinary registration waiting for payment');
-
-    const again = await failure(runners.chooseRace(user.id, { categoryDistance: cat.distance }));
-    assert.equal(again.code, 'RACE_ALREADY_CHOSEN');
+    assert.equal((await failure(runners.chooseRace(user.id, { categoryDistance: cat.distance }))).code, 'RACE_ALREADY_CHOSEN');
   });
 
-  it('a double submit creates exactly one entry', async () => {
+  it('a paid runner adds another race; an unpaid one does not show', async () => {
+    const user = await newUser('Multi');
+    const [first, second] = [await newCategory('10 KM'), await newCategory('5 KM')];
+    const a = await runners.registerRunner(user.id, { ...details, categoryDistance: first.distance });
+    await pay(user.id, a.checkoutId!);
+
+    const b = await runners.registerRunner(user.id, { ...details, categoryDistance: second.distance });
+    assert.equal((await runners.getMine(user.id)).registrations.length, 1);
+    await pay(user.id, b.checkoutId!);
+    assert.equal((await runners.getMine(user.id)).registrations.length, 2);
+  });
+
+  it('a double submit keeps one checkout, and paying twice keeps one entry', async () => {
     const user = await newUser('Double');
     await runners.registerRunner(user.id, { ...details, raceLater: true });
     const cat = await newCategory('10 KM');
-    const results = await Promise.allSettled([1, 2, 3].map(() => runners.chooseRace(user.id, { categoryDistance: cat.distance })));
-    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
-    for (const r of results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')) {
-      assert.equal((r.reason.getResponse() as { code: string }).code, 'RACE_ALREADY_CHOSEN');
-    }
+    const results = await Promise.all([1, 2, 3].map(() => runners.chooseRace(user.id, { categoryDistance: cat.distance })));
+    assert.equal(new Set(results.map((r) => r.checkoutId)).size, 1);
+    assert.equal(await prisma.runnerCheckout.count({ where: { userId: user.id } }), 1);
+
+    const order = await payments.createRunnerOrder(user.id, results[0].checkoutId!);
+    // The webhook and the browser report the same payment at once.
+    await Promise.all([1, 2].map(() => payments.markOrderPaid(order.orderId, `pay_${tag}_twice`, null)));
     assert.equal(await prisma.runnerRegistration.count({ where: { userId: user.id } }), 1);
+    assert.equal(await prisma.paymentTransaction.count({ where: { referenceCode: `pay_${tag}_twice` } }), 1);
   });
 
-  it('two waiting runners cannot both take the last place', async () => {
-    const [a, b] = [await newUser('LastA'), await newUser('LastB')];
-    await runners.registerRunner(a.id, { ...details, raceLater: true });
-    await runners.registerRunner(b.id, { ...details, raceLater: true });
+  it('runners already paying for the last place are all registered; later ones are refused', async () => {
+    const [a, b, c] = [await newUser('LastA'), await newUser('LastB'), await newUser('LastC')];
+    for (const u of [a, b, c]) await runners.registerRunner(u.id, { ...details, raceLater: true });
     const cat = await newCategory('5 KM', { capacity: 1 });
-    const results = await Promise.allSettled([a, b].map((u) => runners.chooseRace(u.id, { categoryDistance: cat.distance })));
-    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
-    assert.equal(await prisma.runnerRegistration.count({ where: { raceCategoryId: cat.id } }), 1);
-    const loser = [a, b][results.findIndex((r) => r.status === 'rejected')];
-    assert.ok(await prisma.runnerDraft.findUnique({ where: { userId: loser.id } }), 'the runner who missed out keeps their saved details');
+    const [first, second] = await Promise.all([a, b].map((u) => runners.chooseRace(u.id, { categoryDistance: cat.distance })));
+    const orders = [await payments.createRunnerOrder(a.id, first.checkoutId!), await payments.createRunnerOrder(b.id, second.checkoutId!)];
+    await Promise.all(orders.map((o, i) => payments.markOrderPaid(o.orderId, `pay_${tag}_last${i}`, null)));
+    assert.equal(await prisma.runnerRegistration.count({ where: { raceCategoryId: cat.id } }), 2);
+    assert.equal((await failure(runners.chooseRace(c.id, { categoryDistance: cat.distance }))).code, 'CATEGORY_FULL');
   });
 
   it('the public list reports the window; staff see waiting runners; deleting the account removes the draft', async () => {

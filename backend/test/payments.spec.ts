@@ -41,21 +41,43 @@ class FakeGateway extends PaymentGateway {
   }
 }
 
+interface Person {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string | null;
+}
+interface Category {
+  id: string;
+  distance: string;
+  capacity: number;
+  isActive: boolean;
+  registrationOpensAt: Date | null;
+  registrationClosesAt: Date | null;
+}
+interface Checkout {
+  id: string;
+  userId: string;
+  raceCategoryId: string;
+  netAmount: number;
+  data: Record<string, unknown>;
+  lateAppealId: string | null;
+  user: Person;
+  raceCategory: Category;
+}
 interface Reg {
   id: string;
   userId: string;
-  registrationNumber: string;
-  /** Category relation (race_categories), as Prisma returns it with include. */
   raceCategoryId: string;
-  raceCategory: { distance: string };
+  registrationNumber: string;
   netAmount: number;
   paymentStatus: string;
   paidAt: Date | null;
-  user: { firstName: string; lastName: string; email: string; phone: string | null };
 }
 interface Order {
   id: string;
-  registrationId: string;
+  checkoutId: string | null;
+  registrationId: string | null;
   providerOrderId: string;
   receipt: string;
   amountPaise: number;
@@ -70,25 +92,29 @@ interface Order {
 
 /** Implements only the Prisma calls PaymentsService makes. */
 class FakePayPrisma {
+  categories: Category[] = [{ id: 'cat-10k', distance: '10 KM', capacity: 100, isActive: true, registrationOpensAt: null, registrationClosesAt: null }];
+  checkouts: Checkout[] = [];
   regs: Reg[] = [];
   orders: Order[] = [];
+  drafts: string[] = [];
   events: Array<{ id: string; providerEventId: string; type: string; payload: unknown; processedAt: Date | null }> = [];
   transactions: Array<Record<string, unknown>> = [];
 
-  addRegistration(userId: string, netAmount = 999): Reg {
-    const reg: Reg = {
+  /** A runner who saved their details and chose a race, but has not paid. */
+  addCheckout(userId: string, netAmount = 999): Checkout {
+    const checkout: Checkout = {
       id: randomUUID(),
       userId,
-      registrationNumber: `RJG-2027-10K-${1000 + this.regs.length}`,
       raceCategoryId: 'cat-10k',
-      raceCategory: { distance: '10 KM' },
       netAmount,
-      paymentStatus: 'PENDING',
-      paidAt: null,
+      data: { dateOfBirth: '1995-08-15T00:00:00.000Z', netAmount, baseFee: netAmount, bibName: 'ASHA' },
+      lateAppealId: null,
       user: { firstName: 'Asha', lastName: 'Runner', email: `${userId}@example.com`, phone: '9876543210' },
+      raceCategory: this.categories[0],
     };
-    this.regs.push(reg);
-    return reg;
+    this.checkouts.push(checkout);
+    this.drafts.push(userId);
+    return checkout;
   }
 
   private match(where: Record<string, unknown>, row: Record<string, unknown>) {
@@ -97,13 +123,22 @@ class FakePayPrisma {
       return row[key] === cond;
     });
   }
+  private find<T>(rows: T[], where: Record<string, unknown>): T | null {
+    return [...rows].reverse().find((r) => this.match(where, r as Record<string, unknown>)) ?? null;
+  }
+
+  runnerCheckout = {
+    findFirst: async ({ where }: { where: Record<string, unknown> }) => this.find(this.checkouts, where),
+  };
 
   runnerRegistration = {
-    /** Newest first, like `orderBy: { createdAt: 'desc' }` (rows are added in time order). */
-    findFirst: async ({ where }: { where: Record<string, unknown> }) =>
-      [...this.regs].reverse().find((r) => this.match(where, r as unknown as Record<string, unknown>)) ?? null,
-    findUnique: async ({ where }: { where: { userId?: string; id?: string } }) =>
-      this.regs.find((r) => (where.userId ? r.userId === where.userId : r.id === where.id)) ?? null,
+    findFirst: async ({ where }: { where: Record<string, unknown> }) => this.find(this.regs, where),
+    count: async ({ where }: { where: Record<string, unknown> }) => this.regs.filter((r) => this.match(where, r as unknown as Record<string, unknown>)).length,
+    create: async ({ data }: { data: Omit<Reg, 'id'> }) => {
+      const reg = { id: randomUUID(), ...data };
+      this.regs.push(reg);
+      return reg;
+    },
     update: async ({ where, data }: { where: { id: string }; data: Partial<Reg> }) => {
       const reg = this.regs.find((r) => r.id === where.id)!;
       Object.assign(reg, data);
@@ -111,12 +146,20 @@ class FakePayPrisma {
     },
   };
 
+  runnerDraft = {
+    deleteMany: async ({ where }: { where: { userId: string } }) => {
+      this.drafts = this.drafts.filter((id) => id !== where.userId);
+      return { count: 1 };
+    },
+  };
+
   paymentOrder = {
-    findFirst: async ({ where }: { where: Record<string, unknown> }) =>
-      [...this.orders].reverse().find((o) => this.match(where, o as unknown as Record<string, unknown>)) ?? null,
-    create: async ({ data }: { data: Partial<Order> & { registrationId: string; providerOrderId: string; receipt: string; amountPaise: number } }) => {
+    findFirst: async ({ where }: { where: Record<string, unknown> }) => this.find(this.orders, where),
+    create: async ({ data }: { data: Partial<Order> & { providerOrderId: string; receipt: string; amountPaise: number } }) => {
       const order: Order = {
         id: randomUUID(),
+        checkoutId: null,
+        registrationId: null,
         currency: 'INR',
         status: 'CREATED',
         providerPaymentId: null,
@@ -132,7 +175,9 @@ class FakePayPrisma {
     findUnique: async ({ where }: { where: { providerOrderId: string } }) => {
       const order = this.orders.find((o) => o.providerOrderId === where.providerOrderId);
       if (!order) return null;
-      return { ...order, registration: this.regs.find((r) => r.id === order.registrationId)! };
+      const reg = this.regs.find((r) => r.id === order.registrationId);
+      const checkout = this.checkouts.find((c) => c.id === order.checkoutId) ?? null;
+      return { ...order, checkout, registration: reg ? { ...reg, user: checkout?.user, raceCategory: checkout?.raceCategory } : null };
     },
     updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Partial<Order> }) => {
       const hit = this.orders.filter((o) => this.match(where, o as unknown as Record<string, unknown>));
@@ -161,6 +206,7 @@ class FakePayPrisma {
   /** Late-entry passes consumed when a payment confirms. */
   appealUpdates: Array<{ where: Record<string, unknown>; data: Record<string, unknown> }> = [];
   runnerLateAppeal = {
+    findFirst: async () => null,
     updateMany: async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
       this.appealUpdates.push(args);
       return { count: 0 };
@@ -179,6 +225,10 @@ class FakePayPrisma {
     findUnique: async () => null,
   };
 
+  async $queryRaw() {
+    return [];
+  }
+
   async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> {
     return fn(this);
   }
@@ -191,15 +241,21 @@ const payload = (event: string, orderId: string, paymentId: string, extra: Recor
 describe('PaymentsService', () => {
   let prisma: FakePayPrisma;
   let gateway: FakeGateway;
+  let notifications: FakeNotifications;
   let service: PaymentsService;
-  let reg: Reg;
+  let checkout: Checkout;
 
   beforeEach(() => {
     prisma = new FakePayPrisma();
     gateway = new FakeGateway();
-    service = new PaymentsService(prisma as unknown as PrismaService, gateway, new FakeNotifications().asService());
-    reg = prisma.addRegistration('user-1', 999);
+    notifications = new FakeNotifications();
+    service = new PaymentsService(prisma as unknown as PrismaService, gateway, notifications.asService());
+    checkout = prisma.addCheckout('user-1', 999);
   });
+
+  const paid = (orderId: string, paymentId: string) => ({ razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: sign(orderId, paymentId) });
+  const addRegistration = (userId: string) =>
+    prisma.regs.push({ id: randomUUID(), userId, raceCategoryId: 'cat-10k', registrationNumber: 'RJG-2027-10K-1111', netAmount: 999, paymentStatus: 'CONFIRMED', paidAt: new Date() });
 
   describe('createRunnerOrder', () => {
     it('answers 503 when the gateway is not configured', async () => {
@@ -207,19 +263,21 @@ describe('PaymentsService', () => {
       await assert.rejects(() => service.createRunnerOrder('user-1'), ServiceUnavailableException);
     });
 
-    it('needs a registration of your own', async () => {
+    it('needs a checkout of your own', async () => {
       await assert.rejects(() => service.createRunnerOrder('someone-else'), NotFoundException);
+      await assert.rejects(() => service.createRunnerOrder('someone-else', checkout.id), NotFoundException);
     });
 
-    it('charges the stored net amount in paise and returns the public key id', async () => {
+    it('charges the stored amount in paise and registers nothing', async () => {
       const order = await service.createRunnerOrder('user-1');
       assert.equal(order.amountPaise, 99_900);
       assert.equal(order.currency, 'INR');
       assert.equal(order.keyId, 'rzp_test_fake');
-      assert.equal(order.registrationNumber, reg.registrationNumber);
+      assert.equal(order.checkoutId, checkout.id);
+      assert.equal(order.distance, '10 KM');
       assert.equal(order.prefill.email, 'user-1@example.com');
       assert.equal(prisma.orders.length, 1);
-      assert.equal(gateway.createdOrders[0].amountPaise, 99_900);
+      assert.equal(prisma.regs.length, 0);
     });
 
     it('reuses the open order on retry instead of creating a new one', async () => {
@@ -229,56 +287,90 @@ describe('PaymentsService', () => {
       assert.equal(gateway.createdOrders.length, 1);
     });
 
-    it('refuses an already paid registration', async () => {
-      reg.paymentStatus = 'CONFIRMED';
+    it('takes no money for a race already held, full or closed', async () => {
+      addRegistration('user-1');
       await assert.rejects(() => service.createRunnerOrder('user-1'), ConflictException);
+      prisma.regs = [];
+      checkout.raceCategory.capacity = 0;
+      await assert.rejects(() => service.createRunnerOrder('user-1'), ConflictException);
+      checkout.raceCategory.capacity = 100;
+      checkout.raceCategory.isActive = false;
+      await assert.rejects(() => service.createRunnerOrder('user-1'), BadRequestException);
+      assert.equal(gateway.createdOrders.length, 0);
     });
   });
 
   describe('verifyRunnerPayment', () => {
-    it('rejects a wrong signature and leaves the registration pending', async () => {
+    it('rejects a wrong signature and registers nothing', async () => {
       const order = await service.createRunnerOrder('user-1');
       await assert.rejects(
         () => service.verifyRunnerPayment('user-1', { razorpay_order_id: order.orderId, razorpay_payment_id: 'pay_1', razorpay_signature: 'forged' }),
         BadRequestException,
       );
-      assert.equal(reg.paymentStatus, 'PENDING');
+      assert.equal(prisma.regs.length, 0);
       assert.equal(prisma.transactions.length, 0);
     });
 
-    it('does not reveal or touch another runner\'s order', async () => {
+    it("does not reveal or touch another runner's order", async () => {
       const order = await service.createRunnerOrder('user-1');
-      await assert.rejects(
-        () => service.verifyRunnerPayment('user-2', { razorpay_order_id: order.orderId, razorpay_payment_id: 'pay_1', razorpay_signature: sign(order.orderId, 'pay_1') }),
-        NotFoundException,
-      );
-      assert.equal(reg.paymentStatus, 'PENDING');
+      await assert.rejects(() => service.verifyRunnerPayment('user-2', paid(order.orderId, 'pay_1')), NotFoundException);
+      assert.equal(prisma.regs.length, 0);
     });
 
-    it('confirms the registration and records one ledger row with the GST share', async () => {
+    it('creates the registration, removes the draft and records one ledger row with the GST share', async () => {
       const order = await service.createRunnerOrder('user-1');
-      const res = await service.verifyRunnerPayment('user-1', {
-        razorpay_order_id: order.orderId,
-        razorpay_payment_id: 'pay_1',
-        razorpay_signature: sign(order.orderId, 'pay_1'),
-      });
+      const res = await service.verifyRunnerPayment('user-1', paid(order.orderId, 'pay_1'));
       assert.equal(res.paymentStatus, 'CONFIRMED');
-      assert.equal(reg.paymentStatus, 'CONFIRMED');
-      assert.ok(reg.paidAt instanceof Date);
+      assert.equal(prisma.regs.length, 1);
+      assert.match(res.registrationNumber, /^RJG-2027-10K-\d{4}$/);
+      assert.equal(prisma.regs[0].registrationNumber, res.registrationNumber);
+      assert.equal(prisma.regs[0].paymentStatus, 'CONFIRMED');
+      assert.ok(prisma.regs[0].paidAt instanceof Date);
+      assert.deepEqual(prisma.drafts, []);
+      assert.equal(prisma.orders[0].status, 'PAID');
+      assert.equal(prisma.orders[0].registrationId, prisma.regs[0].id);
       assert.equal(prisma.transactions.length, 1);
       assert.equal(prisma.transactions[0].amount, 999);
       assert.equal(prisma.transactions[0].gstAmount, gstShareOfInclusive(999));
-      assert.equal(prisma.transactions[0].status, 'CAPTURED');
       assert.equal(prisma.transactions[0].referenceCode, 'pay_1');
-      assert.equal(prisma.orders[0].status, 'PAID');
     });
 
-    it('is idempotent: verifying twice still gives one ledger row', async () => {
+    it('is idempotent: verifying twice still gives one registration and one ledger row', async () => {
       const order = await service.createRunnerOrder('user-1');
-      const dto = { razorpay_order_id: order.orderId, razorpay_payment_id: 'pay_1', razorpay_signature: sign(order.orderId, 'pay_1') };
-      await service.verifyRunnerPayment('user-1', dto);
-      await service.verifyRunnerPayment('user-1', dto);
+      const first = await service.verifyRunnerPayment('user-1', paid(order.orderId, 'pay_1'));
+      const second = await service.verifyRunnerPayment('user-1', paid(order.orderId, 'pay_1'));
+      assert.equal(second.registrationNumber, first.registrationNumber);
+      assert.equal(prisma.regs.length, 1);
       assert.equal(prisma.transactions.length, 1);
+    });
+
+    it('registers a runner who paid even if the race filled or closed meanwhile', async () => {
+      const order = await service.createRunnerOrder('user-1');
+      checkout.raceCategory.capacity = 0;
+      checkout.raceCategory.isActive = false;
+      await service.verifyRunnerPayment('user-1', paid(order.orderId, 'pay_1'));
+      assert.equal(prisma.regs.length, 1);
+    });
+
+    it('records the amount charged when the race was re-priced after the order was opened', async () => {
+      const order = await service.createRunnerOrder('user-1');
+      checkout.netAmount = 1200;
+      checkout.data = { ...checkout.data, netAmount: 1200, baseFee: 1200 };
+      await service.verifyRunnerPayment('user-1', paid(order.orderId, 'pay_1'));
+      assert.equal(prisma.regs[0].netAmount, 999);
+    });
+
+    it('a second payment for the same race keeps one registration and asks admins to refund', async () => {
+      const first = await service.createRunnerOrder('user-1');
+      prisma.orders[0].status = 'ABANDONED';
+      const second = await service.createRunnerOrder('user-1');
+      prisma.orders[0].status = 'CREATED';
+      await service.markOrderPaid(first.orderId, 'pay_1', null);
+      await service.markOrderPaid(second.orderId, 'pay_2', null);
+      assert.equal(prisma.regs.length, 1);
+      assert.equal(prisma.transactions.length, 2);
+      assert.match(String(prisma.transactions[1].notes), /DUPLICATE PAYMENT/);
+      assert.ok(JSON.stringify(notifications).includes('Refund due'));
     });
   });
 
@@ -289,11 +381,11 @@ describe('PaymentsService', () => {
       assert.equal(prisma.events.length, 0);
     });
 
-    it('payment.captured confirms the registration', async () => {
+    it('payment.captured registers the runner (the browser may have closed)', async () => {
       const order = await service.createRunnerOrder('user-1');
       const res = await service.handleWebhook(payload('payment.captured', order.orderId, 'pay_9'), 'good', 'evt_1');
       assert.deepEqual(res, { received: true });
-      assert.equal(reg.paymentStatus, 'CONFIRMED');
+      assert.equal(prisma.regs.length, 1);
       assert.equal(prisma.transactions.length, 1);
       assert.ok(prisma.events[0].processedAt);
     });
@@ -307,24 +399,24 @@ describe('PaymentsService', () => {
       assert.equal(prisma.events.length, 1);
     });
 
-    it('webhook then browser verify (and the other way round) give one confirmation', async () => {
+    it('webhook then browser verify (and the other way round) give one registration each', async () => {
       const order = await service.createRunnerOrder('user-1');
       await service.handleWebhook(payload('order.paid', order.orderId, 'pay_1'), 'good', 'evt_1');
-      await service.verifyRunnerPayment('user-1', { razorpay_order_id: order.orderId, razorpay_payment_id: 'pay_1', razorpay_signature: sign(order.orderId, 'pay_1') });
+      await service.verifyRunnerPayment('user-1', paid(order.orderId, 'pay_1'));
       assert.equal(prisma.transactions.length, 1);
 
-      const reg2 = prisma.addRegistration('user-2', 499);
+      prisma.addCheckout('user-2', 499);
       const order2 = await service.createRunnerOrder('user-2');
-      await service.verifyRunnerPayment('user-2', { razorpay_order_id: order2.orderId, razorpay_payment_id: 'pay_2', razorpay_signature: sign(order2.orderId, 'pay_2') });
+      await service.verifyRunnerPayment('user-2', paid(order2.orderId, 'pay_2'));
       await service.handleWebhook(payload('payment.captured', order2.orderId, 'pay_2'), 'good', 'evt_2');
       assert.equal(prisma.transactions.length, 2);
-      assert.equal(reg2.paymentStatus, 'CONFIRMED');
+      assert.equal(prisma.regs.length, 2);
     });
 
-    it('payment.failed keeps the registration pending and records the reason', async () => {
+    it('payment.failed registers nothing and records the reason', async () => {
       const order = await service.createRunnerOrder('user-1');
       await service.handleWebhook(payload('payment.failed', order.orderId, 'pay_f', { error_description: 'Card declined' }), 'good', 'evt_f');
-      assert.equal(reg.paymentStatus, 'PENDING');
+      assert.equal(prisma.regs.length, 0);
       assert.equal(prisma.orders[0].failureReason, 'Card declined');
       assert.equal(prisma.orders[0].status, 'CREATED');
       // the runner can retry on the same order

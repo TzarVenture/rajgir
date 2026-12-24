@@ -42,17 +42,17 @@ type Phase = "idle" | "starting" | "open" | "verifying";
 /**
  * The Pay button of the registration payment page. It asks the server for the order, opens Razorpay Checkout,
  * and sends the result back for verification. Nothing is trusted from the browser: the server checks the
- * signature and decides the amount. Closing the popup or a failed payment leaves the registration pending, so
- * the runner can simply try again.
+ * signature and decides the amount. Closing the popup or a failed payment registers nothing; the runner can
+ * simply try again.
  */
 export function PayNow({
   amountLabel,
   autoOpen = false,
-  registrationNumber,
+  checkoutId,
 }: {
   amountLabel: string;
   autoOpen?: boolean;
-  registrationNumber?: string;
+  checkoutId: string;
 }) {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("idle");
@@ -69,7 +69,7 @@ export function PayNow({
     setPhase("starting");
 
     try {
-      const started = await startRunnerPayment(registrationNumber);
+      const started = await startRunnerPayment(checkoutId);
       if (!started.ok) {
         if (started.alreadyPaid) {
           router.refresh();
@@ -115,7 +115,7 @@ export function PayNow({
       setPhase("idle");
       busy.current = false;
     }
-  }, [router, registrationNumber]);
+  }, [router, checkoutId]);
 
   // Open Checkout once when the page loads (the button stays available for retries).
   const opened = useRef(false);
