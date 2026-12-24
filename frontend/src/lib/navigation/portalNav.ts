@@ -54,6 +54,7 @@ export function portalNavForRole(role: string): PortalNav {
               { href: "/dashboard/runner/bib", label: "Bib pass", icon: "bib" },
               { href: "/dashboard/runner/splits", label: "Results and splits", icon: "splits" },
               { href: "/dashboard/runner/race", label: "Races", icon: "flag" },
+              { href: "/dashboard/runner/check-in", label: "Race-day check-in", icon: "pin" },
             ],
           },
           {

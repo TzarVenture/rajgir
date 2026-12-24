@@ -113,7 +113,7 @@ export default function PublicHeader({ hasPreviewBanner = false }: PublicHeaderP
       {/* Row 1: very top bar. Normal page flow (not sticky): it scrolls away with the page and is back only at the very top. */}
       <UtilityBar user={user} />
 
-      <header className={`z-40 w-full ${hasPreviewBanner ? "sticky top-9" : "sticky top-0"}`}>
+      <header className={`z-40 w-full print:hidden ${hasPreviewBanner ? "sticky top-9" : "sticky top-0"}`}>
         {/* Heritage gold hairline, pinned with row 2 */}
         <div aria-hidden className="relative z-10 h-[2px] bg-gradient-to-r from-[#F5D98B] via-[#C78A12] to-[#F5D98B]" />
 

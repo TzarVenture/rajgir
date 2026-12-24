@@ -869,6 +869,28 @@ export const api = {
   },
 
   /** Tourism marketplace: public packages, guest bookings, partner portal and staff oversight. */
+  raceDay: {
+    /** The runner's paid races: race location, Maps link, check-in window and arrival. */
+    mine: (ctx: CallContext) => get<ApiRaceDayMine>("race-day/me", ctx),
+    checkIn: (payload: { registrationId: string; latitude: number; longitude: number; accuracyM?: number }, ctx: CallContext) =>
+      post<ApiRaceDayCheckInResult>("race-day/me/check-in", payload, ctx),
+    /** Staff: latitude and longitude from a pasted Google Maps link (short links too) or "lat, lng". */
+    resolveMapsLink: (link: string, ctx: CallContext) =>
+      post<{ latitude: number; longitude: number; resolvedFrom: "text" | "link" }>("admin/race-day/resolve-link", { link }, ctx),
+    arrivals: (query: { categoryId?: string; status?: ApiArrivalFilter; q?: string; page?: number }, ctx: CallContext) => {
+      const params = new URLSearchParams();
+      if (query.categoryId) params.set("categoryId", query.categoryId);
+      if (query.status && query.status !== "all") params.set("status", query.status);
+      if (query.q) params.set("q", query.q);
+      if (query.page && query.page > 1) params.set("page", String(query.page));
+      const qs = params.toString();
+      return get<ApiArrivalList>(`admin/race-day/arrivals${qs ? `?${qs}` : ""}`, ctx);
+    },
+    markArrival: (registrationId: string, note: string | undefined, ctx: CallContext) => post<{ id: string }>("admin/race-day/arrivals", { registrationId, ...(note ? { note } : {}) }, ctx),
+    updateArrival: (id: string, note: string, ctx: CallContext) => send<{ id: string }>("PATCH", `admin/race-day/arrivals/${id}`, { note }, ctx),
+    removeArrival: (id: string, ctx: CallContext) =>
+      request<{ deleted: boolean; id: string }>(`admin/race-day/arrivals/${id}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+  },
   tourism: {
     /** Approved packages for the public Tourism page (cached up to 60 s). */
     packages: () => publicGet<ApiTourismPackage[]>("tourism/packages"),
@@ -1590,6 +1612,15 @@ export interface ApiEventCategoryConfig {
   registrationsCount?: number;
   /** Public list only: places still available. */
   spotsLeft?: number;
+  /** Admin list: the race location as staff set it (null = not set). */
+  locationName?: string | null;
+  locationDirections?: string | null;
+  mapsLink?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  checkInRadiusM?: number;
+  /** Public list: where the race starts, with a Google Maps directions link (null until set). */
+  location?: ApiRaceLocation | null;
 }
 
 /** The race category a runner is registered in (as sent with the runner's registration). */
@@ -3101,4 +3132,84 @@ export interface ApiTourismVerifyResult {
   status: "CONFIRMED" | "REFUND_DUE";
   reference: string;
   message: string | null;
+}
+
+// ---------------------------------------------------------------- race day (race locations and arrivals)
+
+/** Where a race starts, as runners see it. */
+export interface ApiRaceLocation {
+  name: string | null;
+  directions: string | null;
+  latitude: number;
+  longitude: number;
+  /** Google Maps directions (opens the app on phones). */
+  mapsUrl: string;
+}
+
+export type ApiCheckInWindowState = "NOT_YET_OPEN" | "OPEN" | "CLOSED";
+
+export interface ApiCheckInWindow {
+  opensAt: string;
+  closesAt: string;
+  state: ApiCheckInWindowState;
+}
+
+export interface ApiRaceDayRace {
+  registrationId: string;
+  registrationNumber: string;
+  bibNumber: string | null;
+  category: { id: string; distance: string; title: string; startTime: string; cutoffMinutes: number };
+  /** The location of the race this entry is for (null until the organisers set it). */
+  location: (ApiRaceLocation & { checkInRadiusM: number }) | null;
+  window: ApiCheckInWindow;
+  arrival: { arrivedAt: string; method: "GPS" | "STAFF"; distanceM: number | null } | null;
+}
+
+export interface ApiRaceDayMine {
+  raceDate: string;
+  races: ApiRaceDayRace[];
+}
+
+export type ApiRaceDayCheckInResult =
+  | { status: "ARRIVED"; distanceM: number; arrivedAt: string }
+  | { status: "ALREADY"; arrivedAt: string }
+  | { status: "TOO_FAR"; distanceM: number; radiusM: number }
+  | { status: "IMPRECISE"; accuracyM: number };
+
+export type ApiArrivalFilter = "all" | "arrived" | "missing";
+
+export interface ApiArrivalRunner {
+  registrationId: string;
+  registrationNumber: string;
+  bibNumber: string | null;
+  name: string;
+  email: string;
+  phone: string | null;
+  category: { id: string; distance: string; title: string };
+  arrival: {
+    id: string;
+    method: "GPS" | "STAFF";
+    arrivedAt: string;
+    distanceM: number | null;
+    accuracyM: number | null;
+    markedBy: string | null;
+    note: string | null;
+  } | null;
+}
+
+export interface ApiArrivalList {
+  raceDate: string;
+  page: number;
+  pageSize: number;
+  total: number;
+  summary: {
+    categoryId: string;
+    distance: string;
+    title: string;
+    location: ApiRaceLocation | null;
+    window: ApiCheckInWindow;
+    paid: number;
+    arrived: number;
+  }[];
+  runners: ApiArrivalRunner[];
 }

@@ -38,6 +38,13 @@ export default async function ChooseRacePage({ searchParams }: { searchParams?: 
   const existingRegs = load.kind === "ok" ? (load.data.registrations ?? [load.data]) : [];
   const registeredCategoryIds = existingRegs.map((r) => r.raceCategory?.id).filter((id): id is string => Boolean(id));
   const registeredDistances = existingRegs.map((r) => r.distance).filter(Boolean);
+  const registeredEntries = existingRegs.map((r) => ({
+    categoryId: r.raceCategory?.id ?? "",
+    distance: r.distance,
+    registrationNumber: r.registrationNumber,
+    kitCollected: Boolean(r.kitCollectedAt),
+    hasResult: Boolean(r.result),
+  }));
 
   const [{ ok, categories }, appeals] = await Promise.all([loadRaceCategories(), getMyRunnerLateAppeals()]);
 
@@ -56,6 +63,7 @@ export default async function ChooseRacePage({ searchParams }: { searchParams?: 
           initialAppeals={appeals}
           registeredCategoryIds={registeredCategoryIds}
           registeredDistances={registeredDistances}
+          registeredEntries={registeredEntries}
           initialDistance={distance}
         />
       ) : (

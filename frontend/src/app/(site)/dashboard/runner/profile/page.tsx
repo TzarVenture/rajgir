@@ -53,7 +53,6 @@ export default async function RunnerProfilePage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="brand">{raceChosen ? `${r.distance} ${r.raceTitle}` : "Race not chosen yet"}</Badge>
           {raceChosen ? (
             <Badge tone="success">
               <LuBadgeCheck className="h-3.5 w-3.5" aria-hidden /> Registered Runner
@@ -90,7 +89,6 @@ export default async function RunnerProfilePage() {
           gender: r.gender,
         }}
         readOnly={limited}
-        revokeRegistration={raceChosen ? r.registrationNumber : undefined}
       />
     </div>
   );
