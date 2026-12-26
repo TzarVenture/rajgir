@@ -748,9 +748,22 @@ model VendorProfile {
   complianceNote        String?   @map("compliance_note") @db.VarChar(300)
   status                String    @default("pending") @db.VarChar(24) // pending, approved, stall_allocated, rejected
   submittedAt           DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  /// What the vendor will sell: DRAFT (being written), SUBMITTED (waiting for the organisers), APPROVED (may pay for a
+  /// stall), CHANGES_REQUESTED, REJECTED. Any edit to an approved list sends it back to DRAFT.
+  productsStatus        String    @default("DRAFT") @map("products_status") @db.VarChar(24)
+  productsSubmittedAt   DateTime? @map("products_submitted_at") @db.Timestamptz(6)
+  productsReviewedAt    DateTime? @map("products_reviewed_at") @db.Timestamptz(6)
+  productsReviewedBy    String?   @map("products_reviewed_by") @db.VarChar(255)
+  productsReviewNote    String?   @map("products_review_note") @db.VarChar(500)
+  /// Version stamp of the product list (any product change or submit moves it); the organisers' review must match it.
+  productsUpdatedAt     DateTime  @default(now()) @map("products_updated_at") @db.Timestamptz(6)
+  staffLastReadAt       DateTime? @map("staff_last_read_at") @db.Timestamptz(6)
+  vendorLastReadAt      DateTime? @map("vendor_last_read_at") @db.Timestamptz(6)
 
   expoStall   ExpoStall?
   stallOrders VendorStallOrder[]
+  products    VendorProduct[]
+  messages    VendorMessage[]
 
   @@map("vendor_profiles")
 }
@@ -771,6 +784,11 @@ model ExpoStall {
   /// Short checkout hold so two vendors cannot pay for the same stall at once (not a foreign key: holds expire).
   heldByVendorId  String?        @map("held_by_vendor_id") @db.Uuid
   heldUntil       DateTime?      @map("held_until") @db.Timestamptz(6)
+  /// Why it is held: CHECKOUT (paying now), REVIEW (reserved while the products are reviewed), PAY (products
+  /// approved, waiting for payment).
+  holdKind        String?        @map("hold_kind") @db.VarChar(16)
+  /// Electricity add-on (₹, incl. GST) charged at checkout to vendors who need power. Null: no power point here.
+  powerFee        Int?           @default(0) @map("power_fee")
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -795,6 +813,8 @@ model VendorStallOrder {
   providerOrderId   String    @unique @map("provider_order_id") @db.VarChar(64)
   receipt           String    @unique @db.VarChar(64)
   amountPaise       Int       @map("amount_paise")
+  /// The electricity share of amountPaise (0 when the vendor needs no power).
+  powerFeePaise     Int       @default(0) @map("power_fee_paise")
   currency          String    @default("INR") @db.VarChar(3)
   status            String    @default("CREATED") @db.VarChar(16) // CREATED, PAID, REFUND_DUE, REFUNDED
   providerPaymentId String?   @unique @map("provider_payment_id") @db.VarChar(64)
@@ -812,6 +832,44 @@ model VendorStallOrder {
   @@index([stallId])
   @@index([status])
   @@map("vendor_stall_orders")
+}
+
+/// One item a vendor will sell at the expo. The organisers approve or reject each item.
+model VendorProduct {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vendorId    String        @map("vendor_id") @db.Uuid
+  vendor      VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  name        String        @db.VarChar(120)
+  description String        @db.VarChar(600)
+  /// FOOD, DRINK, PACKAGED_FOOD, APPAREL, GEAR, HANDMADE, SERVICE, OTHER
+  kind        String        @db.VarChar(24)
+  priceMin    Int?          @map("price_min")
+  priceMax    Int?          @map("price_max")
+  /// PENDING, APPROVED, REJECTED
+  status      String        @default("PENDING") @db.VarChar(16)
+  reviewNote  String?       @map("review_note") @db.VarChar(300)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([vendorId])
+  @@map("vendor_products")
+}
+
+/// The conversation between a vendor and the expo desk. internal = staff-only note; SYSTEM lines record changes.
+model VendorMessage {
+  id         String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vendorId   String        @map("vendor_id") @db.Uuid
+  vendor     VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  authorId   String?       @map("author_id") @db.Uuid
+  /// VENDOR, STAFF, SYSTEM
+  authorRole String        @map("author_role") @db.VarChar(16)
+  authorName String?       @map("author_name") @db.VarChar(128)
+  body       String        @db.VarChar(2000)
+  internal   Boolean       @default(false)
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([vendorId, createdAt])
+  @@map("vendor_messages")
 }
 
 model TourismProfile {

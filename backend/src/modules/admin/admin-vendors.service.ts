@@ -5,7 +5,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { StorageService } from '../storage/storage.service';
 import { IDENTITY_SELECT } from '../users/users.service';
 import { gstShareOfInclusive } from '../../common/constants/payments';
-import { STALL_ORDER_STATUS } from '../../common/constants/vendors';
+import { STALL_HOLD_KIND, STALL_ORDER_STATUS, categoryAllowed } from '../../common/constants/vendors';
 import { releaseVendorStall, stallMirror } from '../registrations/vendor-stalls.util';
 import { AdminActor, AdminService } from './admin.service';
 import {
@@ -14,8 +14,10 @@ import {
   MarkRefundedDto,
   ReleaseExpoStallsDto,
   UnassignStallDto,
+  UpdateExpoStallDto,
   VendorComplianceDto,
 } from './dto/admin-vendors.dto';
+import { logVendorEvent } from '../registrations/vendor-ops.service';
 
 const VENDOR_SUMMARY = { id: true, businessName: true, stallCategory: true, categoryOther: true, user: { select: IDENTITY_SELECT } } as const;
 
@@ -87,6 +89,7 @@ export class AdminVendorsService {
             allocatedAt: stall.vendorId === vendor.id ? stall.allocatedAt ?? now : now,
             heldByVendorId: null,
             heldUntil: null,
+            holdKind: null,
             ...(moveInSlot ? { moveInSlot } : {}),
           },
         });
@@ -171,7 +174,99 @@ export class AdminVendorsService {
       include: { vendor: { select: VENDOR_SUMMARY } },
     });
     const now = new Date();
-    return stalls.map((s) => ({ ...s, inCheckout: !s.vendorId && !!s.heldUntil && s.heldUntil > now }));
+    const live = (s: { vendorId: string | null; heldUntil: Date | null }) => !s.vendorId && !!s.heldUntil && s.heldUntil > now;
+    // Who is holding each free stall (a hold is not a foreign key, so look the vendors up).
+    const holderIds = [...new Set(stalls.filter(live).map((s) => s.heldByVendorId).filter((id): id is string => !!id))];
+    const holders = holderIds.length
+      ? await this.prisma.vendorProfile.findMany({ where: { id: { in: holderIds } }, select: { id: true, businessName: true, productsStatus: true } })
+      : [];
+    return stalls.map((s) => {
+      const held = live(s);
+      const kind = held ? s.holdKind ?? STALL_HOLD_KIND.CHECKOUT : null;
+      return {
+        ...s,
+        inCheckout: held && kind === STALL_HOLD_KIND.CHECKOUT,
+        holdState: kind,
+        heldBy: held ? holders.find((h) => h.id === s.heldByVendorId) ?? null : null,
+      };
+    });
+  }
+
+  /**
+   * Edits one stall. Number, zone, size, category, rate and power charge change only while no vendor owns it, and
+   * the rate not while a vendor is in checkout for it. Move-in time and notes can always change (the owner is told).
+   * A vendor holding the stall for review or payment is told about a new price; one whose category no longer fits
+   * loses the hold. Refused if the stall changed after the editor opened it.
+   */
+  async updateExpoStall(id: string, dto: UpdateExpoStallDto, actor: AdminActor) {
+    const stall = await this.prisma.expoStall.findUnique({ where: { id }, include: { vendor: { select: { id: true, userId: true, businessName: true } } } });
+    if (!stall) throw new NotFoundException('Expo stall not found');
+    if (dto.version && stall.updatedAt.toISOString() !== dto.version) {
+      throw new ConflictException('This stall was changed by someone else after you opened it. Reload to see the latest version.');
+    }
+
+    const next = {
+      stallNumber: dto.stallNumber !== undefined ? dto.stallNumber.trim() : stall.stallNumber,
+      expoZone: dto.expoZone !== undefined ? dto.expoZone.trim() : stall.expoZone,
+      stallSize: dto.stallSize ?? stall.stallSize,
+      allowedCategory: dto.allowedCategory !== undefined ? dto.allowedCategory?.trim() || null : stall.allowedCategory,
+      fee: dto.fee ?? stall.fee,
+      powerFee: dto.powerFee !== undefined ? dto.powerFee : stall.powerFee,
+      moveInSlot: dto.moveInSlot !== undefined ? dto.moveInSlot?.trim() || null : stall.moveInSlot,
+      notes: dto.notes !== undefined ? dto.notes?.trim() || null : stall.notes,
+    };
+    const changed = (Object.keys(next) as Array<keyof typeof next>).filter((k) => next[k] !== stall[k]);
+    if (changed.length === 0) return stall;
+    const locked = changed.filter((k) => k !== 'moveInSlot' && k !== 'notes');
+    if (stall.vendorId && locked.length) {
+      throw new ConflictException(`Stall ${stall.stallNumber} belongs to ${stall.vendor?.businessName ?? 'a vendor'}. Only the move-in time and notes can change; unassign it first to change the rest.`);
+    }
+    const held = !stall.vendorId && !!stall.heldByVendorId && this.activeHold(stall);
+    const priceChanged = changed.includes('fee') || changed.includes('powerFee');
+    if (held && (stall.holdKind ?? STALL_HOLD_KIND.CHECKOUT) === STALL_HOLD_KIND.CHECKOUT && priceChanged) {
+      throw new ConflictException(`A vendor is paying for stall ${stall.stallNumber} right now. Try again in a few minutes.`);
+    }
+    if (changed.includes('stallNumber')) {
+      const clash = await this.prisma.expoStall.findUnique({ where: { stallNumber: next.stallNumber } });
+      if (clash && clash.id !== stall.id) throw new ConflictException(`Stall number ${next.stallNumber} is already in the inventory.`);
+    }
+
+    // Does the vendor holding it still fit the category?
+    let holder: { id: string; userId: string; businessName: string; stallCategory: string } | null = null;
+    if (held) holder = await this.prisma.vendorProfile.findUnique({ where: { id: stall.heldByVendorId! }, select: { id: true, userId: true, businessName: true, stallCategory: true } });
+    const dropHold = !!holder && !categoryAllowed(next.allowedCategory, holder.stallCategory);
+
+    const saved = await this.prisma.expoStall.updateMany({
+      where: { id, updatedAt: stall.updatedAt },
+      data: { ...next, ...(dropHold ? { heldByVendorId: null, heldUntil: null, holdKind: null } : {}) },
+    });
+    if (saved.count === 0) throw new ConflictException('This stall was changed by someone else after you opened it. Reload to see the latest version.');
+    if (stall.vendor && changed.includes('moveInSlot')) {
+      await this.prisma.vendorProfile.update({ where: { id: stall.vendor.id }, data: { moveInSlot: next.moveInSlot } });
+    }
+
+    const summary = changed.map((k) => `${k}: ${stall[k] ?? '—'} → ${next[k] ?? '—'}`).join('; ');
+    await this.admin.recordAuditLog(actor, 'UPDATE_EXPO_STALL', 'EXPO_STALL', `Stall ${stall.stallNumber}: ${summary}`, id);
+
+    const notices: Promise<unknown>[] = [];
+    if (stall.vendor && (changed.includes('moveInSlot') || changed.includes('notes'))) {
+      const line = `Stall ${next.stallNumber} details updated by the organisers${changed.includes('moveInSlot') ? ` — move-in: ${next.moveInSlot ?? 'to be announced'}` : ''}.`;
+      notices.push(logVendorEvent(this.prisma, stall.vendor.id, line));
+      if (this.notifications) {
+        notices.push(this.notifications.notifyUser({ userId: stall.vendor.userId, category: 'APPROVAL', title: `Stall ${next.stallNumber} updated`, message: line, href: '/dashboard/vendor/stall' }));
+      }
+    }
+    if (holder && (priceChanged || dropHold)) {
+      const line = dropHold
+        ? `Stall ${next.stallNumber} is now reserved for "${next.allowedCategory}" vendors, so it is no longer held for you. Please pick another stall.`
+        : `The price of stall ${next.stallNumber} you are holding changed to ₹${next.fee.toLocaleString('en-IN')}${next.powerFee == null ? ' (no power point)' : next.powerFee ? ` + ₹${next.powerFee.toLocaleString('en-IN')} for power` : ''}.`;
+      notices.push(logVendorEvent(this.prisma, holder.id, line));
+      if (this.notifications) {
+        notices.push(this.notifications.notifyUser({ userId: holder.userId, category: 'APPROVAL', title: `Stall ${next.stallNumber} changed`, message: line, href: '/dashboard/vendor/stalls' }));
+      }
+    }
+    await Promise.all(notices);
+    return this.prisma.expoStall.findUnique({ where: { id } });
   }
 
   /** Adds stall numbers to the inventory for vendors to buy (numbers already in the inventory are skipped). */
@@ -195,6 +290,7 @@ export class AdminVendorsService {
           fee: dto.fee,
           moveInSlot: dto.moveInSlot?.trim() || null,
           notes: dto.notes?.trim() || null,
+          powerFee: dto.powerFee === undefined ? 0 : dto.powerFee,
           status: 'AVAILABLE',
         })),
         skipDuplicates: true,

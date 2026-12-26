@@ -7,7 +7,7 @@ import { LuCheck, LuCreditCard, LuMapPin, LuStore } from "react-icons/lu";
 import { confirmVendorStallPayment, startVendorStallPayment } from "@/app/actions/payments";
 import type { ApiExpoStall, ApiVendorStallsResponse } from "@/lib/api";
 import { buildCheckoutOptions } from "@/lib/payments";
-import { vendorCategoryLabel } from "@/lib/vendors";
+import { PRODUCT_LIST_STATUS_LABEL, STALL_HOLD_LABEL, vendorCategoryLabel } from "@/lib/vendors";
 import { Badge, Button, ChoiceChip, Notice } from "@/components/ui";
 
 const CHECKOUT_SRC = "https://checkout.razorpay.com/v1/checkout.js";
@@ -45,6 +45,10 @@ export function VendorStallMarketplace({ data }: { data: ApiVendorStallsResponse
 
   const { vendorStatus, allocatedStall, availableStalls, vendor } = data;
   const fssaiMissing = Boolean(vendor?.isFood && !vendor.fssaiNumber);
+  // Payment opens once the organisers approve the product list (older API responses without the field are not blocked).
+  const productsStatus = vendor?.productsStatus;
+  const productsBlocked = productsStatus !== undefined && productsStatus !== "APPROVED";
+  const needsPower = Boolean(vendor?.electricPowerRequired);
 
   const shown = useMemo(
     () =>
@@ -170,6 +174,16 @@ export function VendorStallMarketplace({ data }: { data: ApiVendorStallsResponse
           {notice.text}
         </Notice>
       ) : null}
+      {productsBlocked ? (
+        <Notice tone={productsStatus === "SUBMITTED" ? "info" : "warning"} title={productsStatus === "SUBMITTED" ? "Your product list is being reviewed" : "Get your product list approved first"}>
+          {productsStatus === "SUBMITTED"
+            ? "You can pay for a stall as soon as the organisers approve your list. Want to keep a stall meanwhile? Reserve it from My products."
+            : `Product list: ${PRODUCT_LIST_STATUS_LABEL[productsStatus ?? "DRAFT"] ?? productsStatus}. Tell the organisers what you will sell and send the list for review; you can reserve a stall at the same time.`}{" "}
+          <Link href="/dashboard/vendor/products" className="font-semibold underline">
+            Open My products
+          </Link>
+        </Notice>
+      ) : null}
       {fssaiMissing ? (
         <Notice tone="warning" title="FSSAI number needed first">
           Food and drink vendors must add their 14-digit FSSAI number before booking.{" "}
@@ -201,7 +215,9 @@ export function VendorStallMarketplace({ data }: { data: ApiVendorStallsResponse
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map((stall) => {
             const isPaying = activeStallId === stall.id;
-            const blocked = stall.eligible === false || fssaiMissing;
+            const noPower = needsPower && stall.powerAvailable === false;
+            const blocked = stall.eligible === false || fssaiMissing || productsBlocked || noPower;
+            const total = stall.total ?? stall.fee;
             return (
               <div key={stall.id} className="flex flex-col justify-between rounded-2xl border border-charcoal-200 bg-white p-5 shadow-sm">
                 <div>
@@ -215,7 +231,13 @@ export function VendorStallMarketplace({ data }: { data: ApiVendorStallsResponse
                         <p className="text-xs font-medium text-charcoal-500">{stall.stallSize}</p>
                       </div>
                     </div>
-                    {stall.eligible === false ? <Badge tone="neutral">Other category</Badge> : stall.heldByMe ? <Badge tone="warning">Held for you</Badge> : <Badge tone="success">Available</Badge>}
+                    {stall.eligible === false ? (
+                      <Badge tone="neutral">Other category</Badge>
+                    ) : stall.heldByMe ? (
+                      <Badge tone="warning">{stall.holdKind && stall.holdKind !== "CHECKOUT" ? STALL_HOLD_LABEL[stall.holdKind] : "Held for you"}</Badge>
+                    ) : (
+                      <Badge tone="success">Available</Badge>
+                    )}
                   </div>
 
                   <div className="mt-4 space-y-1.5 text-xs text-charcoal-600">
@@ -226,14 +248,21 @@ export function VendorStallMarketplace({ data }: { data: ApiVendorStallsResponse
                     <p>{stall.allowedCategory ? `Reserved for: ${vendorCategoryLabel(stall.allowedCategory)}` : "Open to all vendor categories"}</p>
                     {stall.matchesRequestedSize ? <p className="font-medium text-emerald-700">Matches your requested size</p> : null}
                     {stall.moveInSlot ? <p>Move-in: {stall.moveInSlot}</p> : null}
+                    <p className={noPower ? "font-medium text-red-700" : undefined}>
+                      {stall.powerAvailable === false
+                        ? "No power point at this stall"
+                        : stall.powerFee
+                          ? `Power point: ₹${stall.powerFee.toLocaleString("en-IN")}${needsPower ? " (added for you)" : " if you need it"}`
+                          : "Power point included"}
+                    </p>
                     {stall.notes ? <p className="text-charcoal-500">{stall.notes}</p> : null}
                   </div>
                 </div>
 
                 <div className="mt-5 flex items-center justify-between gap-3 border-t border-charcoal-100 pt-4">
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-500">Stall fee (incl. GST)</p>
-                    <p className="text-lg font-extrabold text-charcoal-900">₹{stall.fee.toLocaleString("en-IN")}</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-500">{total !== stall.fee ? "Stall + power (incl. GST)" : "Stall fee (incl. GST)"}</p>
+                    <p className="text-lg font-extrabold text-charcoal-900">₹{total.toLocaleString("en-IN")}</p>
                   </div>
                   <Button
                     type="button"
@@ -241,7 +270,15 @@ export function VendorStallMarketplace({ data }: { data: ApiVendorStallsResponse
                     variant="primary"
                     icon={LuCreditCard}
                     disabled={activeStallId !== null || blocked}
-                    title={stall.eligible === false ? "This stall is reserved for another category" : undefined}
+                    title={
+                      stall.eligible === false
+                        ? "This stall is reserved for another category"
+                        : productsBlocked
+                          ? "Your product list must be approved first"
+                          : noPower
+                            ? "This stall has no power point"
+                            : undefined
+                    }
                     onClick={() => acquire(stall)}
                   >
                     {isPaying ? "Opening..." : "Pay & Book"}

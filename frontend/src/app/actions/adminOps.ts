@@ -152,6 +152,7 @@ export async function adminReleaseExpoStallsAction(payload: {
   stallSize: string;
   allowedCategory?: string | null;
   fee: number;
+  powerFee?: number | null;
   moveInSlot?: string | null;
   notes?: string | null;
 }): Promise<ActionResult> {

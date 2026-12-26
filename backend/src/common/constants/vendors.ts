@@ -64,3 +64,30 @@ export function categoryAllowed(allowedCategory: string | null | undefined, vend
   const allowed = (allowedCategory ?? '').trim();
   return !allowed || allowed.toLowerCase() === (vendorCategory ?? '').trim().toLowerCase();
 }
+
+// ------------------------------------------------------------------ products, review and messages
+
+/** What a vendor can list. The frontend keeps the same list (frontend/src/lib/vendors.ts). */
+export const VENDOR_PRODUCT_KINDS = ['FOOD', 'DRINK', 'PACKAGED_FOOD', 'APPAREL', 'GEAR', 'HANDMADE', 'SERVICE', 'OTHER'] as const;
+export type VendorProductKind = (typeof VENDOR_PRODUCT_KINDS)[number];
+/** Kinds that are food or drink: the vendor needs an FSSAI number to sell them. */
+export const FOOD_PRODUCT_KINDS: readonly string[] = ['FOOD', 'DRINK', 'PACKAGED_FOOD'];
+
+export const PRODUCT_LIST_STATUS = {
+  DRAFT: 'DRAFT',
+  SUBMITTED: 'SUBMITTED',
+  APPROVED: 'APPROVED',
+  CHANGES_REQUESTED: 'CHANGES_REQUESTED',
+  REJECTED: 'REJECTED',
+} as const;
+
+export const PRODUCT_STATUS = { PENDING: 'PENDING', APPROVED: 'APPROVED', REJECTED: 'REJECTED' } as const;
+
+export const MAX_VENDOR_PRODUCTS = 40;
+
+/** Why a stall is held for a vendor. */
+export const STALL_HOLD_KIND = { CHECKOUT: 'CHECKOUT', REVIEW: 'REVIEW', PAY: 'PAY' } as const;
+/** A stall picked with the product list stays reserved this long while the organisers review it. */
+export const STALL_REVIEW_HOLD_HOURS = 72;
+/** After the list is approved, the reserved stall is kept this long for the vendor to pay. */
+export const STALL_PAY_HOLD_HOURS = 48;

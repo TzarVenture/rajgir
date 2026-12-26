@@ -7,6 +7,7 @@ import { sendSponsorMessageAction, staffSponsorMessageAction } from "@/app/actio
 import { Badge, Button, Checkbox, Notice, Textarea } from "@/components/ui";
 import type { ApiSponsorMessage } from "@/lib/api";
 import { TOPIC_LABEL, when } from "./labels";
+import { useSponsorLive } from "./useSponsorLive";
 
 /**
  * The conversation between a sponsor and the organisers, with a SYSTEM line for every decision, payment and change.
@@ -20,6 +21,8 @@ export function DealMessages({ messages, viewer, sponsorId }: { messages: ApiSpo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
+
+  useSponsorLive(() => router.refresh());
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });

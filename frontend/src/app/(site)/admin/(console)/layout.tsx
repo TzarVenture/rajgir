@@ -18,6 +18,7 @@ const SIDEBAR_BADGES: Record<string, keyof ApiAdminSidebarCounts> = {
   "/admin/schools": "schools",
   "/admin/corporates": "corporates",
   "/admin/sponsors": "sponsors",
+  "/admin/sponsor-deals": "sponsorDeals",
   "/admin/vendors": "vendors",
   "/admin/tourism": "tourism",
   "/admin/bookings": "bookings",

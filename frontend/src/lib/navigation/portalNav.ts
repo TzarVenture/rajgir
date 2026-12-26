@@ -208,10 +208,12 @@ export function portalNavForRole(role: string): PortalNav {
             label: "Expo",
             items: [
               { href: "/dashboard/vendor", label: "Overview", icon: "overview" },
+              { href: "/dashboard/vendor/products", label: "My products", icon: "registration" },
               { href: "/dashboard/vendor/stalls", label: "Book a stall", icon: "stall" },
               { href: "/dashboard/vendor/stall", label: "My stall and move-in", icon: "flag" },
               { href: "/dashboard/vendor/compliance", label: "Food-safety compliance", icon: "checklist" },
               { href: "/dashboard/vendor/payments", label: "Payments and receipts", icon: "invoice" },
+              { href: "/dashboard/vendor/messages", label: "Messages", icon: "messages" },
               MY_BOOKINGS,
               MY_PAYMENTS,
             ],
