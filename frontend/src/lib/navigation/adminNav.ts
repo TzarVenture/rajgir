@@ -48,11 +48,11 @@ export const ADMIN_NAV: DashNavItem[] = [
     ["registrations", "Runners", "registration", "Registrations, edits, bibs, kit check-ins and late-entry appeals."],
     ["influencers", "Influencers", "camera", "Creator applications, campaigns, promo codes and payouts."],
   ]),
-  // One page per volunteer job: the people (decisions, shifts, messages), today's roster, and the stations.
+  // One unified Volunteers link in the sidebar; People, Stations & Staffing, and Race-day Roster are tabs inside.
   ...group("Volunteers")([
-    ["volunteers", "Volunteers", "heart", "Approve volunteers, give shifts per station and race, message them and fix attendance."],
-    ["volunteer-roster", "Race-day Roster", "checklist", "Who should be where today: arrived, on break, late or no-show; message a group."],
-    ["volunteer-stations", "Volunteer Stations", "map", "Water points, marshal points and venue desks, with places needed and taken per race."],
+    ["volunteers", "Volunteers", "heart", "Approve volunteers, staff stations with dropdowns, and track race-day attendance."],
+    ["volunteer-roster", "Race-day Roster", "checklist", "Who should be where today: arrived, on break, late or no-show; message a group.", true],
+    ["volunteer-stations", "Volunteer Stations", "map", "Water points, marshal points and venue desks, with places needed and taken per race.", true],
   ]),
   ...group("Groups")([
     ["teams", "Teams", "users", "Running club accounts and 50+ runner quota appeals."],

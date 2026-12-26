@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { DashboardHeading } from "@/components/dashboard/DashboardParts";
 import { AdminRoster } from "@/components/volunteerOps/AdminRoster";
+import { AdminVolunteerTabs } from "@/components/volunteerOps/AdminVolunteerTabs";
 import { Notice } from "@/components/ui";
 import { api } from "@/lib/api";
 import { authContext, requireUser } from "@/lib/auth/session";
@@ -30,11 +31,12 @@ export default async function VolunteerRosterPage({ searchParams }: { searchPara
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <DashboardHeading
-        title="Race-day Roster"
-        subtitle="Who should be where today: arrived, on a break, late or not shown. Check people in or out and message a station, race or role."
+        title="Volunteers"
+        subtitle="Track race-day check-ins, breaks, late arrivals, and send announcements by station."
       />
+      <AdminVolunteerTabs active="roster" />
       {res.success && res.data ? (
         <AdminRoster data={res.data} now={nowMs()} />
       ) : (

@@ -58,6 +58,8 @@ export class VendorPortalService {
         fssaiNumber: vendor.fssaiNumber,
         hasFssaiDocument: Boolean(vendor.fssaiDocKey),
         complianceVerifiedAt: vendor.complianceVerifiedAt,
+        electricPowerRequired: vendor.electricPowerRequired,
+        productsStatus: vendor.productsStatus,
       },
       allocatedStall: vendor.expoStall,
       availableStalls: available.map((s) => ({
@@ -65,6 +67,9 @@ export class VendorPortalService {
         eligible: categoryAllowed(s.allowedCategory, vendor.stallCategory),
         matchesRequestedSize: s.stallSize === vendor.stallSize,
         heldByMe: s.heldByVendorId === vendor.id && !!s.heldUntil && s.heldUntil > now,
+        // What this vendor would pay: the stall fee, plus the power charge if they need electricity.
+        powerAvailable: s.powerFee != null,
+        total: s.fee + (vendor.electricPowerRequired ? s.powerFee ?? 0 : 0),
       })),
     };
   }
@@ -86,6 +91,7 @@ export class VendorPortalService {
         expoZone: o.stall?.expoZone ?? null,
         stallSize: o.stall?.stallSize ?? null,
         amount,
+        powerFee: Math.round(o.powerFeePaise / 100),
         gstAmount: gstShareOfInclusive(amount),
         currency: o.currency,
         status: o.status,

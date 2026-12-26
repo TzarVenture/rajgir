@@ -37,6 +37,7 @@ import {
   type RevenueSource,
 } from './payment-analytics';
 import { releaseVendorStall } from '../registrations/vendor-stalls.util';
+import { unreadVendorMessages } from '../registrations/vendor-ops.service';
 import { cancelTourismBookingsForDeletedAccount } from '../tourism/tourism.util';
 import { logSponsorEvent } from '../sponsors/sponsors.rules';
 import { publicFileUrl } from '../storage/public-url';
@@ -544,6 +545,7 @@ export class AdminService {
       corporateQuotas,
       sponsorProfiles,
       sponsorOffers,
+      sponsorDeals,
       vendors,
       tourismPartners,
       tourismPackages,
@@ -564,6 +566,15 @@ export class AdminService {
       this.prisma.corporateProfile.count({ where: pendingQuota }),
       this.prisma.sponsorProfile.count({ where: { status: 'pending' } }),
       this.prisma.sponsorOffer.count({ where: { status: { in: [...OPEN_SPONSOR_OFFER] } } }),
+      this.prisma.$queryRaw<Array<{ cnt: bigint }>>`
+        SELECT COUNT(*)::bigint AS cnt
+        FROM sponsor_messages sm
+        JOIN sponsor_profiles sp ON sp.id = sm.sponsor_id
+        WHERE sm.author_type = 'SPONSOR'
+          AND (sp.staff_last_read_at IS NULL OR sm.created_at > sp.staff_last_read_at)
+      `
+        .then((r) => Number(r[0]?.cnt ?? 0))
+        .catch(() => 0),
       this.prisma.vendorProfile.count({ where: { status: 'pending' } }),
       this.prisma.tourismProfile.count({ where: { status: 'pending' } }),
       this.prisma.tourismPackage.count({ where: { status: { in: ['DRAFT', 'PENDING'] } } }),
@@ -585,6 +596,7 @@ export class AdminService {
       schools: schoolProfiles + schoolQuotas,
       corporates: corporateProfiles + corporateQuotas,
       sponsors: sponsorProfiles + sponsorOffers,
+      sponsorDeals,
       vendors,
       tourism: tourismPartners + tourismPackages,
       bookings,
@@ -983,19 +995,24 @@ export class AdminService {
           user: { select: { ...IDENTITY_SELECT, status: true } },
           expoStall: { select: { id: true, stallNumber: true, expoZone: true, stallSize: true, fee: true, moveInSlot: true } },
           stallOrders: { where: { status: { in: ['PAID', 'REFUND_DUE'] } }, select: { id: true, status: true, amountPaise: true } },
+          products: { select: { status: true } },
         },
       }),
       this.prisma.tourismProfile.findMany({ orderBy: { submittedAt: 'desc' }, include: { user: { select: IDENTITY_SELECT }, _count: { select: { documents: true } } } }),
       this.prisma.teamProfile.findMany({ orderBy: { createdAt: 'desc' }, include: { user: { select: { ...IDENTITY_SELECT, status: true } } } }),
     ]);
 
+    const vendorUnread = await unreadVendorMessages(this.prisma);
     return {
       corporates: corporates.map((c) => ({ ...c, contact: identityOf(c.user) })),
       schools: schools.map((s) => ({ ...s, contact: identityOf(s.user) })),
       sponsors: sponsors.map((s) => ({ ...s, contact: identityOf(s.user) })),
       // The private document key never leaves the API; admins download the certificate through admin/vendors/:id/fssai-document.
-      vendors: vendors.map(({ fssaiDocKey, stallOrders, ...v }) => ({
+      vendors: vendors.map(({ fssaiDocKey, stallOrders, products, ...v }) => ({
         ...v,
+        productCount: products?.length ?? 0,
+        productsApproved: products?.filter((p) => p.status === 'APPROVED').length ?? 0,
+        unreadMessages: vendorUnread.get(v.id) ?? 0,
         hasFssaiDocument: Boolean(fssaiDocKey),
         accountStatus: v.user.status,
         paidStallOrders: stallOrders.filter((o) => o.status === 'PAID').length,
@@ -1134,7 +1151,7 @@ export class AdminService {
 
   async recordAuditLog(actor: AdminActor, action: string, targetType: string, summary: string, targetId?: string) {
     return this.prisma.auditLog.create({
-      data: { actorEmail: actor.email, actorRole: actor.role, action, targetType, targetId: targetId ?? null, summary: summary.slice(0, 500) },
+      data: { actorEmail: actor.email, actorRole: actor.role, action, targetType, targetId: targetId ?? null, summary: summary.slice(0, 400) },
     });
   }
 

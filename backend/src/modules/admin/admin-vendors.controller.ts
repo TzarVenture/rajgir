@@ -6,12 +6,15 @@ import { AuthContext, CurrentUser } from '../../common/decorators/current-user.d
 import { Roles } from '../../common/guards/roles.guard';
 import { AdminActor } from './admin.service';
 import { AdminVendorsService } from './admin-vendors.service';
+import { VendorOpsService } from '../registrations/vendor-ops.service';
+import { ReviewVendorProductsDto, StaffVendorMessageDto } from '../registrations/dto/vendor-ops.dto';
 import {
   AllocateVendorStallDto,
   ExpoStallStatusDto,
   MarkRefundedDto,
   ReleaseExpoStallsDto,
   UnassignStallDto,
+  UpdateExpoStallDto,
   VendorComplianceDto,
 } from './dto/admin-vendors.dto';
 
@@ -27,7 +30,29 @@ function actorOf(auth: AuthContext): AdminActor {
 @Roles(Role.SUPER_ADMIN)
 @Controller('admin')
 export class AdminVendorsController {
-  constructor(private readonly vendors: AdminVendorsService) {}
+  constructor(
+    private readonly vendors: AdminVendorsService,
+    private readonly ops: VendorOpsService,
+  ) {}
+
+  @Get('vendors/:id')
+  @ApiOperation({ summary: 'One vendor: profile, products, stall, payments and messages (marks their messages read)' })
+  vendor(@Param('id', uuid) id: string) {
+    return this.ops.adminVendor(id);
+  }
+
+  @Post('vendors/:id/products/review')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Approve a vendor's product list, ask for changes, or reject it (per item, with notes)" })
+  reviewProducts(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: ReviewVendorProductsDto) {
+    return this.ops.reviewProducts(id, body, actorOf(auth));
+  }
+
+  @Post('vendors/:id/messages')
+  @ApiOperation({ summary: 'Write to a vendor, or leave a staff-only note' })
+  message(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: StaffVendorMessageDto) {
+    return this.ops.staffPostMessage(id, body, actorOf(auth));
+  }
 
   @Patch('vendors/:id/stall')
   @HttpCode(HttpStatus.OK)
@@ -67,6 +92,13 @@ export class AdminVendorsController {
   @ApiOperation({ summary: 'Add stall numbers to the inventory for vendors to buy' })
   release(@CurrentUser() auth: AuthContext, @Body() body: ReleaseExpoStallsDto) {
     return this.vendors.releaseExpoStalls(body, actorOf(auth));
+  }
+
+  @Patch('stalls/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Edit a stall (number, zone, size, category, rate, power charge, move-in, notes)' })
+  update(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: UpdateExpoStallDto) {
+    return this.vendors.updateExpoStall(id, body, actorOf(auth));
   }
 
   @Patch('stalls/:id/status')

@@ -40,31 +40,28 @@ export function StatCard({
   const isLongText = typeof value === "string" && !isNumericValue;
 
   return (
-    <div className="flex h-full min-w-0 flex-col justify-between rounded-xl border border-[#e6e6eb] bg-white p-4 shadow-[0_1px_2px_rgba(20,20,26,0.04)] transition-colors hover:border-[#d3d3dc] sm:p-5">
-      <div className="flex items-center justify-between gap-3">
-        <p className="min-w-0 truncate text-[11px] font-semibold uppercase leading-4 tracking-[0.06em] text-[#6b7280]">
+    <div className="flex h-full min-w-0 items-start gap-3 rounded-xl border border-[#e6e6eb] bg-white px-3.5 py-3 shadow-[0_1px_2px_rgba(20,20,26,0.03)] transition-colors hover:border-[#d3d3dc]">
+      {Icon ? (
+        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#eeeef2] bg-[#f6f6f8] text-[#454552]">
+          <Icon className="h-4 w-4" aria-hidden />
+        </span>
+      ) : null}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[11px] font-semibold uppercase leading-4 tracking-[0.05em] text-[#6b7280]">
           {label}
         </p>
-        {Icon ? (
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#eeeef2] bg-[#f6f6f8] text-[#454552]">
-            <Icon className="h-4 w-4" aria-hidden />
-          </span>
-        ) : null}
-      </div>
-
-      <div className="mt-3 min-w-0">
         <p
           className={cn(
-            "min-w-0 break-words text-[#14141a]",
+            "mt-0.5 min-w-0 break-words text-[#14141a]",
             isLongText
-              ? "text-[15px] font-semibold leading-snug sm:text-base"
-              : "text-2xl font-bold leading-tight tracking-tight tabular-nums sm:text-[28px]",
+              ? "text-sm font-semibold leading-snug"
+              : "text-lg font-bold leading-snug tracking-tight tabular-nums sm:text-xl",
           )}
         >
           {value}
         </p>
         {delta ? <DeltaLine delta={delta} /> : null}
-        {hint ? <p className="mt-1.5 text-xs leading-4 text-[#767684]">{hint}</p> : null}
+        {hint ? <p className="mt-0.5 text-[11px] leading-4 text-[#767684]">{hint}</p> : null}
       </div>
     </div>
   );
