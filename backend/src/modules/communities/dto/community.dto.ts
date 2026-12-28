@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsLatitude, IsLongitude, IsObject, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { MAX_RADIUS_M, MIN_RADIUS_M } from '../training.rules';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
@@ -58,6 +59,23 @@ export class CommunityGroundDto {
   @IsString()
   @MaxLength(200, { message: 'The meeting point note can be at most 200 characters.' })
   meetingNote?: string | null;
+
+  @ApiPropertyOptional({ example: 25.0283, description: 'With longitude: where members must be to mark attendance.' })
+  @IsOptional()
+  @IsLatitude({ message: 'Latitude must be between -90 and 90.' })
+  latitude?: number | null;
+
+  @ApiPropertyOptional({ example: 85.4214 })
+  @IsOptional()
+  @IsLongitude({ message: 'Longitude must be between -180 and 180.' })
+  longitude?: number | null;
+
+  @ApiPropertyOptional({ example: 150, minimum: MIN_RADIUS_M, maximum: MAX_RADIUS_M })
+  @IsOptional()
+  @IsInt()
+  @Min(MIN_RADIUS_M, { message: `The check-in radius must be ${MIN_RADIUS_M} to ${MAX_RADIUS_M} m.` })
+  @Max(MAX_RADIUS_M, { message: `The check-in radius must be ${MIN_RADIUS_M} to ${MAX_RADIUS_M} m.` })
+  radiusM?: number | null;
 }
 
 export class CreateCommunityDto {

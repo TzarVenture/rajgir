@@ -67,6 +67,9 @@ export interface CommunityGroundView {
   mapUrl: string | null;
   schedule: string | null;
   meetingNote: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  radiusM: number;
 }
 
 export interface CommunityView {
@@ -191,7 +194,16 @@ const groundData = (g: CommunityGroundDto) => ({
   mapUrl: g.mapUrl || null,
   schedule: g.schedule || null,
   meetingNote: g.meetingNote || null,
+  // Left out means "keep what is there"; null clears the point.
+  ...(g.latitude === undefined ? {} : { latitude: g.latitude }),
+  ...(g.longitude === undefined ? {} : { longitude: g.longitude }),
+  ...(g.radiusM === undefined || g.radiusM === null ? {} : { radiusM: g.radiusM }),
 });
+
+/** A point needs both numbers. */
+const assertPoint = (g?: CommunityGroundDto) => {
+  if (g && (g.latitude == null) !== (g.longitude == null)) throw new BadRequestException('Give both the latitude and the longitude of the ground.');
+};
 
 /** Search matches a community by its name, club, city, or its ground's name or area. */
 const searchWhere = (term: string): Prisma.CommunityWhereInput => ({
@@ -208,7 +220,7 @@ const cardSelect = {
   visibility: true, maxMembers: true, adminsOnlyPost: true, frozenAt: true, frozenReason: true, createdAt: true,
   limitAppealStatus: true, limitAppealRequested: true, limitAppealReason: true, limitAppealSubmittedAt: true, limitAppealDecidedAt: true,
   channel: { select: { id: true } },
-  ground: { select: { id: true, name: true, area: true, mapUrl: true, schedule: true, meetingNote: true } },
+  ground: { select: { id: true, name: true, area: true, mapUrl: true, schedule: true, meetingNote: true, latitude: true, longitude: true, radiusM: true } },
   _count: { select: { members: true } },
 } satisfies Prisma.CommunitySelect;
 
@@ -258,7 +270,7 @@ export class CommunitiesService {
   ) {}
 
   /** The signed-in person, when their account may use chat and communities. */
-  private async actor(userId: string) {
+  async actor(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true, status: true } });
     if (!user || !canUseChat(user)) throw new ForbiddenException('Communities are not available for this account.');
     return user;
@@ -363,6 +375,7 @@ export class CommunitiesService {
     await this.organiser(userId);
     const orgName = await this.ownerOrganisation(userId);
     const visibility = dto.visibility ?? 'PUBLIC';
+    assertPoint(dto.ground);
 
     // Members are the owner's picks from their own roster. A private community takes no join requests, so it
     // must start with at least one of the organisation's runners.
@@ -579,7 +592,7 @@ export class CommunitiesService {
    * A live community I run, as owner or admin, with my role. NotFound for everyone else (members included), so it
    * never reveals more than the member view does.
    */
-  private async managedCommunity(userId: string, communityId: string) {
+  async managedCommunity(userId: string, communityId: string) {
     const community = await this.prisma.community.findFirst({
       where: { id: communityId, ...LIVE },
       select: { id: true, ownerId: true, name: true, visibility: true, adminsOnlyPost: true, frozenAt: true, maxMembers: true, channel: { select: { id: true } } },
@@ -769,6 +782,7 @@ export class CommunitiesService {
     await this.actor(userId);
     const community = await this.managedCommunity(userId, communityId);
     this.assertNotFrozen(community);
+    assertPoint(dto.ground);
     const ownerOnly = (dto.visibility !== undefined && dto.visibility !== community.visibility) || (dto.adminsOnlyPost !== undefined && dto.adminsOnlyPost !== community.adminsOnlyPost);
     if (ownerOnly && community.myRole !== 'OWNER') throw new ForbiddenException('Only the owner can change who can join or who can send messages.');
     const data: Prisma.CommunityUpdateInput = {};
