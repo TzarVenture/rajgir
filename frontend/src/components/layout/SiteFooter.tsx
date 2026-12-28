@@ -35,7 +35,7 @@ export default function SiteFooter() {
   const logoHref = user ? MEMBER_HOME : "/";
 
   return (
-    <footer className="w-full bg-[#111111] text-white">
+    <footer className="w-full bg-[#111111] text-white print:hidden">
       {showCta ? (
         <div className="border-b border-white/10">
           <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-5 px-6 py-10 md:flex-row md:items-center">

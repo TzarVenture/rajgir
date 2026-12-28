@@ -52,6 +52,7 @@ function runner(): DashNavItem[] {
     live("/dashboard/runner", "Overview", "overview", "Overview"),
     live("/dashboard/runner/race", "My Races & Payments", "registration", "My Race"),
     live("/dashboard/runner/bib", "Digital Bib Pass", "bib", "My Race"),
+    live("/dashboard/runner/check-in", "Race-day Check-in", "map", "My Race"),
     live("/dashboard/runner/splits", "Race Status & Results", "splits", "My Race"),
     live("/dashboard/runner/invoice", "Certificates & Invoice", "invoice", "My Race", "partial"),
     live("/dashboard/runner/training", "Training Plan", "training", "Training & Health", "partial"),

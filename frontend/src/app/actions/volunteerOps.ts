@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import {
   api,
+  type ApiAdminVolunteerList,
   type ApiAttendance,
   type ApiVolunteer,
   type ApiVolunteerMessage,
@@ -108,6 +109,28 @@ export async function staffVolunteerMessageAction(volunteerId: string, body: str
 export async function createVolunteerShiftAction(volunteerId: string, payload: ApiVolunteerShiftInput): Promise<ActionResult<ApiVolunteerShift>> {
   if (!id(volunteerId)) return bad("Unknown volunteer.");
   return call((ctx) => api.admin.createVolunteerShift(volunteerId, payload, ctx), "Could not create the shift.");
+}
+
+export async function searchVolunteersForStationAction(query: {
+  q?: string;
+  unassignedOnly?: boolean;
+  offset?: number;
+  limit?: number;
+}): Promise<ActionResult<ApiAdminVolunteerList>> {
+  const ctx = await authContext();
+  if (!ctx) return { success: false, error: SIGNED_OUT };
+  const res = await api.admin.volunteerList(
+    {
+      status: "approved",
+      q: query.q?.trim().slice(0, 80) || undefined,
+      view: query.unassignedOnly ? "unassigned" : undefined,
+      limit: Math.min(Math.max(query.limit ?? 50, 10), 100),
+      offset: Math.max(0, query.offset ?? 0),
+    },
+    ctx,
+  );
+  if (!res.success || !res.data) return { success: false, error: res.error ?? "Could not search volunteers." };
+  return { success: true, data: res.data };
 }
 
 export async function bulkVolunteerShiftsAction(

@@ -39,15 +39,20 @@ export const ADMIN_NAV: DashNavItem[] = [
     ["appeals/volunteer", "Volunteer Re-appeals", "heart", "Rejected volunteers asking to be reconsidered.", true],
     ["appeals/sponsor-offer", "Sponsor Offers", "handshake", "Sponsorship offers and appeals waiting for a decision.", true],
   ]),
+  // One page per race job: the categories (fees, dates and each race's Google Maps location), and race-day arrivals.
+  ...group("Races")([
+    ["events", "Race Categories", "flag", "Edit race categories: fees, capacity, images, dates and each race's Google Maps location."],
+    ["runner-arrivals", "Runner Arrivals", "check", "Who reached their race's start on race day (phone GPS or marked by staff), per race; mark or undo arrivals."],
+  ]),
   ...group("Participants")([
     ["registrations", "Runners", "registration", "Registrations, edits, bibs, kit check-ins and late-entry appeals."],
     ["influencers", "Influencers", "camera", "Creator applications, campaigns, promo codes and payouts."],
   ]),
-  // One page per volunteer job: the people (decisions, shifts, messages), today's roster, and the stations.
+  // One unified Volunteers link in the sidebar; People, Stations & Staffing, and Race-day Roster are tabs inside.
   ...group("Volunteers")([
-    ["volunteers", "Volunteers", "heart", "Approve volunteers, give shifts per station and race, message them and fix attendance."],
-    ["volunteer-roster", "Race-day Roster", "checklist", "Who should be where today: arrived, on break, late or no-show; message a group."],
-    ["volunteer-stations", "Volunteer Stations", "map", "Water points, marshal points and venue desks, with places needed and taken per race."],
+    ["volunteers", "Volunteers", "heart", "Approve volunteers, staff stations with dropdowns, and track race-day attendance."],
+    ["volunteer-roster", "Race-day Roster", "checklist", "Who should be where today: arrived, on break, late or no-show; message a group.", true],
+    ["volunteer-stations", "Volunteer Stations", "map", "Water points, marshal points and venue desks, with places needed and taken per race.", true],
   ]),
   ...group("Groups")([
     ["teams", "Teams", "users", "Running club accounts and 50+ runner quota appeals."],
@@ -71,7 +76,6 @@ export const ADMIN_NAV: DashNavItem[] = [
   ]),
   ...group("Partners & Commerce")([
     ["vendors", "Vendors", "store", "Approve vendors, check FSSAI compliance and allocate stalls."],
-    ["events", "Race Categories", "flag", "Edit race categories, fees, capacity, images and dates."],
     ["payments", "Payments", "payment", "Payments ledger: every transaction, manual entries and refund status."],
     // Retired from sidebar (kept accessible so existing links never 404).
     ["partners", "Partners & Groups", "handshake", "All sponsor, vendor, hotel, tourism, school and corporate applications.", true],

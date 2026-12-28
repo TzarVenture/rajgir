@@ -3,7 +3,7 @@ import { LuCircleCheck, LuCircleDashed, LuCircleAlert, LuReceipt, LuShieldCheck,
 import type { IconType } from "react-icons";
 import { loadVendorPortal } from "@/lib/vendorPortal";
 import { EVENT } from "@/lib/event";
-import { VENDOR_STATUS_LABEL, defaultMoveInLabel, isFoodVendor, vendorCategoryLabel } from "@/lib/vendors";
+import { PRODUCT_LIST_STATUS_LABEL, VENDOR_STATUS_LABEL, defaultMoveInLabel, isFoodVendor, vendorCategoryLabel } from "@/lib/vendors";
 import { DashboardHeading, DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
 import { ProgressBarCard, QuickActionsCard } from "@/components/dashboard/overview/OverviewWidgets";
 import { Badge, StatCard, buttonClasses } from "@/components/ui";
@@ -24,7 +24,7 @@ const STEP_TONE: Record<StepState, string> = {
 
 /** Vendor home: where the vendor stands, and the one next thing to do. Each step links to its own sidebar page. */
 export default async function VendorOverviewPage() {
-  const { dashboard: data, stalls, orders } = await loadVendorPortal({ stalls: true, orders: true });
+  const { dashboard: data, stalls, orders, products } = await loadVendorPortal({ stalls: true, orders: true, products: true });
   const p = data.profile;
   const status = String(p.status ?? "pending");
   const food = isFoodVendor(String(p.stallCategory ?? ""), String(p.stallSize ?? ""));
@@ -33,6 +33,9 @@ export default async function VendorOverviewPage() {
   const stall = stalls?.allocatedStall ?? null;
   const refundDue = (orders ?? []).filter((o) => o.status === "REFUND_DUE").length;
   const paid = (orders ?? []).filter((o) => o.status === "PAID");
+  const listStatus = products?.status ?? String(p.productsStatus ?? "DRAFT");
+  const listApproved = listStatus === "APPROVED";
+  const unread = products?.unreadMessages ?? 0;
 
   const steps: Array<{ title: string; detail: string; state: StepState; href?: string; cta?: string }> = [
     {
@@ -63,10 +66,31 @@ export default async function VendorOverviewPage() {
       cta: "Open compliance",
     },
     {
+      title: "Product list approved",
+      detail: listApproved
+        ? `${products?.products.filter((x) => x.status === "APPROVED").length ?? ""} product(s) approved by the organisers.`.trim()
+        : listStatus === "SUBMITTED"
+          ? "Sent. The organisers are reviewing what you will sell."
+          : listStatus === "CHANGES_REQUESTED"
+            ? `The organisers asked for changes${products?.reviewNote ? `: ${products.reviewNote}` : "."}`
+            : listStatus === "REJECTED"
+              ? "Not approved. Change the list and send it again, or message the expo desk."
+              : "List what you will sell and send it for review.",
+      state: listApproved ? "done" : listStatus === "REJECTED" ? "blocked" : "todo",
+      href: listApproved ? undefined : "/dashboard/vendor/products",
+      cta: "Open My products",
+    },
+    {
       title: "Stall booked",
-      detail: stall ? `Stall ${stall.stallNumber} in ${stall.expoZone}.` : status === "approved" ? "Pick a released stall and pay online to lock it." : "Opens once you are approved.",
-      state: stall ? "done" : status === "approved" ? "todo" : "skip",
-      href: stall ? "/dashboard/vendor/stall" : status === "approved" ? "/dashboard/vendor/stalls" : undefined,
+      detail: stall
+        ? `Stall ${stall.stallNumber} in ${stall.expoZone}.`
+        : status === "approved" && listApproved
+          ? "Pick a released stall and pay online to lock it."
+          : status === "approved"
+            ? "Opens once your product list is approved."
+            : "Opens once you are approved.",
+      state: stall ? "done" : status === "approved" && listApproved ? "todo" : "skip",
+      href: stall ? "/dashboard/vendor/stall" : status === "approved" && listApproved ? "/dashboard/vendor/stalls" : undefined,
       cta: stall ? "View my stall" : "Book a stall",
     },
     {
@@ -104,6 +128,20 @@ export default async function VendorOverviewPage() {
         }
       />
 
+      {unread > 0 ? (
+        <Link href="/dashboard/vendor/messages" className="block rounded-card border border-sky-300 bg-sky-50 p-4 text-sm text-sky-900 hover:bg-sky-100">
+          <strong>
+            {unread} new message{unread > 1 ? "s" : ""} from the expo desk.
+          </strong>{" "}
+          Open Messages to read and reply.
+        </Link>
+      ) : null}
+      {!listApproved && listStatus !== "SUBMITTED" ? (
+        <Link href="/dashboard/vendor/products" className="block rounded-card border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 hover:bg-amber-100">
+          <strong>Product list: {PRODUCT_LIST_STATUS_LABEL[listStatus] ?? listStatus}.</strong> The organisers approve what you will sell before you can pay for a stall.
+        </Link>
+      ) : null}
+
       {refundDue > 0 ? (
         <Link href="/dashboard/vendor/payments" className="block rounded-card border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 hover:bg-amber-100">
           <strong>{refundDue} payment{refundDue > 1 ? "s" : ""} will be refunded.</strong> See Payments &amp; Receipts for details.
@@ -131,11 +169,12 @@ export default async function VendorOverviewPage() {
         value={steps.filter((s) => s.state === "done" || s.state === "skip").length}
         max={Math.max(1, steps.length)}
         color="#137a45"
-        subtitle="Complete approval, compliance & stall booking before move-in"
+        subtitle="Complete approval, compliance, your product list & stall booking before move-in"
       />
 
       <QuickActionsCard
         actions={[
+          { label: "My Products", description: "List what you will sell & send it for review", href: "/dashboard/vendor/products" },
           { label: "Book a Stall", description: "Browse released stalls & pay online", href: "/dashboard/vendor/stalls" },
           { label: "My Stall & Move-In", description: "View assigned booth & schedule", href: "/dashboard/vendor/stall" },
           { label: "Food-Safety Compliance", description: "Manage FSSAI details & document", href: "/dashboard/vendor/compliance" },

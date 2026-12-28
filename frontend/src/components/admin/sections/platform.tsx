@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { LuArrowRight, LuPlus } from "react-icons/lu";
+import { LuArrowRight, LuPlus, LuUpload, LuX } from "react-icons/lu";
 import {
   adminCreatePaymentAction,
   adminCreateUserAction,
@@ -25,6 +25,8 @@ import type {
 } from "@/lib/api";
 import { Badge, Button, Checkbox, ChoiceChip, Field, Modal, Notice, Select, TextInput, Textarea } from "@/components/ui";
 import { formatIstDate, istInputToIso, isoToIstInput, registrationStateOf } from "@/lib/raceCategory";
+import { mapsDirectionsUrl } from "@/lib/raceVenues";
+import { EMPTY_RACE_LOCATION, RaceLocationFields, locationPoint, type RaceLocationForm } from "@/components/admin/raceDay/RaceLocationFields";
 import { AdminTable, EmptyRow, FormActions, Panel, PersonCell, StatusBadge, Toolbar, formatDateTime, formatINR, matches, td, useAdminAction } from "@/components/admin/shared";
 
 // ------------------------------------------------------------------------------------------------
@@ -50,8 +52,10 @@ type EventForm = {
   terrain: string;
   imageUrl: string;
   perks: [string, string, string];
+  /** Race location (start point): Google Maps link, coordinates, name, directions, check-in radius. */
+  location: RaceLocationForm;
 };
-const EMPTY_EVENT: EventForm = { distance: "", title: "", fee: "", minAge: "", startTime: "06:00", cutoffMinutes: "", capacity: "", isTimed: true, isActive: true, opensAt: "", closesAt: "", description: "", terrain: "", imageUrl: "", perks: ["", "", ""] };
+const EMPTY_EVENT: EventForm = { location: EMPTY_RACE_LOCATION, distance: "", title: "", fee: "", minAge: "", startTime: "06:00", cutoffMinutes: "", capacity: "", isTimed: true, isActive: true, opensAt: "", closesAt: "", description: "", terrain: "", imageUrl: "", perks: ["", "", ""] };
 
 /** Registration status of a category for staff: paused, then the registration window, then capacity. */
 function categoryStatus(ev: ApiEventCategoryConfig, left: number): { status: string; label: string } {
@@ -66,7 +70,39 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
   const { run, confirmRun, pending, showError } = useAdminAction();
   const [mode, setMode] = useState<"closed" | "add" | "edit">("closed");
   const [form, setForm] = useState<EventForm>(EMPTY_EVENT);
+  const [imageUploading, setImageUploading] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const set = (patch: Partial<EventForm>) => setForm((f) => ({ ...f, ...patch }));
+
+  const uploadCategoryImage = async (file: File) => {
+    setImageError(null);
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setImageError("Use a JPEG, PNG or WebP image.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setImageError("The image must be 5 MB or smaller.");
+      return;
+    }
+    setImageUploading(true);
+    try {
+      const body = new FormData();
+      body.set("file", file);
+      const res = await fetch("/api/admin/events/image", { method: "POST", body });
+      const json = (await res.json().catch(() => null)) as { imageUrl?: string; error?: string } | null;
+      if (!res.ok || !json?.imageUrl) {
+        setImageError(json?.error ?? "The image could not be uploaded.");
+        return;
+      }
+      set({ imageUrl: json.imageUrl });
+    } catch {
+      setImageError("The image could not be uploaded.");
+    } finally {
+      setImageUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,6 +115,17 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
     const registrationClosesAt = istInputToIso(form.closesAt);
     if (registrationOpensAt && registrationClosesAt && Date.parse(registrationOpensAt) >= Date.parse(registrationClosesAt)) {
       showError("Registration must open before it closes.");
+      return;
+    }
+    const loc = form.location;
+    const point = locationPoint(loc);
+    if ((loc.latitude.trim() || loc.longitude.trim()) && !point) {
+      showError("The race location's latitude and longitude are not valid. Press Fetch location again, or fix them by hand.");
+      return;
+    }
+    const radius = Number(loc.radius || "300");
+    if (!Number.isInteger(radius) || radius < 50 || radius > 5000) {
+      showError("The check-in radius must be between 50 and 5000 metres.");
       return;
     }
     run(
@@ -100,6 +147,13 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
           terrain: form.terrain.trim() || null,
           imageUrl: form.imageUrl.trim() || null,
           perks: form.perks.map((p) => p.trim()).filter(Boolean),
+          // No coordinates but a link: the API reads them from the link. Neither: the location is cleared.
+          mapsLink: loc.mapsLink.trim() || null,
+          latitude: point?.latitude ?? null,
+          longitude: point?.longitude ?? null,
+          locationName: loc.locationName.trim() || null,
+          locationDirections: loc.locationDirections.trim() || null,
+          checkInRadiusM: radius,
         }),
       `${distance} saved.`,
       () => setMode("closed"),
@@ -116,6 +170,7 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
           icon={LuPlus}
           onClick={() => {
             setForm(EMPTY_EVENT);
+            setImageError(null);
             setMode("add");
           }}
         >
@@ -129,7 +184,7 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
         automatically: outside that window the race stays on the website but cannot be booked. Runners can always register and choose their
         race later from their portal.
       </p>
-      <AdminTable columns={["Distance", "Title", "Fee", "Min. age", "Start / cut-off", "Registrations", "Registration window", "Timing", "Status", ""]} isEmpty={events.length === 0} empty="No race categories." caption="Race categories">
+      <AdminTable columns={["Distance", "Title", "Fee", "Min. age", "Start / cut-off", "Location", "Registrations", "Registration window", "Timing", "Status", ""]} isEmpty={events.length === 0} empty="No race categories." caption="Race categories">
         {events.map((ev) => {
           const used = ev.registrationsCount ?? 0;
           const left = Math.max(0, ev.capacity - used);
@@ -141,6 +196,23 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
             <td className={td}>{ev.minAge}+</td>
             <td className={`${td} text-xs`}>
               {ev.startTime} / {ev.cutoffMinutes} min
+            </td>
+            <td className={`${td} text-xs`}>
+              {ev.latitude != null && ev.longitude != null ? (
+                <>
+                  <span className="font-semibold text-charcoal-900">{ev.locationName || "Location set"}</span>
+                  <a
+                    href={mapsDirectionsUrl({ latitude: ev.latitude, longitude: ev.longitude })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block font-semibold text-brand-red hover:underline"
+                  >
+                    Open map
+                  </a>
+                </>
+              ) : (
+                <Badge tone="warning">Not set</Badge>
+              )}
             </td>
             <td className={`${td} text-xs`}>
               <span className="font-semibold text-charcoal-900">{used}</span> / {ev.capacity}
@@ -187,7 +259,16 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
                         Array.isArray(ev.perks) ? (ev.perks[1] ?? "") : "",
                         Array.isArray(ev.perks) ? (ev.perks[2] ?? "") : "",
                       ],
+                      location: {
+                        mapsLink: ev.mapsLink ?? "",
+                        locationName: ev.locationName ?? "",
+                        locationDirections: ev.locationDirections ?? "",
+                        latitude: ev.latitude != null ? String(ev.latitude) : "",
+                        longitude: ev.longitude != null ? String(ev.longitude) : "",
+                        radius: String(ev.checkInRadiusM ?? 300),
+                      },
                     });
+                    setImageError(null);
                     setMode("edit");
                   }}
                 >
@@ -250,28 +331,60 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
               <TextInput id="ev-terrain" value={form.terrain} onChange={(e) => set({ terrain: e.target.value })} maxLength={120} />
             </Field>
           </div>
+          <RaceLocationFields value={form.location} onChange={(patch) => set({ location: { ...form.location, ...patch } })} />
           <Field
             htmlFor="ev-image"
-            label="Category image URL (optional)"
-            hint="Paste an https:// image URL or /images/... path. Leave empty to use the default race photo."
+            label="Category image (optional)"
+            hint="JPEG, PNG or WebP, up to 5 MB. Leave empty to use the default race photo."
           >
-            <div className="flex items-center gap-3">
-              <TextInput
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                ref={fileInputRef}
                 id="ev-image"
-                value={form.imageUrl}
-                onChange={(e) => set({ imageUrl: e.target.value })}
-                maxLength={500}
-                placeholder="/images/home/tile-runners.jpg or https://..."
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void uploadCategoryImage(file);
+                }}
               />
               {form.imageUrl.trim() ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={form.imageUrl.trim()}
                   alt="Category preview"
-                  className="h-10 w-16 shrink-0 rounded-lg border border-slate-200 object-cover bg-slate-100"
+                  className="h-14 w-24 shrink-0 rounded-lg border border-charcoal-200 bg-charcoal-50 object-cover"
                 />
               ) : null}
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                icon={LuUpload}
+                loading={imageUploading}
+                onClick={() => fileInputRef.current?.click()}
+                className="shrink-0 whitespace-nowrap"
+              >
+                {form.imageUrl.trim() ? "Change image" : "Upload image"}
+              </Button>
+              {form.imageUrl.trim() ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="tertiary"
+                  icon={LuX}
+                  disabled={imageUploading}
+                  onClick={() => {
+                    set({ imageUrl: "" });
+                    setImageError(null);
+                  }}
+                >
+                  Remove
+                </Button>
+              ) : null}
             </div>
+            {imageError ? <p className="mt-1.5 text-xs font-semibold text-[#B91C1C]">{imageError}</p> : null}
           </Field>
           <Field htmlFor="ev-desc" label="Description" hint="Shown on the homepage race category card.">
             <Textarea id="ev-desc" rows={2} value={form.description} onChange={(e) => set({ description: e.target.value })} maxLength={500} />

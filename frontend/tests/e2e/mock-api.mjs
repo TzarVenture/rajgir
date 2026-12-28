@@ -17,6 +17,8 @@ const USERS = [
   // An approved, active sponsor (sponsor portal e2e test).
   { id: "u-sponsor-live", email: "brand@example.com", password: "correct-horse", firstName: "Riya", lastName: "Brand", phone: "9876543217", role: "SPONSOR", status: "ACTIVE", emailVerified: true },
   { id: "u-tourism", email: "hotel@example.com", password: "correct-horse", firstName: "Ravi", lastName: "Ratna", phone: "9876500000", role: "TOURISM_PARTNER", status: "ACTIVE", emailVerified: true },
+  // An approved expo vendor (vendor products e2e test).
+  { id: "u-vendor", email: "vendor@example.com", password: "correct-horse", firstName: "Kiran", lastName: "Stall", phone: "9876543219", role: "VENDOR", status: "ACTIVE", emailVerified: true },
   // An approved volunteer (volunteer operations e2e test).
   { id: "u-volunteer", email: "volunteer@example.com", password: "correct-horse", firstName: "Asha", lastName: "Kumar", phone: "9876543218", role: "VOLUNTEER", status: "ACTIVE", emailVerified: true },
   { id: "u-admin", email: "admin@example.com", password: "correct-horse", firstName: "Meera", lastName: "Admin", phone: "9876543216", role: "SUPER_ADMIN", status: "ACTIVE", emailVerified: true },

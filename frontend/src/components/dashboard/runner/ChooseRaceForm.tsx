@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { chooseRunnerRace } from "@/app/actions/registerRunner";
+import { chooseRunnerRace, revokeRunnerRace } from "@/app/actions/registerRunner";
 import { PortalButton, PortalNotice } from "@/components/portal/primitives";
 import { LateAppealModal, appealForCategory, isLateAppealApproved, appealButtonLabel, previousAppealNote } from "@/components/registration/LateAppealModal";
+import { Button, Modal, Notice } from "@/components/ui";
 import type { ApiRunnerLateAppeal } from "@/lib/api";
 import { ageOnRaceDay, formatClock, formatCutoff, formatINR } from "@/lib/event";
 import { payPageFor } from "@/lib/payments";
@@ -31,12 +32,21 @@ function splitDistance(distance: string): { num: string; unit: string } {
  *
  * Races, fees, ages, times and availability all come from the admin console (race_categories).
  */
+export interface RegisteredRaceEntry {
+  categoryId: string;
+  distance: string;
+  registrationNumber: string;
+  kitCollected: boolean;
+  hasResult: boolean;
+}
+
 export function ChooseRaceForm({
   categories,
   dateOfBirth,
   initialAppeals = [],
   registeredCategoryIds = [],
   registeredDistances = [],
+  registeredEntries = [],
   initialDistance = "",
 }: {
   categories: RaceCategoryView[];
@@ -44,12 +54,33 @@ export function ChooseRaceForm({
   initialAppeals?: ApiRunnerLateAppeal[];
   registeredCategoryIds?: string[];
   registeredDistances?: string[];
+  registeredEntries?: RegisteredRaceEntry[];
   /** The race the runner clicked "Register" on, pre-selected when they can enter it. */
   initialDistance?: string;
 }) {
   const router = useRouter();
   const [appeals, setAppeals] = useState<ApiRunnerLateAppeal[]>(initialAppeals);
   const [appealTarget, setAppealTarget] = useState<{ id: string; distance: string; title: string } | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<{ distance: string; title: string; registrationNumber: string } | null>(null);
+  const [revokeError, setRevokeError] = useState("");
+  const [revoking, startRevoke] = useTransition();
+
+  const findRegisteredEntry = (c: RaceCategoryView) =>
+    registeredEntries.find((e) => (e.categoryId && e.categoryId === c.id) || e.distance === c.distance);
+
+  function confirmRevoke() {
+    if (!revokeTarget) return;
+    setRevokeError("");
+    startRevoke(async () => {
+      const res = await revokeRunnerRace(revokeTarget.registrationNumber);
+      if (!res.success) {
+        setRevokeError(res.error ?? "Could not cancel your race registration.");
+        return;
+      }
+      setRevokeTarget(null);
+      router.refresh();
+    });
+  }
   const age = dateOfBirth ? ageOnRaceDay(dateOfBirth.slice(0, 10)) : 0;
   const isAlreadyRegistered = (c: RaceCategoryView) => registeredCategoryIds.includes(c.id) || registeredDistances.includes(c.distance);
   const isApprovedFor = (c: RaceCategoryView) => !c.bookable && c.spotsLeft > 0 && isLateAppealApproved(appealForCategory(appeals, c.id));
@@ -185,7 +216,31 @@ export function ChooseRaceForm({
                       </span>
                     </label>
 
-                    {canAppeal ? (
+                    {registered ? (() => {
+                      const entry = findRegisteredEntry(cat);
+                      if (!entry) return null;
+                      return (
+                        <div className="pt-race__appeal">
+                          <span>Registered · {entry.registrationNumber}</span>
+                          {entry.kitCollected || entry.hasResult ? (
+                            <span className="text-xs font-medium text-charcoal-500">
+                              {entry.kitCollected ? "Kit collected — cannot cancel" : "Result recorded — cannot cancel"}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="pt-link"
+                              onClick={() => {
+                                setRevokeError("");
+                                setRevokeTarget({ distance: cat.distance, title: cat.title, registrationNumber: entry.registrationNumber });
+                              }}
+                            >
+                              Cancel Race Registration
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })() : canAppeal ? (
                       <div className="pt-race__appeal">
                         {appeal?.status === "PENDING" ? (
                           <span>Late-entry request sent. An organizer will review it.</span>
@@ -338,6 +393,33 @@ export function ChooseRaceForm({
         onClose={() => setAppealTarget(null)}
         onSubmitted={(appeal) => setAppeals((prev) => [appeal, ...prev.filter((a) => a.categoryId !== appeal.categoryId)])}
       />
+
+      <Modal
+        open={Boolean(revokeTarget)}
+        onClose={() => !revoking && setRevokeTarget(null)}
+        title="Cancel race registration?"
+      >
+        {revokeTarget ? (
+          <div className="space-y-4">
+            <Notice tone="warning" title="Your slot will be released">
+              Cancelling <strong>{revokeTarget.distance} {revokeTarget.title}</strong> ({revokeTarget.registrationNumber}) frees your race category slot immediately (allowed even after payment, before kit collection). Your personal and medical details stay saved so you can pick another race or request a late entry.
+            </Notice>
+            {revokeError ? (
+              <Notice tone="error" title="Could not cancel registration">
+                {revokeError}
+              </Notice>
+            ) : null}
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-charcoal-200 pt-3">
+              <Button type="button" variant="secondary" size="md" onClick={() => setRevokeTarget(null)} disabled={revoking}>
+                Keep Registration
+              </Button>
+              <Button type="button" variant="primary" size="md" loading={revoking} disabled={revoking} onClick={confirmRevoke}>
+                Yes, Cancel race registration
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }

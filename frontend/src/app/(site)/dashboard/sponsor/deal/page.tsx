@@ -4,7 +4,7 @@ import { DashboardHeading, SectionCard } from "@/components/dashboard/DashboardP
 import { DealMessages } from "@/components/sponsorDeal/DealMessages";
 import { STAGE, inr } from "@/components/sponsorDeal/labels";
 import { TermsHistory } from "@/components/sponsorDeal/TermsHistory";
-import { Badge, Notice, StatCard } from "@/components/ui";
+import { Badge, Notice, StatStrip } from "@/components/ui";
 import { api } from "@/lib/api";
 import { authContext } from "@/lib/auth/session";
 import { requirePartnerDashboard } from "@/lib/groupPartnerData";
@@ -43,22 +43,25 @@ export default async function SponsorDealPage() {
         title="Deal & Messages"
         subtitle="Talk to the organisers, review the terms they send, and accept them or ask for changes. Every message and decision is kept here."
       />
-      {stage.sponsorHint ? (
-        <Notice tone={openTerms ? "warning" : "info"} title={openTerms ? `Terms version ${openTerms.version} need your answer` : stage.label}>
-          {stage.sponsorHint}
-        </Notice>
-      ) : null}
-      {deal.sponsor.decisionNote ? (
-        <Notice tone="info" title="Note from the organisers">
-          {deal.sponsor.decisionNote}
+      {openTerms ? (
+        <Notice tone="warning" title={`Terms version ${openTerms.version} need your answer`}>
+          Review the terms below to accept or request changes.
         </Notice>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="Agreed amount" value={inr(deal.summary.agreedInr)} hint={deal.acceptedVersion ? `Terms version ${deal.acceptedVersion}` : "Not agreed yet"} icon={LuHandshake} />
-        <StatCard label="Paid" value={inr(deal.summary.paidInr)} icon={LuWallet} />
-        <StatCard label="To pay" value={inr(deal.summary.requestedInr)} hint={deal.summary.overdueCount ? `${deal.summary.overdueCount} overdue` : "See Payments"} icon={LuBanknote} />
-      </div>
+      <StatStrip
+        items={[
+          { label: "Agreed amount", value: inr(deal.summary.agreedInr), hint: deal.acceptedVersion ? `v${deal.acceptedVersion}` : undefined, icon: LuHandshake },
+          { label: "Paid", value: inr(deal.summary.paidInr), icon: LuWallet },
+          {
+            label: "To pay",
+            value: inr(deal.summary.requestedInr),
+            hint: deal.summary.overdueCount ? `${deal.summary.overdueCount} overdue` : undefined,
+            icon: LuBanknote,
+            tone: deal.summary.overdueCount > 0 ? "danger" : "default",
+          },
+        ]}
+      />
 
       <div className="grid gap-6 xl:grid-cols-2">
         <SectionCard title="Messages" description={deal.unread ? `${deal.unread} new from the organisers.` : "Your conversation with the organisers."}>

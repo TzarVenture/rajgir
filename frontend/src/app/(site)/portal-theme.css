@@ -1673,12 +1673,23 @@ button.pt-link {
   color: var(--pt-red-dark);
   font-weight: 500;
 }
+.pt-race:has(+ .pt-race__appeal) {
+  border-bottom: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
 .pt-race__appeal {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
-  padding: 6px 14px 0;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--pt-line);
+  border-top: 1px dashed var(--pt-line);
+  border-bottom-left-radius: var(--pt-radius);
+  border-bottom-right-radius: var(--pt-radius);
+  background: #faf9f6;
   font-size: 13px;
   color: var(--pt-mute);
 }

@@ -164,7 +164,8 @@ export class VolunteerOpsService {
     const { startsAt, endsAt } = input;
     if (endsAt.getTime() <= startsAt.getTime()) throw new BadRequestException('The shift must end after it starts.');
     if (endsAt.getTime() - startsAt.getTime() > MAX_SHIFT_HOURS * 3_600_000) {
-      throw new BadRequestException(`A shift can be at most ${MAX_SHIFT_HOURS} hours. Split longer duty into two shifts.`);
+      const maxDays = Math.round(MAX_SHIFT_HOURS / 24);
+      throw new BadRequestException(`A shift/deployment can be at most ${maxDays} days long.`);
     }
     if (endsAt.getTime() <= now.getTime()) throw new BadRequestException('That shift has already ended.');
 

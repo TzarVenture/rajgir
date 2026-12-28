@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min, IsISO8601 } from 'class-validator';
 import { VENDOR_CATEGORIES, VENDOR_STALL_SIZES } from '../../../common/constants/vendors';
 
 /**
@@ -83,6 +83,74 @@ export class ReleaseExpoStallsDto {
   @IsString()
   @MaxLength(300)
   notes?: string | null;
+
+  @ApiPropertyOptional({ example: 500, description: 'Electricity add-on in ₹ (incl. GST) for vendors who need power. 0 = free; null = no power point.' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100_000)
+  powerFee?: number | null;
+}
+
+/** Edit one stall. Rate, size, zone, category and number can change only while no vendor owns it. */
+export class UpdateExpoStallDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(32)
+  stallNumber?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  expoZone?: string;
+
+  @ApiPropertyOptional({ enum: VENDOR_STALL_SIZES })
+  @IsOptional()
+  @IsIn(VENDOR_STALL_SIZES as readonly string[], { message: 'Choose a stall size from the list.' })
+  stallSize?: string;
+
+  @ApiPropertyOptional({ enum: VENDOR_CATEGORIES, description: 'Empty or null opens it to every category.' })
+  @IsOptional()
+  @IsIn([...VENDOR_CATEGORIES, '', null], { message: 'Choose a category from the list, or leave it open to all.' })
+  allowedCategory?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1_000_000)
+  fee?: number;
+
+  @ApiPropertyOptional({ example: 500, description: 'Electricity add-on in ₹ (incl. GST) for vendors who need power. 0 = free; null = no power point.' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100_000)
+  powerFee?: number | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  moveInSlot?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  notes?: string | null;
+
+  @ApiPropertyOptional({ description: 'The stall version the editor saw (updatedAt).' })
+  @IsOptional()
+  @IsISO8601()
+  version?: string;
 }
 
 export class ExpoStallStatusDto {

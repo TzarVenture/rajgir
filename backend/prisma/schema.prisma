@@ -173,6 +173,8 @@ model RunnerRegistration {
   medicalUpdatedAt    DateTime? @map("medical_updated_at") @db.Timestamptz(6)
 
   result        RaceResult?
+  /// Set when the runner reached the race venue on race day (GPS check-in or marked by staff).
+  arrival       RunnerArrival?
   paymentOrders PaymentOrder[]
 
   @@unique([userId, raceCategoryId])
@@ -748,9 +750,22 @@ model VendorProfile {
   complianceNote        String?   @map("compliance_note") @db.VarChar(300)
   status                String    @default("pending") @db.VarChar(24) // pending, approved, stall_allocated, rejected
   submittedAt           DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  /// What the vendor will sell: DRAFT (being written), SUBMITTED (waiting for the organisers), APPROVED (may pay for a
+  /// stall), CHANGES_REQUESTED, REJECTED. Any edit to an approved list sends it back to DRAFT.
+  productsStatus        String    @default("DRAFT") @map("products_status") @db.VarChar(24)
+  productsSubmittedAt   DateTime? @map("products_submitted_at") @db.Timestamptz(6)
+  productsReviewedAt    DateTime? @map("products_reviewed_at") @db.Timestamptz(6)
+  productsReviewedBy    String?   @map("products_reviewed_by") @db.VarChar(255)
+  productsReviewNote    String?   @map("products_review_note") @db.VarChar(500)
+  /// Version stamp of the product list (any product change or submit moves it); the organisers' review must match it.
+  productsUpdatedAt     DateTime  @default(now()) @map("products_updated_at") @db.Timestamptz(6)
+  staffLastReadAt       DateTime? @map("staff_last_read_at") @db.Timestamptz(6)
+  vendorLastReadAt      DateTime? @map("vendor_last_read_at") @db.Timestamptz(6)
 
   expoStall   ExpoStall?
   stallOrders VendorStallOrder[]
+  products    VendorProduct[]
+  messages    VendorMessage[]
 
   @@map("vendor_profiles")
 }
@@ -771,6 +786,11 @@ model ExpoStall {
   /// Short checkout hold so two vendors cannot pay for the same stall at once (not a foreign key: holds expire).
   heldByVendorId  String?        @map("held_by_vendor_id") @db.Uuid
   heldUntil       DateTime?      @map("held_until") @db.Timestamptz(6)
+  /// Why it is held: CHECKOUT (paying now), REVIEW (reserved while the products are reviewed), PAY (products
+  /// approved, waiting for payment).
+  holdKind        String?        @map("hold_kind") @db.VarChar(16)
+  /// Electricity add-on (₹, incl. GST) charged at checkout to vendors who need power. Null: no power point here.
+  powerFee        Int?           @default(0) @map("power_fee")
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -795,6 +815,8 @@ model VendorStallOrder {
   providerOrderId   String    @unique @map("provider_order_id") @db.VarChar(64)
   receipt           String    @unique @db.VarChar(64)
   amountPaise       Int       @map("amount_paise")
+  /// The electricity share of amountPaise (0 when the vendor needs no power).
+  powerFeePaise     Int       @default(0) @map("power_fee_paise")
   currency          String    @default("INR") @db.VarChar(3)
   status            String    @default("CREATED") @db.VarChar(16) // CREATED, PAID, REFUND_DUE, REFUNDED
   providerPaymentId String?   @unique @map("provider_payment_id") @db.VarChar(64)
@@ -812,6 +834,44 @@ model VendorStallOrder {
   @@index([stallId])
   @@index([status])
   @@map("vendor_stall_orders")
+}
+
+/// One item a vendor will sell at the expo. The organisers approve or reject each item.
+model VendorProduct {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vendorId    String        @map("vendor_id") @db.Uuid
+  vendor      VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  name        String        @db.VarChar(120)
+  description String        @db.VarChar(600)
+  /// FOOD, DRINK, PACKAGED_FOOD, APPAREL, GEAR, HANDMADE, SERVICE, OTHER
+  kind        String        @db.VarChar(24)
+  priceMin    Int?          @map("price_min")
+  priceMax    Int?          @map("price_max")
+  /// PENDING, APPROVED, REJECTED
+  status      String        @default("PENDING") @db.VarChar(16)
+  reviewNote  String?       @map("review_note") @db.VarChar(300)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([vendorId])
+  @@map("vendor_products")
+}
+
+/// The conversation between a vendor and the expo desk. internal = staff-only note; SYSTEM lines record changes.
+model VendorMessage {
+  id         String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vendorId   String        @map("vendor_id") @db.Uuid
+  vendor     VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  authorId   String?       @map("author_id") @db.Uuid
+  /// VENDOR, STAFF, SYSTEM
+  authorRole String        @map("author_role") @db.VarChar(16)
+  authorName String?       @map("author_name") @db.VarChar(128)
+  body       String        @db.VarChar(2000)
+  internal   Boolean       @default(false)
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([vendorId, createdAt])
+  @@map("vendor_messages")
 }
 
 model TourismProfile {
@@ -1141,8 +1201,41 @@ model EventCategoryConfig {
   mediaAlbums          MediaAlbum[]
   volunteerShifts      VolunteerShift[]
   checkouts            RunnerCheckout[]
+  /// Race location (start point): runners get Google Maps directions to it and check in there on race day.
+  /// Staff paste a Google Maps link; the coordinates are read from it. Null = not set yet.
+  locationName         String?              @map("location_name") @db.VarChar(120)
+  /// Gate, landmark, parking: shown to runners with the map.
+  locationDirections   String?              @map("location_directions") @db.VarChar(500)
+  /// The Google Maps link staff pasted (kept for reference; directions are built from the coordinates).
+  mapsLink             String?              @map("maps_link") @db.VarChar(2000)
+  latitude             Float?
+  longitude            Float?
+  /// A runner of this race within this many metres of the point counts as arrived.
+  checkInRadiusM       Int                  @default(300) @map("check_in_radius_m")
 
   @@map("race_categories")
+}
+
+/// A runner reached their race's location on race day: by their phone's GPS, or marked by staff.
+model RunnerArrival {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  registrationId String             @unique @map("registration_id") @db.Uuid
+  registration   RunnerRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  /// GPS (the runner checked in) or STAFF (marked by the organisers).
+  method         String             @db.VarChar(8)
+  latitude       Float?
+  longitude      Float?
+  /// Accuracy the phone reported, in metres.
+  accuracyM      Int?               @map("accuracy_m")
+  /// Metres between the runner and the race location at check-in.
+  distanceM      Int?               @map("distance_m")
+  arrivedAt      DateTime           @default(now()) @map("arrived_at") @db.Timestamptz(6)
+  /// Staff email when the organisers marked the arrival.
+  markedBy       String?            @map("marked_by") @db.VarChar(160)
+  note           String?            @db.VarChar(300)
+
+  @@index([arrivedAt])
+  @@map("runner_arrivals")
 }
 
 enum LateAppealStatus {
@@ -1618,18 +1711,18 @@ model CommunityGround {
 
 /// A weekly training slot (India time). Sessions are created from these when first needed.
 model TrainingSchedule {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  communityId String    @map("community_id") @db.Uuid
-  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  communityId        String    @map("community_id") @db.Uuid
+  community          Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
   /// 0 = Sunday ... 6 = Saturday.
-  weekday     Int       @db.SmallInt
-  startTime   String    @map("start_time") @db.VarChar(5)
-  endTime     String    @map("end_time") @db.VarChar(5)
+  weekday            Int       @db.SmallInt
+  startTime          String    @map("start_time") @db.VarChar(5)
+  endTime            String    @map("end_time") @db.VarChar(5)
   /// Attendance opens this many minutes before the start.
-  opensBeforeMin     Int @default(30) @map("opens_before_min")
+  opensBeforeMin     Int       @default(30) @map("opens_before_min")
   /// Attendance closes this many minutes before the end (0 = at the end).
-  closesBeforeEndMin Int @default(0) @map("closes_before_end_min")
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  closesBeforeEndMin Int       @default(0) @map("closes_before_end_min")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@unique([communityId, weekday, startTime])
   @@map("training_schedules")
@@ -1637,20 +1730,20 @@ model TrainingSchedule {
 
 /// One training on one date. From the weekly schedule, or added by hand (extra).
 model TrainingSession {
-  id          String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  communityId String               @map("community_id") @db.Uuid
-  community   Community            @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  startsAt    DateTime             @map("starts_at") @db.Timestamptz(6)
-  endsAt      DateTime             @map("ends_at") @db.Timestamptz(6)
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  communityId        String               @map("community_id") @db.Uuid
+  community          Community            @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  startsAt           DateTime             @map("starts_at") @db.Timestamptz(6)
+  endsAt             DateTime             @map("ends_at") @db.Timestamptz(6)
   /// The attendance time frame, as on TrainingSchedule.
-  opensBeforeMin     Int            @default(30) @map("opens_before_min")
-  closesBeforeEndMin Int            @default(0) @map("closes_before_end_min")
-  extra       Boolean              @default(false)
-  cancelledAt DateTime?            @map("cancelled_at") @db.Timestamptz(6)
+  opensBeforeMin     Int                  @default(30) @map("opens_before_min")
+  closesBeforeEndMin Int                  @default(0) @map("closes_before_end_min")
+  extra              Boolean              @default(false)
+  cancelledAt        DateTime?            @map("cancelled_at") @db.Timestamptz(6)
   /// A weekly date a manager deleted. The row stays so the schedule does not create it again.
-  deletedAt   DateTime?            @map("deleted_at") @db.Timestamptz(6)
-  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  attendance  TrainingAttendance[]
+  deletedAt          DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  attendance         TrainingAttendance[]
 
   @@unique([communityId, startsAt])
   @@map("training_sessions")

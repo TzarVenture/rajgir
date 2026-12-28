@@ -20,7 +20,7 @@ export default async function AdminSponsorDealsPage() {
     <div className="space-y-6">
       <DashboardHeading
         title="Sponsor Deals & Messages"
-        subtitle="One page per sponsor: the conversation, versioned terms, payment requests and the deliverables checklist."
+        subtitle="Manage sponsor conversations, terms, payments and deliverables."
       />
       {res.success && res.data ? (
         <AdminSponsorDealsList rows={res.data} />

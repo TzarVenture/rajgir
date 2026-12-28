@@ -20,8 +20,8 @@ export const LIVE_SHIFT_STATUSES: string[] = [SHIFT_STATUS.ASSIGNED, SHIFT_STATU
 export const MESSAGE_TOPICS = ['GENERAL', 'SHIFT', 'ANNOUNCEMENT', 'INCIDENT', 'APPLICATION', 'ATTENDANCE'] as const;
 export type VolunteerMessageTopic = (typeof MESSAGE_TOPICS)[number];
 
-/** A shift may not be longer than this. */
-export const MAX_SHIFT_HOURS = 16;
+/** A deployment/shift may span up to 31 days (allows full-day or week-long postings at the same station). */
+export const MAX_SHIFT_HOURS = 24 * 31;
 /** Check-in opens this long before a shift starts and closes this long after it ends. */
 export const CHECKIN_EARLY_MS = 2 * 60 * 60 * 1000;
 export const CHECKIN_LATE_MS = 60 * 60 * 1000;

@@ -152,6 +152,7 @@ export async function adminReleaseExpoStallsAction(payload: {
   stallSize: string;
   allowedCategory?: string | null;
   fee: number;
+  powerFee?: number | null;
   moveInSlot?: string | null;
   notes?: string | null;
 }): Promise<ActionResult> {
@@ -240,6 +241,13 @@ export async function adminUpsertEventAction(payload: {
   terrain?: string | null;
   imageUrl?: string | null;
   perks?: string[];
+  /** Race location. With no coordinates but a link, the API reads them from the link; neither clears it. */
+  mapsLink?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  locationName?: string | null;
+  locationDirections?: string | null;
+  checkInRadiusM?: number;
 }): Promise<ActionResult> {
   const res = await adminAction((ctx) => api.admin.upsertEvent(payload, ctx), "Could not save event category.");
   if (res.success) refreshPublicCategories();

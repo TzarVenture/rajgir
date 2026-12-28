@@ -30,7 +30,7 @@ export default function MemberHeader({ user, hasPreviewBanner = false }: { user:
 
   return (
     <>
-      <header className={`z-40 w-full border-b border-[#EFE6D2] bg-white ${hasPreviewBanner ? "sticky top-9" : "sticky top-0"}`}>
+      <header className={`z-40 w-full border-b border-[#EFE6D2] bg-white print:hidden ${hasPreviewBanner ? "sticky top-9" : "sticky top-0"}`}>
         <div aria-hidden className="h-[2px] bg-gradient-to-r from-[#F5D98B] via-[#C78A12] to-[#F5D98B]" />
 
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -74,7 +74,7 @@ export default function MemberHeader({ user, hasPreviewBanner = false }: { user:
       <nav
         aria-label="Member"
         data-member-tabbar
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#EFE6D2] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(43,36,23,0.06)] backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#EFE6D2] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(43,36,23,0.06)] backdrop-blur md:hidden print:hidden"
       >
         <ul className="mx-auto grid h-16 max-w-xl grid-cols-5 px-1">
           {MEMBER_ROUTES.map((r) => {

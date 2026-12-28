@@ -1,9 +1,10 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseEnumPipe, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseEnumPipe, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/guards/roles.guard';
-import { AdminActor, AdminService } from './admin.service';
+import { AdminActor, AdminService, MAX_EVENT_IMAGE_BYTES } from './admin.service';
 import { VolunteersService } from '../volunteers/volunteers.service';
 import {
   APPEAL_TYPES,
@@ -228,6 +229,14 @@ export class AdminController {
   @ApiOperation({ summary: 'List race categories and capacities' })
   listEvents() {
     return this.adminService.listEventCategories();
+  }
+
+  @Post('events/image')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_EVENT_IMAGE_BYTES, files: 1, fields: 0 } }))
+  @ApiOperation({ summary: 'Upload a race category image (JPEG, PNG or WebP, up to 5 MB)' })
+  uploadEventImage(@UploadedFile() file?: { buffer?: Buffer }) {
+    return this.adminService.uploadEventImage(file);
   }
 
   @Post('events')

@@ -53,7 +53,7 @@ export default function SuccessContent({ registration, qrDataUrl: qrUrl, raceDat
         </p>
       </div>
 
-      <Card padded={false} className="overflow-hidden">
+      <Card padded={false} className="overflow-hidden break-inside-avoid print:shadow-none print:border-charcoal-300">
         <div id="printable-pass" className="bg-white">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b-4 border-brand-red px-5 py-4 sm:px-6">
             <div className="flex items-center gap-3">
@@ -86,7 +86,7 @@ export default function SuccessContent({ registration, qrDataUrl: qrUrl, raceDat
         </div>
       </Card>
 
-      <section aria-labelledby="next-heading" className="mt-5 rounded-card border border-charcoal-200 bg-white p-5">
+      <section aria-labelledby="next-heading" className="mt-5 break-inside-avoid rounded-card border border-charcoal-200 bg-white p-5 print:border-charcoal-300">
         <h2 id="next-heading" className="text-base font-semibold text-charcoal-900">
           Next: collect your bib and kit at the expo
         </h2>
@@ -107,7 +107,7 @@ export default function SuccessContent({ registration, qrDataUrl: qrUrl, raceDat
         <p className="mt-3 text-[13px] text-charcoal-600">{EVENT.bibCollection.proxy}</p>
       </section>
 
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3 print:hidden">
         <Button type="button" variant="secondary" size="lg" icon={LuPrinter} onClick={() => window.print()}>
           Print this pass
         </Button>
@@ -115,7 +115,7 @@ export default function SuccessContent({ registration, qrDataUrl: qrUrl, raceDat
           Go to my dashboard
         </LinkButton>
       </div>
-      <p className="mt-4 text-center">
+      <p className="mt-4 text-center print:hidden">
         <Link href="/" className="text-sm font-semibold text-brand-red hover:underline">
           Back to home
         </Link>

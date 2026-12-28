@@ -20,6 +20,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { CommunitiesModule } from './modules/communities/communities.module';
 import { ContentModule } from './modules/content/content.module';
 import { TourismModule } from './modules/tourism/tourism.module';
+import { RaceDayModule } from './modules/race-day/race-day.module';
 import { SponsorsModule } from './modules/sponsors/sponsors.module';
 
 @Module({
@@ -48,6 +49,7 @@ import { SponsorsModule } from './modules/sponsors/sponsors.module';
     CommunitiesModule,
     ContentModule,
     TourismModule,
+    RaceDayModule,
     SponsorsModule,
   ],
   // Rate limit -> authentication (unless @Public) -> roles, for every route.

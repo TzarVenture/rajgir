@@ -19,7 +19,7 @@ export default async function VendorStallsPage() {
       <DashboardHeading
         eyebrow={<Badge tone="brand">Stall Booking</Badge>}
         title="Book a Stall"
-        subtitle="Pick a released stall and pay online. The stall is held for you for 15 minutes while you pay."
+        subtitle="Pick a released stall and pay online once your product list is approved. The stall is held for you while you pay."
         actions={
           <Link href="/dashboard/vendor/stall" className={buttonClasses({ variant: "secondary", size: "md" })}>
             My Stall

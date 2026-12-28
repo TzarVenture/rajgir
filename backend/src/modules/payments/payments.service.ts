@@ -9,7 +9,15 @@ import { PaymentGateway } from './payment.gateway';
 import { assertCategoryOpen } from '../runners/race-capacity';
 import { withRegistrationNumber } from '../runners/registration-number';
 import { VerifyPaymentDto } from './dto/payments.dto';
-import { EXPO_STALL_LEDGER_LABEL, STALL_HOLD_MINUTES, STALL_ORDER_STATUS, categoryAllowed, isFoodVendor } from '../../common/constants/vendors';
+import {
+  EXPO_STALL_LEDGER_LABEL,
+  PRODUCT_LIST_STATUS,
+  STALL_HOLD_KIND,
+  STALL_HOLD_MINUTES,
+  STALL_ORDER_STATUS,
+  categoryAllowed,
+  isFoodVendor,
+} from '../../common/constants/vendors';
 import { stallMirror } from '../registrations/vendor-stalls.util';
 import { TourismPaymentsService } from './tourism-payments.service';
 import { SponsorPaymentsService } from './sponsor-payments.service';
@@ -399,6 +407,9 @@ export class PaymentsService {
     if (isFoodVendor(vendor.stallCategory, vendor.stallSize) && !vendor.fssaiNumber) {
       throw new BadRequestException('Food and drink vendors must add their 14-digit FSSAI number (Compliance page) before booking a stall.');
     }
+    if (vendor.productsStatus !== PRODUCT_LIST_STATUS.APPROVED) {
+      throw new BadRequestException('The organisers must approve your product list before you can pay for a stall. Add your products under My products and send them for review.');
+    }
 
     const stall = await this.prisma.expoStall.findUnique({ where: { id: stallId } });
     if (!stall) throw new NotFoundException('Stall not found.');
@@ -411,10 +422,17 @@ export class PaymentsService {
     if (stall.fee < 1) {
       throw new BadRequestException('This stall does not have an online fee configured.');
     }
+    if (vendor.electricPowerRequired && stall.powerFee == null) {
+      throw new BadRequestException(`Stall ${stall.stallNumber} has no power point. Pick a stall with power, or untick "Electricity needed" on your business profile.`);
+    }
 
-    // Atomic hold: only succeeds when nobody else holds the stall (or their hold has expired).
+    // Atomic hold: only succeeds when nobody else holds the stall (or their hold has expired). A longer hold this
+    // vendor already has (reserved for review, or kept for payment after approval) is not shortened.
     const now = new Date();
-    const heldUntil = new Date(now.getTime() + STALL_HOLD_MINUTES * 60_000);
+    const checkoutUntil = new Date(now.getTime() + STALL_HOLD_MINUTES * 60_000);
+    const mine = stall.heldByVendorId === vendor.id && !!stall.heldUntil && stall.heldUntil > now;
+    const heldUntil = mine && stall.heldUntil! > checkoutUntil ? stall.heldUntil! : checkoutUntil;
+    const holdKind = mine && stall.holdKind === STALL_HOLD_KIND.PAY ? STALL_HOLD_KIND.PAY : STALL_HOLD_KIND.CHECKOUT;
     const held = await this.prisma.expoStall.updateMany({
       where: {
         id: stall.id,
@@ -422,7 +440,7 @@ export class PaymentsService {
         vendorId: null,
         OR: [{ heldUntil: null }, { heldUntil: { lt: now } }, { heldByVendorId: vendor.id }],
       },
-      data: { heldByVendorId: vendor.id, heldUntil },
+      data: { heldByVendorId: vendor.id, heldUntil, holdKind },
     });
     if (held.count === 0) {
       throw new ConflictException(`Another vendor is paying for stall ${stall.stallNumber} right now. Pick another stall or try again in a few minutes.`);
@@ -430,10 +448,12 @@ export class PaymentsService {
     // One stall at a time: let go of any other stall this vendor was holding.
     await this.prisma.expoStall.updateMany({
       where: { heldByVendorId: vendor.id, id: { not: stall.id }, vendorId: null },
-      data: { heldByVendorId: null, heldUntil: null },
+      data: { heldByVendorId: null, heldUntil: null, holdKind: null },
     });
 
-    const amountPaise = stall.fee * 100;
+    // The stall fee plus, for vendors who need electricity, the stall's power charge (both incl. GST).
+    const powerFeePaise = vendor.electricPowerRequired ? (stall.powerFee ?? 0) * 100 : 0;
+    const amountPaise = stall.fee * 100 + powerFeePaise;
     const prefill = { name: displayName(vendor.user), email: vendor.user.email, contact: vendor.user.phone ?? '' };
 
     const open = await this.prisma.vendorStallOrder.findFirst({
@@ -469,6 +489,7 @@ export class PaymentsService {
         providerOrderId: order.id,
         receipt: order.receipt,
         amountPaise,
+        powerFeePaise,
         currency: order.currency,
       },
     });
@@ -555,7 +576,7 @@ export class PaymentsService {
         // A real captured payment wins over a mere checkout hold; it only fails if the stall is sold or disabled.
         const claimed = await tx.expoStall.updateMany({
           where: { id: stall.id, status: 'AVAILABLE', vendorId: null },
-          data: { status: 'ALLOCATED', vendorId: vendor.id, allocatedAt: now, heldByVendorId: null, heldUntil: null },
+          data: { status: 'ALLOCATED', vendorId: vendor.id, allocatedAt: now, heldByVendorId: null, heldUntil: null, holdKind: null },
         });
         if (claimed.count === 0) refundReason = `Stall ${stall.stallNumber} was taken or withdrawn before your payment completed.`;
       }
@@ -583,7 +604,7 @@ export class PaymentsService {
           data: { status: STALL_ORDER_STATUS.REFUND_DUE, failureReason: refundReason.slice(0, 300) },
         });
         if (stall && vendor) {
-          await tx.expoStall.updateMany({ where: { id: stall.id, heldByVendorId: vendor.id }, data: { heldByVendorId: null, heldUntil: null } });
+          await tx.expoStall.updateMany({ where: { id: stall.id, heldByVendorId: vendor.id }, data: { heldByVendorId: null, heldUntil: null, holdKind: null } });
         }
         return { changed: true as const, confirmed: false, userId: vendor?.userId ?? null, businessName: vendor?.businessName ?? order.businessName ?? 'Vendor', stallNumber, expoZone: stall?.expoZone ?? '', refundReason };
       }

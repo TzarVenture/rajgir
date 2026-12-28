@@ -12,6 +12,8 @@ export { AccountSummary } from "./AccountSummary";
 export { StepProgress } from "./StepProgress";
 export { Modal } from "./Modal";
 export { StatCard } from "./StatCard";
+export { StatStrip } from "./StatStrip";
+export type { StatStripItem } from "./StatStrip";
 export { EmptyState } from "./EmptyState";
 export { Breadcrumb } from "./Breadcrumb";
 export type { Crumb } from "./Breadcrumb";

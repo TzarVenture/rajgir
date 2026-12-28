@@ -10,11 +10,14 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { AccountStatus, Prisma, Role } from '@prisma/client';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService, supportHrefForRole } from '../notifications/notifications.service';
 import { SupabaseService } from '../supabase/supabase.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { registrationState } from '../runners/registration-window';
+import { publicLocation } from '../race-day/race-day.rules';
+import { resolveMapsLink } from '../race-day/maps-link';
 import { BROADCAST_CHANNELS } from './dto/admin.dto';
 import {
   AnalyticsRangeError,
@@ -34,9 +37,14 @@ import {
   type RevenueSource,
 } from './payment-analytics';
 import { releaseVendorStall } from '../registrations/vendor-stalls.util';
+import { unreadVendorMessages } from '../registrations/vendor-ops.service';
 import { cancelTourismBookingsForDeletedAccount } from '../tourism/tourism.util';
 import { logSponsorEvent } from '../sponsors/sponsors.rules';
 import { publicFileUrl } from '../storage/public-url';
+import { detectImage } from '../storage/image-type';
+import { StorageService } from '../storage/storage.service';
+
+export const MAX_EVENT_IMAGE_BYTES = 5 * 1024 * 1024;
 
 import { IDENTITY_SELECT, cleanNamePart, displayName, identityOf, normalizeEmail, normalizeMobile } from '../users/users.service';
 import type {
@@ -59,6 +67,16 @@ import type {
 } from './dto/admin.dto';
 
 /** The staff member performing an admin action (for audit entries and self-protection checks). */
+/** Race location columns written by the category form (absent = keep). */
+type RaceLocationFields = {
+  locationName?: string | null;
+  locationDirections?: string | null;
+  mapsLink?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  checkInRadiusM?: number;
+};
+
 export interface AdminActor {
   id: string;
   email: string;
@@ -107,6 +125,7 @@ export class AdminService {
     @Optional() private readonly supabase?: SupabaseService,
     @Optional() private readonly chatGateway?: ChatGateway,
     @Optional() private readonly notifications?: NotificationsService,
+    @Optional() private readonly storage?: StorageService,
   ) {}
 
   /**
@@ -526,6 +545,7 @@ export class AdminService {
       corporateQuotas,
       sponsorProfiles,
       sponsorOffers,
+      sponsorDeals,
       vendors,
       tourismPartners,
       tourismPackages,
@@ -546,6 +566,15 @@ export class AdminService {
       this.prisma.corporateProfile.count({ where: pendingQuota }),
       this.prisma.sponsorProfile.count({ where: { status: 'pending' } }),
       this.prisma.sponsorOffer.count({ where: { status: { in: [...OPEN_SPONSOR_OFFER] } } }),
+      this.prisma.$queryRaw<Array<{ cnt: bigint }>>`
+        SELECT COUNT(*)::bigint AS cnt
+        FROM sponsor_messages sm
+        JOIN sponsor_profiles sp ON sp.id = sm.sponsor_id
+        WHERE sm.author_type = 'SPONSOR'
+          AND (sp.staff_last_read_at IS NULL OR sm.created_at > sp.staff_last_read_at)
+      `
+        .then((r) => Number(r[0]?.cnt ?? 0))
+        .catch(() => 0),
       this.prisma.vendorProfile.count({ where: { status: 'pending' } }),
       this.prisma.tourismProfile.count({ where: { status: 'pending' } }),
       this.prisma.tourismPackage.count({ where: { status: { in: ['DRAFT', 'PENDING'] } } }),
@@ -567,6 +596,7 @@ export class AdminService {
       schools: schoolProfiles + schoolQuotas,
       corporates: corporateProfiles + corporateQuotas,
       sponsors: sponsorProfiles + sponsorOffers,
+      sponsorDeals,
       vendors,
       tourism: tourismPartners + tourismPackages,
       bookings,
@@ -965,19 +995,24 @@ export class AdminService {
           user: { select: { ...IDENTITY_SELECT, status: true } },
           expoStall: { select: { id: true, stallNumber: true, expoZone: true, stallSize: true, fee: true, moveInSlot: true } },
           stallOrders: { where: { status: { in: ['PAID', 'REFUND_DUE'] } }, select: { id: true, status: true, amountPaise: true } },
+          products: { select: { status: true } },
         },
       }),
       this.prisma.tourismProfile.findMany({ orderBy: { submittedAt: 'desc' }, include: { user: { select: IDENTITY_SELECT }, _count: { select: { documents: true } } } }),
       this.prisma.teamProfile.findMany({ orderBy: { createdAt: 'desc' }, include: { user: { select: { ...IDENTITY_SELECT, status: true } } } }),
     ]);
 
+    const vendorUnread = await unreadVendorMessages(this.prisma);
     return {
       corporates: corporates.map((c) => ({ ...c, contact: identityOf(c.user) })),
       schools: schools.map((s) => ({ ...s, contact: identityOf(s.user) })),
       sponsors: sponsors.map((s) => ({ ...s, contact: identityOf(s.user) })),
       // The private document key never leaves the API; admins download the certificate through admin/vendors/:id/fssai-document.
-      vendors: vendors.map(({ fssaiDocKey, stallOrders, ...v }) => ({
+      vendors: vendors.map(({ fssaiDocKey, stallOrders, products, ...v }) => ({
         ...v,
+        productCount: products?.length ?? 0,
+        productsApproved: products?.filter((p) => p.status === 'APPROVED').length ?? 0,
+        unreadMessages: vendorUnread.get(v.id) ?? 0,
         hasFssaiDocument: Boolean(fssaiDocKey),
         accountStatus: v.user.status,
         paidStallOrders: stallOrders.filter((o) => o.status === 'PAID').length,
@@ -1116,7 +1151,7 @@ export class AdminService {
 
   async recordAuditLog(actor: AdminActor, action: string, targetType: string, summary: string, targetId?: string) {
     return this.prisma.auditLog.create({
-      data: { actorEmail: actor.email, actorRole: actor.role, action, targetType, targetId: targetId ?? null, summary: summary.slice(0, 500) },
+      data: { actorEmail: actor.email, actorRole: actor.role, action, targetType, targetId: targetId ?? null, summary: summary.slice(0, 400) },
     });
   }
 
@@ -1163,11 +1198,63 @@ export class AdminService {
     return all
       .filter((ev) => ev.isActive)
       .sort((a, b) => parseFloat(b.distance) - parseFloat(a.distance) || b.fee - a.fee)
-      .map(({ registrationsCount, createdAt: _c, updatedAt: _u, ...c }) => ({
+      .map(({ registrationsCount, createdAt: _c, updatedAt: _u, mapsLink: _m, checkInRadiusM: _r, ...c }) => ({
         ...c,
+        // Where the race starts, with a Google Maps directions link (null until staff set it).
+        location: publicLocation(c),
         spotsLeft: Math.max(0, c.capacity - registrationsCount),
         registrationState: registrationState(c, now),
       }));
+  }
+
+  /**
+   * The race location from the edit form. Coordinates sent with the form win; otherwise they are read from the
+   * pasted Google Maps link. Clearing the link (with no coordinates) clears the location. Absent = keep.
+   */
+  private async locationFields(dto: UpsertEventCategoryDto): Promise<RaceLocationFields> {
+    const out: RaceLocationFields = {};
+    if (dto.locationName !== undefined) out.locationName = dto.locationName?.trim() || null;
+    if (dto.locationDirections !== undefined) out.locationDirections = dto.locationDirections?.trim() || null;
+    if (dto.checkInRadiusM !== undefined) out.checkInRadiusM = dto.checkInRadiusM;
+
+    const link = dto.mapsLink === undefined ? undefined : dto.mapsLink?.trim() || null;
+    if (link !== undefined) out.mapsLink = link;
+
+    const latSent = dto.latitude !== undefined && dto.latitude !== null;
+    const lngSent = dto.longitude !== undefined && dto.longitude !== null;
+    if (latSent !== lngSent) throw new BadRequestException('Enter both latitude and longitude, or neither.');
+    if (latSent && lngSent) {
+      if (dto.latitude === 0 && dto.longitude === 0) throw new BadRequestException('Enter the real latitude and longitude of the race location.');
+      out.latitude = dto.latitude;
+      out.longitude = dto.longitude;
+    } else if (link) {
+      const point = await resolveMapsLink(link);
+      out.latitude = point.latitude;
+      out.longitude = point.longitude;
+    } else if (link === null || dto.latitude === null || dto.longitude === null) {
+      out.latitude = null;
+      out.longitude = null;
+    }
+    return out;
+  }
+
+  async uploadEventImage(file: { buffer?: Buffer } | undefined): Promise<{ imageUrl: string }> {
+    if (!this.storage?.configured) {
+      throw new ServiceUnavailableException('Image upload is not set up yet. Please try again later.');
+    }
+    if (!file?.buffer || file.buffer.length === 0) {
+      throw new BadRequestException('Choose an image to upload.');
+    }
+    if (file.buffer.length > MAX_EVENT_IMAGE_BYTES) {
+      throw new BadRequestException('The image must be 5 MB or smaller.');
+    }
+    const image = detectImage(file.buffer);
+    if (!image) {
+      throw new BadRequestException('Use a JPEG, PNG or WebP image.');
+    }
+    const key = `events/${randomUUID()}.${image.ext}`;
+    await this.storage.put('public', key, file.buffer, image.contentType);
+    return { imageUrl: publicFileUrl(key)! };
   }
 
   async upsertEventCategory(dto: UpsertEventCategoryDto, actor: AdminActor) {
@@ -1190,6 +1277,7 @@ export class AdminService {
       // Absent = keep the current value; null = no limit on that side.
       ...(dto.registrationOpensAt !== undefined ? { registrationOpensAt: dto.registrationOpensAt ? new Date(dto.registrationOpensAt) : null } : {}),
       ...(dto.registrationClosesAt !== undefined ? { registrationClosesAt: dto.registrationClosesAt ? new Date(dto.registrationClosesAt) : null } : {}),
+      ...(await this.locationFields(dto)),
     };
     if (fields.registrationOpensAt && fields.registrationClosesAt && fields.registrationOpensAt >= fields.registrationClosesAt) {
       throw new BadRequestException('Registration must open before it closes.');

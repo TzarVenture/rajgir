@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { DashboardHeading } from "@/components/dashboard/DashboardParts";
 import { AdminVolunteerList } from "@/components/volunteerOps/AdminVolunteerList";
+import { AdminVolunteerTabs } from "@/components/volunteerOps/AdminVolunteerTabs";
 import { Notice } from "@/components/ui";
 import { api } from "@/lib/api";
 import { authContext, requireUser } from "@/lib/auth/session";
@@ -36,11 +37,12 @@ export default async function AdminVolunteersPage({ searchParams }: { searchPara
   ]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <DashboardHeading
         title="Volunteers"
-        subtitle="Approve applications, give shifts per station and race, and open any volunteer to message them or fix their attendance."
+        subtitle="Approve applications, manage stations and staffing, and track race-day attendance in one place."
       />
+      <AdminVolunteerTabs active="people" />
       {list.success && list.data ? (
         <AdminVolunteerList
           data={list.data}

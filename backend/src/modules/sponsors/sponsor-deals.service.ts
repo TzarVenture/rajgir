@@ -2,6 +2,7 @@ import { randomBytes } from 'crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ChatGateway } from '../chat/chat.gateway';
 import { NotificationCategory, NotificationsService } from '../notifications/notifications.service';
 import { IDENTITY_SELECT, displayName, identityOf } from '../users/users.service';
 import {
@@ -59,6 +60,7 @@ export class SponsorDealsService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly notifications?: NotificationsService,
+    @Optional() private readonly chatGateway?: ChatGateway,
   ) {}
 
   // ---------------------------------------------------------------------------------------------
@@ -66,10 +68,17 @@ export class SponsorDealsService {
   // ---------------------------------------------------------------------------------------------
 
   private notifySponsor(userId: string, title: string, message: string, href: string, category: NotificationCategory = 'APPROVAL') {
+    this.chatGateway?.notifyUser(userId, 'sponsor:update', { href });
     return this.notifications?.notifyUser({ userId, category, title, message, href }).then(() => undefined);
   }
 
-  private notifyStaff(title: string, message: string, href: string, category: NotificationCategory = 'APPROVAL') {
+  private async notifyStaff(title: string, message: string, href: string, category: NotificationCategory = 'APPROVAL') {
+    try {
+      const admins = await this.prisma.user.findMany({ where: { role: Role.SUPER_ADMIN, status: { not: 'SUSPENDED' } }, select: { id: true } });
+      for (const a of admins) this.chatGateway?.notifyUser(a.id, 'sponsor:update', { href });
+    } catch {
+      // Live signal is best-effort; never block the primary action.
+    }
     return this.notifications?.notifyAdmins({ category, title, message, href }).then(() => undefined);
   }
 
@@ -271,18 +280,43 @@ export class SponsorDealsService {
           data: fresh.map((title) => ({ sponsorId: p.id, title, owner: 'ORGANISER', termsVersion: t.version, sortOrder: ++order })),
         });
       }
+      // Option A — Full payment (100%): automatically create a payable REQUESTED payment for this accepted terms version.
+      const paymentTitle = `${t.tier} (Terms v${t.version})`.slice(0, 160);
+      const existingPayment = await tx.sponsorPayment.findFirst({
+        where: { sponsorId: p.id, title: paymentTitle, status: { in: [SPONSOR_PAYMENT_STATUS.REQUESTED, SPONSOR_PAYMENT_STATUS.PAID] } },
+        select: { id: true },
+      });
+      if (!existingPayment && t.amountInr > 0) {
+        await tx.sponsorPayment.create({
+          data: {
+            sponsorId: p.id,
+            reference: SponsorDealsService.newReference(),
+            title: paymentTitle,
+            note: t.paymentTerms?.slice(0, 500) || null,
+            amountInr: t.amountInr,
+            status: SPONSOR_PAYMENT_STATUS.REQUESTED,
+          },
+        });
+      }
       await logSponsorEvent(
         tx,
         p.id,
-        `${p.brandName} accepted terms v${t.version}: ${t.tier}, ${inr(t.amountInr)}.${note?.trim() ? ` Note: ${note.trim()}` : ''}`,
+        `${p.brandName} accepted terms v${t.version}: ${t.tier}, ${inr(t.amountInr)}. Full payment request created.${note?.trim() ? ` Note: ${note.trim()}` : ''}`,
         'TERMS',
         t.id,
       );
       return { terms: t, created: fresh.length };
     });
+    await this.notifySponsor(
+      p.userId,
+      `Payment ready for ${terms.tier} (Terms v${terms.version})`,
+      `Your full payment of ${inr(terms.amountInr)} is ready to pay online in Sponsorship Payments.`,
+      SPONSOR_HREF.payments,
+      'PAYMENT',
+    );
     await this.notifyStaff(
       `${p.brandName} accepted the sponsorship terms`,
-      `Version ${terms.version} (${terms.tier}, ${inr(terms.amountInr)}) is now the agreement.${created ? ` ${created} checklist item(s) were added.` : ''} Release the payment when ready.`,
+      `Version ${terms.version} (${terms.tier}, ${inr(terms.amountInr)}) accepted.${created ? ` ${created} checklist item(s) added.` : ''} Full payment request was created automatically.`,
       ADMIN_DEAL_HREF(p.id),
     );
     return { success: true, version: terms.version, deliverablesAdded: created };
@@ -397,10 +431,23 @@ export class SponsorDealsService {
       },
     });
     const ids = sponsors.map((s) => s.id);
-    const lastMessages = ids.length
-      ? await this.prisma.sponsorMessage.groupBy({ by: ['sponsorId'], where: { sponsorId: { in: ids } }, _max: { createdAt: true } })
-      : [];
-    const lastAt = new Map(lastMessages.map((m) => [m.sponsorId, m._max.createdAt]));
+    const [lastMessages, messageCounts] = ids.length
+      ? await Promise.all([
+          this.prisma.sponsorMessage.findMany({
+            where: { sponsorId: { in: ids } },
+            orderBy: { createdAt: 'desc' },
+            distinct: ['sponsorId'],
+            select: { sponsorId: true, body: true, authorType: true, authorName: true, createdAt: true },
+          }),
+          this.prisma.sponsorMessage.groupBy({
+            by: ['sponsorId'],
+            where: { sponsorId: { in: ids } },
+            _count: { _all: true },
+          }),
+        ])
+      : [[], []];
+    const lastBySponsor = new Map(lastMessages.map((m) => [m.sponsorId, m]));
+    const countBySponsor = new Map(messageCounts.map((m) => [m.sponsorId, m._count._all]));
     const unreadRows = await Promise.all(
       sponsors.map((s) =>
         this.prisma.sponsorMessage.count({ where: { sponsorId: s.id, authorType: 'SPONSOR', ...(s.staffLastReadAt ? { createdAt: { gt: s.staffLastReadAt } } : {}) } }),
@@ -408,6 +455,7 @@ export class SponsorDealsService {
     );
     return sponsors.map((s, i) => {
       const accepted = s.terms.find((t) => t.status === TERMS_STATUS.ACCEPTED);
+      const last = lastBySponsor.get(s.id);
       return {
         id: s.id,
         brandName: s.brandName,
@@ -421,7 +469,10 @@ export class SponsorDealsService {
         ...SponsorDealsService.summary(s.terms, s.payments),
         deliverables: s._count.deliverables,
         unread: unreadRows[i],
-        lastMessageAt: lastAt.get(s.id)?.toISOString() ?? null,
+        messageCount: countBySponsor.get(s.id) ?? 0,
+        lastMessageAt: last?.createdAt.toISOString() ?? null,
+        lastMessageBody: last ? (last.body.length > 140 ? `${last.body.slice(0, 137)}...` : last.body) : null,
+        lastMessageAuthorType: last?.authorType ?? null,
       };
     });
   }

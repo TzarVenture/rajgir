@@ -7,6 +7,7 @@ import {
   IsEmail,
   IsIn,
   IsInt,
+  IsNumber,
   IsISO8601,
   IsNotEmpty,
   IsOptional,
@@ -260,6 +261,54 @@ export class UpsertEventCategoryDto {
   @IsOptional()
   @IsISO8601({ strict: true }, { message: 'Registration closing must be a date and time.' })
   registrationClosesAt?: string | null;
+
+  // Race location (start point). Absent = keep; null or "" = clear.
+  @ApiPropertyOptional({ nullable: true, maxLength: 120, example: 'Rajgir Sports Complex, Gate 2' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  locationName?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, maxLength: 500, example: 'Enter by Gate 2 next to the bus stand.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  locationDirections?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    maxLength: 2000,
+    example: 'https://maps.app.goo.gl/AbCdEf123',
+    description: 'Google Maps link (or "lat, lng"). When latitude and longitude are not sent, they are read from this link.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  mapsLink?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 25.0321 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 7 }, { message: 'Latitude must be a number.' })
+  @Min(-90)
+  @Max(90)
+  latitude?: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 85.4199 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 7 }, { message: 'Longitude must be a number.' })
+  @Min(-180)
+  @Max(180)
+  longitude?: number | null;
+
+  @ApiPropertyOptional({ example: 300, description: 'A runner within this many metres of the location counts as arrived.' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(50)
+  @Max(5000)
+  checkInRadiusM?: number;
 
   @ApiPropertyOptional({ nullable: true, maxLength: 500 })
   @IsOptional()

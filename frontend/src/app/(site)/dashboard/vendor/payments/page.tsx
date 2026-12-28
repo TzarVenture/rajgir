@@ -53,6 +53,7 @@ export default async function VendorPaymentsPage() {
             <DetailList
               rows={[
                 { label: "Amount Paid", value: `₹${o.amount.toLocaleString("en-IN")}` },
+                ...(o.powerFee ? [{ label: "of which power point", value: `₹${o.powerFee.toLocaleString("en-IN")}` }] : []),
                 { label: "of which GST (18%)", value: `₹${o.gstAmount.toLocaleString("en-IN")}` },
                 { label: "Taxable Value", value: `₹${(o.amount - o.gstAmount).toLocaleString("en-IN")}` },
                 { label: "Paid On", value: o.paidAt ? formatDateTime(o.paidAt) : "—" },

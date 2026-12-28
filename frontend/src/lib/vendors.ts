@@ -71,3 +71,48 @@ export const VENDOR_STATUS_LABEL: Record<string, string> = {
   stall_allocated: "Stall allocated",
   rejected: "Not approved",
 };
+
+// ------------------------------------------------------------------ products, review and holds
+
+/** [value, label] — mirror of VENDOR_PRODUCT_KINDS in the API. */
+export const VENDOR_PRODUCT_KIND_OPTIONS: ReadonlyArray<readonly [string, string]> = [
+  ["FOOD", "Cooked food / snacks"],
+  ["DRINK", "Drinks"],
+  ["PACKAGED_FOOD", "Packaged food & supplements"],
+  ["APPAREL", "Clothing & footwear"],
+  ["GEAR", "Sports gear & gadgets"],
+  ["HANDMADE", "Handmade / handicraft"],
+  ["SERVICE", "Service (massage, photos, info)"],
+  ["OTHER", "Other"],
+];
+export const FOOD_PRODUCT_KINDS: readonly string[] = ["FOOD", "DRINK", "PACKAGED_FOOD"];
+export const productKindLabel = (kind: string) => VENDOR_PRODUCT_KIND_OPTIONS.find(([v]) => v === kind)?.[1] ?? kind;
+
+export const PRODUCT_LIST_STATUS_LABEL: Record<string, string> = {
+  DRAFT: "Not sent yet",
+  SUBMITTED: "Waiting for review",
+  APPROVED: "Approved",
+  CHANGES_REQUESTED: "Changes requested",
+  REJECTED: "Not approved",
+};
+export const PRODUCT_LIST_STATUS_TONE: Record<string, "neutral" | "info" | "success" | "warning" | "error"> = {
+  DRAFT: "neutral",
+  SUBMITTED: "info",
+  APPROVED: "success",
+  CHANGES_REQUESTED: "warning",
+  REJECTED: "error",
+};
+export const PRODUCT_STATUS_LABEL: Record<string, string> = { PENDING: "To review", APPROVED: "Approved", REJECTED: "Not allowed" };
+
+export const STALL_HOLD_LABEL: Record<string, string> = {
+  CHECKOUT: "In checkout",
+  REVIEW: "Reserved while products are reviewed",
+  PAY: "Kept for payment",
+};
+
+/** "₹20–30", "₹80", or "" when no price was given. */
+export function priceRangeLabel(min: number | null | undefined, max: number | null | undefined): string {
+  if (min == null && max == null) return "";
+  if (min == null || max == null || min === max) return `₹${(min ?? max)!.toLocaleString("en-IN")}`;
+  return `₹${min.toLocaleString("en-IN")}–${max.toLocaleString("en-IN")}`;
+}

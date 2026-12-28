@@ -8,7 +8,7 @@ import { logout } from "@/app/actions/auth";
 import { NotificationBell } from "@/components/layout/NotificationBell";
 import { PortalIcon } from "@/components/icons/portal/PortalIcon";
 import { CommandPalette } from "@/components/dashboard/CommandPalette";
-import { PortalAccountMenu } from "@/components/dashboard/PortalAccountMenu";
+import { ProfileMenu } from "@/components/layout/ProfileMenu";
 import { cn } from "@/components/ui";
 import { isPortalActive, type PortalNavGroup, type PortalNavItem } from "@/lib/navigation/portalNav";
 
@@ -17,6 +17,7 @@ export interface PortalUser {
   role: string;
   roleLabel: string;
   email?: string | null;
+  status?: string;
   avatarUrl?: string | null;
 }
 
@@ -106,7 +107,7 @@ export function PortalShell({
           >
             <PortalIcon name="menu" size={20} />
           </button>
-          <Link href={overview?.href ?? "/dashboard"} className="pt-rail__brand">
+          <Link href="/races" className="pt-rail__brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/images/rajgir_new_logo.png" alt="Rajgir Marathon" className="pt-rail__logo" />
             <span className="pt-rail__brand-text">Rajgir Marathon</span>
@@ -209,14 +210,7 @@ export function PortalShell({
 
             <NotificationBell role={user.role} portal />
             <span className="pt-top__rule" aria-hidden />
-            <PortalAccountMenu
-              name={user.name}
-              email={user.email}
-              roleLabel={user.roleLabel}
-              avatarUrl={user.avatarUrl}
-              items={menu}
-              activeHref={activeHref}
-            />
+            <ProfileMenu name={user.name} role={user.role} status={user.status} avatarUrl={user.avatarUrl} />
           </div>
         </header>
 
