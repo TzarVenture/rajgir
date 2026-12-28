@@ -7,10 +7,11 @@ import { LuCheck, LuCrown, LuLink, LuMessageCircle, LuSearch, LuSettings, LuShie
 import { leaveCommunityAction } from "@/app/actions/community";
 import ConfirmDialog from "@/components/chat/ConfirmDialog";
 import JoinDialog from "@/components/community/JoinDialog";
+import TrainingCheckIn from "@/components/community/TrainingCheckIn";
 import { AboutPanel, CommunityHeader, CommunityTabs, JoinAction, accountRole, manageHref, plural, profileHref } from "@/components/community/CommunityParts";
 import { useCommunityLive } from "@/components/community/useCommunityLive";
 import { Alert, Avatar, Chip, dangerOutline, field, formatDate, primary, roleLabel, secondary } from "@/components/community/ui";
-import type { ApiCommunityDetail, ApiCommunityMember } from "@/lib/api";
+import type { ApiCommunityDetail, ApiCommunityMember, ApiMyTraining } from "@/lib/api";
 
 export type ProfileTab = "about" | "members";
 
@@ -20,6 +21,8 @@ interface Props {
   members: ApiCommunityMember[] | null;
   loadError: string | null;
   tab: ProfileTab;
+  /** Members only, on the About tab. */
+  training: ApiMyTraining | null;
 }
 
 /**
@@ -27,7 +30,7 @@ interface Props {
  * about, who is in it, and the actions a person takes for themself (open the chat, join, share, leave).
  * Running the community (members, requests, settings) lives in the user panel, reached from "Manage community".
  */
-export default function CommunityProfile({ community: c, members, loadError, tab }: Props) {
+export default function CommunityProfile({ community: c, members, loadError, tab, training }: Props) {
   const router = useRouter();
   const [joining, setJoining] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -75,6 +78,9 @@ export default function CommunityProfile({ community: c, members, loadError, tab
     <div className="space-y-4 sm:space-y-6">
       {loadError ? <Alert tone="bad">{loadError}</Alert> : null}
 
+      {/* While a session is open, marking attendance is why a member is here: it goes first. */}
+      {training?.open ? <TrainingCheckIn communityId={c.id} training={training} /> : null}
+
       <CommunityHeader
         community={c}
         actions={
@@ -108,6 +114,7 @@ export default function CommunityProfile({ community: c, members, loadError, tab
 
       <CommunityTabs label="Community sections" tabs={tabs} active={tab} href={(id) => (id === "about" ? profileHref(c.id) : `${profileHref(c.id)}?tab=${id}`)} />
 
+      {tab === "about" && training && !training.open ? <TrainingCheckIn communityId={c.id} training={training} /> : null}
       {tab === "about" ? <AboutPanel community={c} /> : null}
       {tab === "members" && members ? <MemberList community={c} members={members} canManage={isManager} /> : null}
 

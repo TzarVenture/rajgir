@@ -26,15 +26,20 @@ export function TourismMap({
   height = 360,
   title = "Map of stays and the start line",
   className = "",
+  zoom: fixedZoom,
+  legend = true,
 }: {
   pins: MapPin[];
   width?: number;
   height?: number;
   title?: string;
   className?: string;
+  zoom?: number;
+  /** The stays-and-start-line key; off where the map shows something else. */
+  legend?: boolean;
 }) {
   if (!pins.length) return null;
-  const zoom = pins.length === 1 ? 14 : fitZoom(pins, width, height);
+  const zoom = fixedZoom ?? (pins.length === 1 ? 14 : fitZoom(pins, width, height));
   const pts = pins.map((p) => ({ pin: p, ...project(p.latitude, p.longitude, zoom) }));
   const cx = (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2;
   const cy = (Math.min(...pts.map((p) => p.y)) + Math.max(...pts.map((p) => p.y))) / 2;
@@ -95,7 +100,7 @@ export function TourismMap({
         })}
       </svg>
       <figcaption className="flex flex-wrap items-center justify-between gap-2 bg-white px-3 py-1.5 text-[11px] text-charcoal-500">
-        <span className="flex items-center gap-3">
+        <span className={legend ? "flex items-center gap-3" : "hidden"}>
           <span className="inline-flex items-center gap-1">
             <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#111827]" aria-hidden /> Start / finish (approximate)
           </span>

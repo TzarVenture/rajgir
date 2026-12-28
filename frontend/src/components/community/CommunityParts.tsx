@@ -82,7 +82,7 @@ export function CommunityTabs<T extends string>({ label, tabs, active, href }: {
   if (tabs.length < 2) return null;
   return (
     <nav aria-label={label} className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-      <ul className="flex min-w-max gap-1 border-b border-[var(--rd-line)]">
+      <ul className="flex min-w-max border-b border-[var(--rd-line)] sm:gap-1">
         {tabs.map((t) => {
           const on = t.id === active;
           return (
@@ -91,7 +91,7 @@ export function CommunityTabs<T extends string>({ label, tabs, active, href }: {
                 href={href(t.id)}
                 scroll={false}
                 aria-current={on ? "page" : undefined}
-                className={`-mb-px inline-flex h-11 items-center gap-2 border-b-2 px-2.5 text-[14px] font-medium transition sm:px-4 ${on ? "border-[var(--rd-accent)] text-[var(--rd-ink)]" : "border-transparent text-[var(--rd-mute)] hover:text-[var(--rd-ink)]"}`}
+                className={`-mb-px inline-flex h-11 items-center gap-2 border-b-2 px-2 text-[13px] font-medium transition sm:px-4 sm:text-[14px] ${on ? "border-[var(--rd-accent)] text-[var(--rd-ink)]" : "border-transparent text-[var(--rd-mute)] hover:text-[var(--rd-ink)]"}`}
               >
                 {t.label}
                 {t.badge ? (

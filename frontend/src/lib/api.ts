@@ -802,6 +802,26 @@ export const api = {
       request<{ deleted: true }>(`communities/${communityId}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
   },
 
+  /** Training attendance in a community. */
+  training: {
+    mine: (communityId: string, ctx: CallContext) => get<ApiMyTraining>(`communities/${communityId}/training`, ctx),
+    checkIn: (communityId: string, position: { latitude: number; longitude: number; accuracy: number }, ctx: CallContext) =>
+      post<{ status: string; distanceM: number }>(`communities/${communityId}/training/check-in`, position, ctx),
+    report: (communityId: string, days: number, ctx: CallContext) => get<ApiTrainingReport>(`communities/${communityId}/training/report?days=${days}`, ctx),
+    schedule: (communityId: string, slots: ApiTrainingSlot[], ctx: CallContext) =>
+      send<{ saved: number }>("PUT", `communities/${communityId}/training/schedule`, { slots }, ctx),
+    addSession: (communityId: string, session: ApiTrainingSessionInput, ctx: CallContext) =>
+      post<ApiTrainingSession>(`communities/${communityId}/training/sessions`, session, ctx),
+    cancelSession: (communityId: string, sessionId: string, cancelled: boolean, ctx: CallContext) =>
+      send<ApiTrainingSession>("PATCH", `communities/${communityId}/training/sessions/${sessionId}`, { cancelled }, ctx),
+    updateSession: (communityId: string, sessionId: string, session: ApiTrainingSessionInput, ctx: CallContext) =>
+      send<ApiTrainingSession>("PUT", `communities/${communityId}/training/sessions/${sessionId}`, session, ctx),
+    deleteSession: (communityId: string, sessionId: string, ctx: CallContext) =>
+      request<{ deleted: true }>(`communities/${communityId}/training/sessions/${sessionId}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+    mark: (communityId: string, sessionId: string, userId: string, payload: { present: boolean; reason: string }, ctx: CallContext) =>
+      send<{ present: boolean }>("PUT", `communities/${communityId}/training/sessions/${sessionId}/members/${userId}`, payload, ctx),
+  },
+
   /** Live chat. The browser reaches these only through app/api/chat (which holds the session); see lib/chat/proxy.ts. */
   chat: {
     /** Forwards one allow-listed chat call as the signed-in user. */
@@ -1855,6 +1875,10 @@ export interface ApiCommunityGroundInput {
   /** Usual run days and time. */
   schedule?: string | null;
   meetingNote?: string | null;
+  /** Where members mark attendance. Both or neither; null clears it. */
+  latitude?: number | null;
+  longitude?: number | null;
+  radiusM?: number;
 }
 
 /** A community's saved ground. */
@@ -1865,6 +1889,9 @@ export interface ApiCommunityGround {
   mapUrl: string | null;
   schedule: string | null;
   meetingNote: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  radiusM: number;
 }
 
 /** What an owner (or admin, for the info fields) can set. */
@@ -3101,4 +3128,55 @@ export interface ApiTourismVerifyResult {
   status: "CONFIRMED" | "REFUND_DUE";
   reference: string;
   message: string | null;
+}
+
+export interface ApiTrainingSlot {
+  /** 0 = Sunday. */
+  weekday: number;
+  start: string;
+  end: string;
+  /** Attendance opens this many minutes before the start (default 30). */
+  opensBeforeMin?: number;
+  /** Attendance closes this many minutes before the end (default 0). */
+  closesBeforeEndMin?: number;
+}
+
+export interface ApiTrainingSessionInput {
+  date: string;
+  start: string;
+  end: string;
+  opensBeforeMin?: number;
+  closesBeforeEndMin?: number;
+}
+
+export interface ApiTrainingSession {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  opensAt: string;
+  closesAt: string;
+  extra: boolean;
+  cancelled: boolean;
+}
+
+type ApiAttendanceStatus = "PRESENT" | "LATE" | "ABSENT" | "NOT_YET";
+
+export interface ApiMyTraining {
+  canManage: boolean;
+  locationSet: boolean;
+  radiusM: number | null;
+  slots: ApiTrainingSlot[];
+  open: (ApiTrainingSession & { status: ApiAttendanceStatus; removed: boolean }) | null;
+  next: ApiTrainingSession | null;
+  history: (ApiTrainingSession & { status: ApiAttendanceStatus })[];
+  attended: number;
+  total: number;
+}
+
+export interface ApiTrainingReport {
+  slots: ApiTrainingSlot[];
+  sessions: (ApiTrainingSession & {
+    marks: { userId: string; status: ApiAttendanceStatus; markedAt: string | null; distanceM: number | null; byManager: boolean; note: string | null }[];
+  })[];
+  members: { userId: string; name: string; avatarUrl: string | null; attended: number; late: number; total: number }[];
 }
