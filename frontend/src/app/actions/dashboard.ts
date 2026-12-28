@@ -144,11 +144,15 @@ async function volunteerCall<T>(call: (ctx: NonNullable<Awaited<ReturnType<typeo
 }
 
 const geoSchema = z
-  .object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) })
+  .object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    accuracyM: z.number().min(0).max(50000),
+  })
   .partial()
   .optional();
 
-export async function volunteerCheckIn(geo?: { latitude?: number; longitude?: number }): Promise<ActionResult<unknown>> {
+export async function volunteerCheckIn(geo?: { latitude?: number; longitude?: number; accuracyM?: number }): Promise<ActionResult<unknown>> {
   const parsed = geoSchema.safeParse(geo);
   return volunteerCall((ctx) => api.volunteers.checkIn(parsed.success ? (parsed.data ?? {}) : {}, ctx));
 }

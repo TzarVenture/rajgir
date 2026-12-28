@@ -3,10 +3,13 @@ import { AdminVolunteersController, IncidentsController, VolunteersController } 
 import { VolunteersService } from './volunteers.service';
 import { VolunteerOpsService } from './volunteer-ops.service';
 import { VolunteerRemindersService } from './volunteer-reminders.service';
+import { VolunteerAttendanceService } from './volunteer-attendance.service';
+import { AdminVolunteerAttendanceController, MyVolunteerAttendanceController } from './volunteer-attendance.controller';
 
 @Module({
-  controllers: [VolunteersController, AdminVolunteersController, IncidentsController],
-  providers: [VolunteersService, VolunteerOpsService, VolunteerRemindersService],
-  exports: [VolunteersService, VolunteerOpsService],
+  // The attendance controllers come first so /volunteers/me/attendance is not taken by a broader route.
+  controllers: [MyVolunteerAttendanceController, AdminVolunteerAttendanceController, VolunteersController, AdminVolunteersController, IncidentsController],
+  providers: [VolunteersService, VolunteerOpsService, VolunteerAttendanceService, VolunteerRemindersService],
+  exports: [VolunteersService, VolunteerOpsService, VolunteerAttendanceService],
 })
 export class VolunteersModule {}

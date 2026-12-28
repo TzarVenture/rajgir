@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { ConfigModule } from '@nestjs/config';
 import { GLOBAL_GUARDS } from './common/guards/global-guards';
+import { rateLimits } from './common/guards/rate-limit';
 import { PrismaModule } from './prisma/prisma.module';
 import { HealthModule } from './modules/health/health.module';
 import { RunnersModule } from './modules/runners/runners.module';
@@ -29,8 +30,9 @@ import { SponsorsModule } from './modules/sponsors/sponsors.module';
       isGlobal: true,
       envFilePath: '.env',
     }),
-    // Default rate limit for every route; auth routes set stricter limits.
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    // Rate limits per signed-in person, with a higher ceiling per network (see common/guards/rate-limit.ts);
+    // auth routes set stricter limits.
+    ThrottlerModule.forRoot(rateLimits()),
     PrismaModule,
     NotificationsModule,
     SupabaseModule,

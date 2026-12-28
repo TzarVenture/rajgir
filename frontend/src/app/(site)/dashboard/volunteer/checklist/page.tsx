@@ -3,9 +3,12 @@ import Link from "next/link";
 import { LuBookOpen, LuClipboardCheck, LuShield } from "react-icons/lu";
 import { getVolunteerDashboardContext } from "@/lib/volunteerDashboard";
 import { checklistFor } from "@/lib/volunteerOps";
+import { api } from "@/lib/api";
+import { authContext } from "@/lib/auth/session";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { Badge, Notice } from "@/components/ui";
 import { SectionCard } from "@/components/dashboard/DashboardParts";
+import { MyTasksList } from "@/components/dashboard/volunteer/MyTasksList";
 import { OpsChecklist } from "@/components/dashboard/volunteer/OpsChecklist";
 import { VolunteerSubpageHeader } from "@/components/dashboard/volunteer/VolunteerSubpageHeader";
 import { EVENT } from "@/lib/event";
@@ -28,14 +31,17 @@ export default async function VolunteerChecklistPage() {
   }
 
   const { v, approved, opsEnabled, role, color, duty, checklistDone, totalChecklistItems } = data;
+  const ctx = await authContext();
+  const tasksRes = ctx && approved ? await api.volunteers.myTasks(ctx) : null;
+  const assignedTasks = tasksRes?.success && tasksRes.data ? tasksRes.data : [];
   const groups = checklistFor(role);
   const percent = totalChecklistItems > 0 ? Math.round((checklistDone / totalChecklistItems) * 100) : 0;
 
   return (
     <div className="space-y-6">
       <VolunteerSubpageHeader
-        title="Station Operations Checklist"
-        description={`Interactive operational protocol for your assigned role (${role}). Ticked items save automatically to your profile.`}
+        title="Station Tasks & Checklist"
+        description={`Admin-assigned tasks and operational protocol for your assigned role (${role}).`}
         role={role}
         station={v.assignedStation}
         sector={v.assignedSector}
@@ -44,6 +50,16 @@ export default async function VolunteerChecklistPage() {
         approved={approved}
         activeHref="/dashboard/volunteer/checklist"
       />
+
+      {approved ? (
+        <SectionCard
+          title="Assigned Tasks"
+          description="Tasks assigned by the organisers to you or your station. Mark each task done when complete."
+          tag={<Badge tone={assignedTasks.length ? "brand" : "neutral"}>{assignedTasks.length} Task{assignedTasks.length === 1 ? "" : "s"}</Badge>}
+        >
+          <MyTasksList tasks={assignedTasks} />
+        </SectionCard>
+      ) : null}
 
       {/* Progress Bar Card */}
       <div className="rounded-card border border-charcoal-200 bg-white p-5 shadow-2xs space-y-3">

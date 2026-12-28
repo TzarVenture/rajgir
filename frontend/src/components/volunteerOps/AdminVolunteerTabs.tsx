@@ -1,17 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { LuClipboardCheck, LuMapPin, LuUsers } from "react-icons/lu";
+import { LuCalendarCheck, LuClipboardCheck, LuListChecks, LuMapPin, LuUsers } from "react-icons/lu";
 
-type TabKey = "people" | "stations" | "roster";
+type TabKey = "people" | "stations" | "tasks" | "roster" | "attendance";
 
 const TABS: Array<{ key: TabKey; href: string; label: string; icon: typeof LuUsers }> = [
   { key: "people", href: "/admin/volunteers", label: "People & Applications", icon: LuUsers },
-  { key: "stations", href: "/admin/volunteer-stations", label: "Stations & Staffing", icon: LuMapPin },
+  { key: "stations", href: "/admin/volunteer-stations", label: "Setup & Stations", icon: LuMapPin },
+  { key: "tasks", href: "/admin/volunteer-tasks", label: "Tasks", icon: LuListChecks },
   { key: "roster", href: "/admin/volunteer-roster", label: "Race-day Roster", icon: LuClipboardCheck },
+  { key: "attendance", href: "/admin/volunteer-attendance", label: "Attendance", icon: LuCalendarCheck },
 ];
 
-/** Unified tab navigation across the three Volunteer admin pages. */
+/** Unified flat tab navigation across all Volunteer admin sections. */
 export function AdminVolunteerTabs({ active }: { active: TabKey }) {
   return (
     <nav aria-label="Volunteer management sections" className="flex flex-wrap items-center gap-1 border-b border-charcoal-200">

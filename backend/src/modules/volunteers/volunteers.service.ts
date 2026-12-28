@@ -10,7 +10,7 @@ import {
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { INCIDENT_STATUSES, isVolunteerCheckInOpen } from '../../common/constants/event';
+import { INCIDENT_STATUSES } from '../../common/constants/event';
 import { IDENTITY_SELECT, UsersService, displayName, identityOf, withIdentity } from '../users/users.service';
 import { CreateVolunteerDto, RegisterVolunteerWithAccountDto } from './dto/create-volunteer.dto';
 import {
@@ -23,7 +23,7 @@ import {
   UpdateMyVolunteerDto,
 } from './dto/volunteer-ops.dto';
 import { STALE, VolunteerOpsService, VolunteerStaffActor, syncPrimaryAssignment } from './volunteer-ops.service';
-import { ADMIN_LIVE_RACE_HREF, ADMIN_VOLUNTEER_HREF, LIVE_SHIFT_STATUSES, SHIFT_STATUS, VOLUNTEER_HREF, logVolunteerEvent } from './volunteers.rules';
+import { ADMIN_LIVE_RACE_HREF, ADMIN_VOLUNTEER_HREF, DEFAULT_CHECKIN_RADIUS_M, badgeCode, LIVE_SHIFT_STATUSES, SHIFT_STATUS, VOLUNTEER_HREF, distanceMetres, logVolunteerEvent } from './volunteers.rules';
 
 /** Options for staff decisions: who made it (audit) and the version the page showed. */
 interface DecisionOptions {
@@ -201,22 +201,35 @@ export class VolunteersService {
   /** Everything the volunteer dashboard needs in one call. */
   async getMine(userId: string) {
     const volunteer = await this.findMine(userId);
-    const [attendance, incidents, extras] = await Promise.all([
+    const now = new Date();
+    const testing = (process.env.VOLUNTEER_CHECKIN_ALWAYS_OPEN ?? '').trim().toLowerCase() === 'true';
+    const [attendance, incidents, extras, checkInWindow] = await Promise.all([
       this.prisma.volunteerAttendance.findMany({ where: { volunteerId: volunteer.id }, orderBy: { checkInAt: 'desc' } }),
       this.incidentsVisibleTo(volunteer),
       this.ops.dashboardExtras(volunteer.id, volunteer.volunteerLastReadAt ?? null),
+      volunteer.status === 'approved'
+        ? this.ops.shiftForCheckIn(this.prisma, volunteer.id, now, testing)
+        : Promise.resolve({ shift: null, next: null }),
     ]);
-    return { volunteer, attendance, incidents, checkInOpen: isVolunteerCheckInOpen(), shifts: extras.shifts, unreadMessages: extras.unreadMessages };
+    return {
+      volunteer,
+      attendance,
+      incidents,
+      checkInOpen: Boolean(checkInWindow.shift),
+      shifts: extras.shifts,
+      unreadMessages: extras.unreadMessages,
+      // Signed code for the badge QR; staff scanners verify it. Null until VOLUNTEER_BADGE_SECRET is set.
+      badgeCode: volunteer.status === 'approved' ? badgeCode(volunteer.id) : null,
+    };
   }
 
   /**
-   * Check in to the shift happening now (from 2 hours before it starts to 1 hour after it ends). A volunteer with no
-   * shift then cannot check in: the station, race and hours all come from the shift.
+   * Check in to the shift happening now (from 2 hours before it starts to 1 hour after it ends),
+   * on any day of the year — volunteers are no longer locked to race week.
    */
   async checkIn(userId: string, geo: GeoDto, now = new Date()) {
     const volunteer = await this.findApproved(userId);
     const testing = (process.env.VOLUNTEER_CHECKIN_ALWAYS_OPEN ?? '').trim().toLowerCase() === 'true';
-    if (!isVolunteerCheckInOpen(now)) throw new BadRequestException('Shift check-in opens during race week.');
     if (await this.openShift(volunteer.id)) throw new ConflictException('You are already checked in.');
     const { shift, next } = await this.ops.shiftForCheckIn(this.prisma, volunteer.id, now, testing);
     if (!shift) {
@@ -226,15 +239,40 @@ export class VolunteersService {
           : 'You have no shift to check in to. The volunteer desk assigns shifts before race week.',
       );
     }
+    if (shift.station.latitude != null && shift.station.longitude != null) {
+      if (geo.latitude == null || geo.longitude == null) {
+        throw new BadRequestException(
+          `Turn on location on your phone to check in at ${shift.station.name}. If GPS is unavailable, ask the admin to mark you present.`,
+        );
+      }
+      const dist = distanceMetres(
+        { lat: geo.latitude, lng: geo.longitude },
+        { lat: shift.station.latitude, lng: shift.station.longitude },
+      );
+      const radius = shift.station.checkInRadiusM || DEFAULT_CHECKIN_RADIUS_M;
+      if (dist > radius) {
+        throw new BadRequestException(
+          `You are ${dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${dist} m`} away from ${shift.station.name}. Move within ${radius} m to check in (or ask the admin to mark you present).`,
+        );
+      }
+    }
     const attendance = await this.prisma.$transaction((tx) =>
-      this.ops.openAttendance(tx, volunteer, { shift, latitude: geo.latitude ?? null, longitude: geo.longitude ?? null }, now),
+      this.ops.openAttendance(
+        tx,
+        volunteer,
+        {
+          shift,
+          latitude: geo.latitude ?? null,
+          longitude: geo.longitude ?? null,
+          accuracyM: geo.accuracyM != null ? Math.round(geo.accuracyM) : null,
+          method: 'GPS',
+        },
+        now,
+      ),
     ).catch((err) => {
       if (err instanceof ConflictException) throw new ConflictException('You are already checked in.');
       throw err;
     });
-    if (attendance.distanceM != null && attendance.distanceM > 1000) {
-      await logVolunteerEvent(this.prisma, volunteer.id, `Checked in ${(attendance.distanceM / 1000).toFixed(1)} km away from ${shift.station.name}.`, 'ATTENDANCE', attendance.id, true);
-    }
     this.logger.log(`Volunteer checked in: ${volunteer.fullName} @ ${shift.station.name}`);
     return attendance;
   }
@@ -620,5 +658,34 @@ export class VolunteersService {
       await this.audit(actor, 'INCIDENT_UPDATED', `Incident ${incident.type} at ${incident.location}: ${incident.status} -> ${dto.status}${dto.resolutionNote?.trim() ? ` (${dto.resolutionNote.trim()})` : ''}`, incident.volunteerId ?? id);
     }
     return updated;
+  }
+
+  async createIncidentByStaff(actor: VolunteerStaffActor, dto: CreateIncidentDto) {
+    const isSos = Boolean(dto.isSos);
+    const incident = await this.prisma.incident.create({
+      data: {
+        reporterId: actor.id,
+        volunteerId: null,
+        type: dto.type,
+        severity: isSos ? 'CRITICAL' : dto.severity,
+        isSos,
+        location: dto.location?.trim() || 'Race Control',
+        latitude: dto.latitude ?? null,
+        longitude: dto.longitude ?? null,
+        runnerBib: dto.runnerBib?.trim().toUpperCase() || null,
+        description: dto.description.trim(),
+        handledBy: actor.email,
+      },
+    });
+    await this.audit(actor, 'INCIDENT_CREATED', `Logged ${incident.type} incident at ${incident.location} (${incident.severity})`, incident.id);
+    return incident;
+  }
+
+  async deleteIncident(id: string, actor: VolunteerStaffActor) {
+    const existing = await this.prisma.incident.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Incident not found.');
+    await this.prisma.incident.delete({ where: { id } });
+    await this.audit(actor, 'INCIDENT_DELETED', `Deleted incident ${existing.type} at ${existing.location} (${existing.status})`, id);
+    return { deleted: true };
   }
 }

@@ -3,16 +3,14 @@
 import { useState } from "react";
 import { LuDownload, LuExternalLink, LuSearch } from "react-icons/lu";
 import {
-  addReviewReplyAction,
-  adminDeleteReplyAction,
-  adminDeleteReviewAction,
   adminEditTourismBookingAction,
   adminResolveReportAction,
   adminSetTourismReviewHiddenAction,
   adminVerifyTourismPartnerAction,
 } from "@/app/actions/tourism";
 import { Badge, Button, Field, Modal, Notice, TextInput, Textarea } from "@/components/ui";
-import type { ApiTourismAdminBooking, ApiTourismAdminPartner, ApiTourismBookingEdit, ApiTourismManagedReview, ApiTourismReviewReport } from "@/lib/api";
+import { ReviewConversation } from "@/components/tourism/ReviewConversation";
+import type { ApiTourismAdminBooking, ApiTourismAdminPartner, ApiTourismBookingEdit, ApiTourismManagedReview, ApiTourismReportAction, ApiTourismReviewReport } from "@/lib/api";
 import { amenityLabel, docTypeLabel, formatDay, formatInr, formatInstant, matchesText, nightsBetween, overlapsRange, stars, toCsv } from "@/lib/tourismPackages";
 
 export { matchesText, overlapsRange };
@@ -449,22 +447,34 @@ export function VerificationPanel({ partners, onDone }: { partners: ApiTourismAd
 
 // ---------------------------------------------------------------- reviews
 
-export function ReviewsPanel({ reviews, onDone }: { reviews: ApiTourismManagedReview[] | null; onDone: (msg: { tone: "success" | "error"; text: string }) => void }) {
+/**
+ * Every guest review with its conversation. Staff reply (badged Organisers), hide a review with a reason the guest
+ * sees, show it again, or delete reviews and replies. Reviews with open reports are marked.
+ */
+export function ReviewsPanel({
+  reviews,
+  viewerId,
+  onDone,
+}: {
+  reviews: ApiTourismManagedReview[] | null;
+  viewerId: string | null;
+  onDone: (msg: { tone: "success" | "error"; text: string }) => void;
+}) {
   const [query, setQuery] = useState<ListQuery>(EMPTY_QUERY);
+  const [onlyReported, setOnlyReported] = useState(false);
   const [target, setTarget] = useState<ApiTourismManagedReview | null>(null);
-  const [replyTarget, setReplyTarget] = useState<ApiTourismManagedReview | null>(null);
-  const [replyText, setReplyText] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<ApiTourismManagedReview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const all = reviews ?? [];
   const rows = all.filter(
     (r) =>
-      matchesText(query.q, r.authorName, r.comment, r.packageTitle, r.partnerName, r.bookingReference) &&
+      (!onlyReported || (r.openReports ?? 0) > 0) &&
+      matchesText(query.q, r.authorName, r.comment, r.packageTitle, r.partnerName, r.bookingReference, ...r.replies.map((x) => x.body)) &&
       overlapsRange(r.createdAt.slice(0, 10), r.createdAt.slice(0, 10), query.from, query.to),
   );
+  const reported = all.filter((r) => (r.openReports ?? 0) > 0).length;
 
   const setHidden = async (r: ApiTourismManagedReview, hidden: boolean, why?: string) => {
     setBusy(r.id);
@@ -484,26 +494,45 @@ export function ReviewsPanel({ reviews, onDone }: { reviews: ApiTourismManagedRe
     downloadCsv(
       "tourism-reviews.csv",
       toCsv(
-        ["Date", "Booking", "Offer", "Partner", "Guest", "Rating", "Comment", "Partner reply", "Hidden", "Hidden reason"],
-        rows.map((r) => [r.createdAt, r.bookingReference, r.packageTitle, r.partnerName, r.authorName, r.rating, r.comment, r.partnerReply, r.hidden ? "yes" : "no", r.hiddenReason]),
+        ["Date", "Booking", "Offer", "Partner", "Guest", "Rating", "Comment", "Replies", "Conversation", "Open reports", "Hidden", "Hidden reason"],
+        rows.map((r) => [
+          r.createdAt,
+          r.bookingReference,
+          r.packageTitle,
+          r.partnerName,
+          r.authorName,
+          r.rating,
+          r.comment,
+          r.replies.length,
+          r.replies.map((x) => `${x.authorName}${x.authorRole === "OWNER" ? " (Host)" : x.authorRole === "ADMIN" ? " (Organisers)" : ""}: ${x.body}`).join(" | "),
+          r.openReports ?? 0,
+          r.hidden ? "yes" : "no",
+          r.hiddenReason,
+        ]),
       ),
     );
 
   return (
     <div className="space-y-3">
       <ListToolbar id="tr" query={query} onChange={setQuery} placeholder="Guest, offer, partner, words…" dateLabel="Written" count={rows.length} total={all.length} onExport={exportCsv} />
-      <AdminTable columns={["Review", "Offer", "Status", "Actions"]} empty="No reviews here." isEmpty={rows.length === 0} caption="Tourism reviews">
+      {reported ? (
+        <label className="inline-flex items-center gap-2 text-sm font-semibold text-charcoal-700">
+          <input type="checkbox" checked={onlyReported} onChange={(e) => setOnlyReported(e.target.checked)} />
+          Only reviews with open reports ({reported})
+        </label>
+      ) : null}
+      <AdminTable columns={["Review and conversation", "Offer", "Status", "Actions"]} empty="No reviews here." isEmpty={rows.length === 0} caption="Tourism reviews">
         {rows.map((r) => (
-          <tr key={r.id}>
-            <td className={`${td} max-w-md`}>
+          <tr key={r.id} className="align-top">
+            <td className={`${td} min-w-[22rem] max-w-xl`}>
               <p className="text-sm">
                 <span className="tracking-wider text-[#C78A12]" aria-label={`${r.rating} out of 5`}>
                   {stars(r.rating)}
                 </span>{" "}
                 <span className="font-semibold">{r.authorName}</span> <span className="text-xs text-charcoal-500">{formatInstant(r.createdAt)}</span>
               </p>
-              {r.comment ? <p className="mt-1 text-sm text-charcoal-700">{r.comment}</p> : null}
-              {r.partnerReply ? <p className="mt-1 text-xs text-charcoal-500">Partner reply: {r.partnerReply}</p> : null}
+              {r.comment ? <p className="mt-1 whitespace-pre-line break-words text-sm text-charcoal-700">{r.comment}</p> : null}
+              <ReviewConversation review={r} viewer={viewerId ? { id: viewerId, role: "SUPER_ADMIN" } : null} closed={r.hidden} />
             </td>
             <td className={td}>
               <p className="font-semibold">{r.packageTitle}</p>
@@ -511,27 +540,21 @@ export function ReviewsPanel({ reviews, onDone }: { reviews: ApiTourismManagedRe
                 {r.partnerName} · Ref {r.bookingReference}
                 {r.stayDate ? ` · ${formatDay(r.stayDate)}` : ""}
               </p>
+              {r.packageId && !r.hidden ? (
+                <a href={`/tourism/${r.packageId}#review-${r.id}`} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand-red hover:underline">
+                  Open on the website <LuExternalLink className="h-3 w-3" aria-hidden />
+                </a>
+              ) : null}
             </td>
             <td className={td}>
-              {r.hidden ? <Badge tone="neutral">Hidden</Badge> : <Badge tone="success">Public</Badge>}
+              <div className="flex flex-col items-start gap-1">
+                {r.hidden ? <Badge tone="neutral">Hidden</Badge> : <Badge tone="success">Public</Badge>}
+                {r.openReports ? <Badge tone="warning">{r.openReports} open report{r.openReports === 1 ? "" : "s"}</Badge> : null}
+              </div>
               {r.hiddenReason ? <p className="mt-1 max-w-[14rem] text-xs text-charcoal-500">{r.hiddenReason}</p> : null}
             </td>
             <td className={td}>
               <div className="flex flex-wrap justify-end gap-2">
-                {!r.hidden ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={busy === r.id}
-                    onClick={() => {
-                      setReplyText("");
-                      setError(null);
-                      setReplyTarget(r);
-                    }}
-                  >
-                    Reply
-                  </Button>
-                ) : null}
                 {r.hidden ? (
                   <Button size="sm" variant="secondary" loading={busy === r.id} onClick={() => setHidden(r, false)}>
                     Show again
@@ -539,7 +562,7 @@ export function ReviewsPanel({ reviews, onDone }: { reviews: ApiTourismManagedRe
                 ) : (
                   <Button
                     size="sm"
-                    variant="tertiary"
+                    variant="secondary"
                     onClick={() => {
                       setReason("");
                       setError(null);
@@ -549,213 +572,176 @@ export function ReviewsPanel({ reviews, onDone }: { reviews: ApiTourismManagedRe
                     Hide
                   </Button>
                 )}
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={busy === r.id}
-                  onClick={() => setDeleteTarget(r)}
-                >
-                  Delete
-                </Button>
               </div>
             </td>
           </tr>
         ))}
       </AdminTable>
 
-      {deleteTarget ? (
-        <Modal
-          open
-          onClose={() => (busy ? undefined : setDeleteTarget(null))}
-          title="Delete this review permanently?"
-          footer={
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" size="md" onClick={() => setDeleteTarget(null)} disabled={busy !== null}>
-                Cancel
-              </Button>
-              <Button
-                size="md"
-                loading={busy === deleteTarget.id}
-                onClick={async () => {
-                  const id = deleteTarget.id;
-                  setBusy(id);
-                  const res = await adminDeleteReviewAction(id);
-                  setBusy(null);
-                  if (!res.success) {
-                    onDone({ tone: "error", text: res.error ?? "Could not delete review." });
-                    return;
-                  }
-                  setDeleteTarget(null);
-                  onDone({ tone: "success", text: "Review deleted permanently." });
-                }}
-              >
-                Delete review
-              </Button>
-            </div>
-          }
-        >
-          <div className="space-y-3 text-sm">
-            {deleteTarget.comment ? (
-              <blockquote className="rounded-lg border-l-4 border-brand-red/40 bg-surface-soft px-3 py-2 text-charcoal-700">
-                {deleteTarget.comment}
-              </blockquote>
-            ) : null}
-            <p className="text-charcoal-600">This permanently removes the review by <strong>{deleteTarget.authorName}</strong> and all replies under it.</p>
-          </div>
-        </Modal>
-      ) : null}
-
-      {replyTarget ? (
-        <Modal
-          open
-          onClose={() => setReplyTarget(null)}
-          title={`Reply as Admin to ${replyTarget.authorName}`}
-          footer={
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" size="md" onClick={() => setReplyTarget(null)} disabled={busy !== null}>
-                Cancel
-              </Button>
-              <Button
-                size="md"
-                loading={busy === replyTarget.id}
-                onClick={async () => {
-                  const body = replyText.trim();
-                  if (!body) {
-                    setError("Write a reply first.");
-                    return;
-                  }
-                  setBusy(replyTarget.id);
-                  setError(null);
-                  const res = await addReviewReplyAction(replyTarget.id, body);
-                  setBusy(null);
-                  if (!res.success) {
-                    setError(res.error ?? "Could not post reply.");
-                    return;
-                  }
-                  setReplyTarget(null);
-                  setReplyText("");
-                  onDone({ tone: "success", text: "Reply posted with Admin badge." });
-                }}
-              >
-                Post reply
-              </Button>
-            </div>
-          }
-        >
-          <div className="space-y-3 text-sm">
-            {replyTarget.comment ? (
-              <blockquote className="rounded-lg border-l-4 border-charcoal-200 bg-surface-soft px-3 py-2 text-charcoal-700">
-                {replyTarget.comment}
-              </blockquote>
-            ) : null}
-            <p className="text-xs text-charcoal-500">Your reply appears publicly under this review with an <strong>Admin</strong> badge.</p>
-            <Field label="Your reply" htmlFor="tr-admin-reply" required>
-              <Textarea id="tr-admin-reply" rows={3} maxLength={1000} value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Write an official response..." />
-            </Field>
-            {error ? <Notice tone="error">{error}</Notice> : null}
-          </div>
-        </Modal>
-      ) : null}
-
-      {target ? (
-        <Modal
-          open
-          onClose={() => setTarget(null)}
-          title="Hide this review?"
-          footer={
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" size="md" onClick={() => setTarget(null)} disabled={busy !== null}>
-                Back
-              </Button>
-              <Button
-                size="md"
-                loading={busy === target.id}
-                onClick={() => (reason.trim().length < 3 ? setError("Give a short reason (the guest sees it).") : setHidden(target, true, reason.trim()))}
-              >
-                Hide review
-              </Button>
-            </div>
-          }
-        >
-          <div className="space-y-3">
-            <p className="text-sm text-charcoal-700">It is removed from the public pages and the rating average. The guest is told why.</p>
-            <Field label="Reason" htmlFor="tr-reason" required>
-              <TextInput id="tr-reason" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Contains personal contact details" />
-            </Field>
-            {error ? <Notice tone="error">{error}</Notice> : null}
-          </div>
-        </Modal>
-      ) : null}
+      <Modal
+        open={Boolean(target)}
+        onClose={() => (busy ? undefined : setTarget(null))}
+        title="Hide this review?"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setTarget(null)} disabled={busy !== null}>
+              Back
+            </Button>
+            <Button
+              loading={Boolean(target) && busy === target?.id}
+              onClick={() => (reason.trim().length < 3 ? setError("Give a short reason (the guest sees it).") : target && setHidden(target, true, reason.trim()))}
+            >
+              Hide review
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-charcoal-700">It is removed from the website and the rating average, with its replies. The guest is told why. You can show it again later.</p>
+          <Field label="Reason" htmlFor="tr-reason" required>
+            <TextInput id="tr-reason" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Contains personal contact details" />
+          </Field>
+          {error ? <Notice tone="error">{error}</Notice> : null}
+        </div>
+      </Modal>
     </div>
   );
 }
 
-/** Owner-submitted reports of guest reviews and replies for admin moderation. */
-export function ReviewReportsPanel({
-  reports,
-  onDone,
-}: {
-  reports: ApiTourismReviewReport[];
-  onDone: (msg: { tone: "success" | "error"; text: string }) => void;
-}) {
-  const [busy, setBusy] = useState<string | null>(null);
+const REPORT_DONE: Record<string, string> = {
+  NONE: "Kept",
+  HID_REVIEW: "Review hidden",
+  DELETED_REVIEW: "Review deleted",
+  DELETED_REPLY: "Reply deleted",
+};
+
+type Decision = { report: ApiTourismReviewReport; status: "RESOLVED" | "DISMISSED"; action: ApiTourismReportAction };
+
+/**
+ * Reports on reviews and replies. Each shows a copy of what was reported (kept even after it is removed), what it
+ * looks like now, and one-step decisions: keep it, hide the review, or delete the review / reply. Other open reports
+ * about the same thing are closed together, and the people who reported it are told.
+ */
+export function ReviewReportsPanel({ reports, onDone }: { reports: ApiTourismReviewReport[]; onDone: (msg: { tone: "success" | "error"; text: string }) => void }) {
+  const [show, setShow] = useState<"OPEN" | "ALL">("OPEN");
+  const [decision, setDecision] = useState<Decision | null>(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   if (reports.length === 0) return null;
+
+  const open = reports.filter((r) => r.status === "OPEN");
+  const list = show === "OPEN" ? open : reports;
+
+  const decide = (report: ApiTourismReviewReport, status: Decision["status"], action: ApiTourismReportAction) => {
+    setDecision({ report, status, action });
+    setNote("");
+    setError(null);
+  };
+
+  async function confirm() {
+    if (!decision) return;
+    if (decision.action === "HIDE_REVIEW" && note.trim().length < 3) return setError("Give a short reason. The guest sees it.");
+    setBusy(true);
+    const res = await adminResolveReportAction(decision.report.id, { status: decision.status, action: decision.action, note });
+    setBusy(false);
+    if (!res.success) return setError(res.error ?? "We could not update the report.");
+    setDecision(null);
+    const closed = res.data?.closed ?? 1;
+    onDone({ tone: "success", text: `${decision.status === "DISMISSED" ? "Report dismissed: the content stays" : "Done"}.${closed > 1 ? ` ${closed} reports about the same thing were closed.` : ""}` });
+  }
+
+  const title = decision
+    ? decision.status === "DISMISSED"
+      ? "Keep it and close the report?"
+      : decision.action === "HIDE_REVIEW"
+        ? "Hide this review?"
+        : decision.action === "DELETE_REVIEW"
+          ? "Delete this review and its replies?"
+          : decision.action === "DELETE_REPLY"
+            ? "Delete this reply?"
+            : "Close the report?"
+    : "";
 
   return (
     <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/40 p-4">
-      <h3 className="text-sm font-bold text-charcoal-900">Reported reviews &amp; replies ({reports.filter((r) => r.status === "OPEN").length} open)</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-bold text-charcoal-900">Reported reviews and replies ({open.length} open)</h3>
+        <div className="inline-flex rounded-btn border border-charcoal-200 bg-white p-0.5 text-xs font-semibold">
+          {(["OPEN", "ALL"] as const).map((k) => (
+            <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} className={`rounded-[6px] px-3 py-1 ${show === k ? "bg-charcoal-900 text-white" : "text-charcoal-700"}`}>
+              {k === "OPEN" ? "Open" : "All, with history"}
+            </button>
+          ))}
+        </div>
+      </div>
+      {list.length === 0 ? <p className="text-sm text-charcoal-600">No open reports.</p> : null}
       <ul className="space-y-2.5">
-        {reports.map((rep) => (
+        {list.map((rep) => (
           <li key={rep.id} className="rounded-lg border border-charcoal-200 bg-white p-3 text-sm">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <p className="flex flex-wrap items-center gap-2">
-                  <Badge tone={rep.status === "OPEN" ? "warning" : rep.status === "RESOLVED" ? "success" : "neutral"}>{rep.status}</Badge>
-                  <Badge tone="neutral">{rep.replyId ? "Reply" : "Review"}</Badge>
-                  <span className="text-xs text-charcoal-500">Reported by {rep.reporterName}</span>
+                  <Badge tone={rep.status === "OPEN" ? "warning" : rep.status === "RESOLVED" ? "success" : "neutral"}>
+                    {rep.status === "OPEN" ? "Open" : rep.status === "RESOLVED" ? "Resolved" : "Dismissed"}
+                  </Badge>
+                  <Badge tone="neutral">{rep.kind === "REPLY" ? "Reply" : "Review"}</Badge>
+                  <span className="text-xs text-charcoal-500">
+                    Reported by {rep.reporterName} · {formatInstant(rep.createdAt)}
+                    {rep.packageTitle ? ` · ${rep.packageTitle}` : ""}
+                    {rep.partnerName ? ` (${rep.partnerName})` : ""}
+                  </span>
                 </p>
                 <p className="text-xs text-charcoal-700">
                   <strong>Reason:</strong> {rep.reason}
                 </p>
                 <blockquote className="rounded bg-surface-soft px-2.5 py-1.5 text-xs text-charcoal-700">
-                  {rep.replyId ? `${rep.replyAuthor ?? "User"}: ${rep.replyBody ?? ""}` : `${rep.reviewAuthor ?? "User"}: ${rep.reviewComment ?? ""}`}
+                  <strong>{rep.snapshotAuthor ?? "Someone"}:</strong> {rep.snapshot}
                 </blockquote>
+                {rep.contentRemoved ? (
+                  <p className="text-xs text-charcoal-500">Already removed from the website.</p>
+                ) : rep.reviewHidden ? (
+                  <p className="text-xs text-charcoal-500">The review is hidden from the website.</p>
+                ) : rep.currentText !== null && rep.currentText !== rep.snapshot ? (
+                  <p className="text-xs text-charcoal-500">Changed since the report: “{rep.currentText}”</p>
+                ) : null}
+                {rep.status !== "OPEN" ? (
+                  <p className="text-xs text-charcoal-500">
+                    {REPORT_DONE[rep.action ?? "NONE"] ?? rep.action} by {rep.resolvedBy ?? "staff"}
+                    {rep.resolvedAt ? ` · ${formatInstant(rep.resolvedAt)}` : ""}
+                    {rep.resolutionNote ? ` · “${rep.resolutionNote}”` : ""}
+                  </p>
+                ) : null}
+                {rep.packageId && !rep.contentRemoved && !rep.reviewHidden && rep.reviewId ? (
+                  <a href={`/tourism/${rep.packageId}#${rep.kind === "REPLY" && rep.replyId ? `reply-${rep.replyId}` : `review-${rep.reviewId}`}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-red hover:underline">
+                    See it on the website <LuExternalLink className="h-3 w-3" aria-hidden />
+                  </a>
+                ) : null}
               </div>
               {rep.status === "OPEN" ? (
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    loading={busy === rep.id}
-                    onClick={async () => {
-                      if (!window.confirm(`Delete this reported ${rep.replyId ? "reply" : "review"} permanently?`)) return;
-                      setBusy(rep.id);
-                      const del = rep.replyId ? await adminDeleteReplyAction(rep.replyId) : rep.reviewId ? await adminDeleteReviewAction(rep.reviewId) : null;
-                      if (del && !del.success) {
-                        setBusy(null);
-                        onDone({ tone: "error", text: del.error ?? "Could not delete content." });
-                        return;
-                      }
-                      await adminResolveReportAction(rep.id, "RESOLVED");
-                      setBusy(null);
-                      onDone({ tone: "success", text: "Reported content deleted and report resolved." });
-                    }}
-                  >
-                    Delete content
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="tertiary"
-                    disabled={busy === rep.id}
-                    onClick={async () => {
-                      setBusy(rep.id);
-                      const res = await adminResolveReportAction(rep.id, "DISMISSED");
-                      setBusy(null);
-                      if (!res.success) onDone({ tone: "error", text: res.error ?? "Could not dismiss report." });
-                      else onDone({ tone: "success", text: "Report dismissed." });
-                    }}
-                  >
-                    Dismiss
+                  {!rep.contentRemoved && rep.kind === "REPLY" ? (
+                    <Button size="sm" onClick={() => decide(rep, "RESOLVED", "DELETE_REPLY")}>
+                      Delete reply
+                    </Button>
+                  ) : null}
+                  {!rep.contentRemoved && rep.kind === "REVIEW" && !rep.reviewHidden ? (
+                    <Button size="sm" onClick={() => decide(rep, "RESOLVED", "HIDE_REVIEW")}>
+                      Hide review
+                    </Button>
+                  ) : null}
+                  {!rep.contentRemoved && rep.kind === "REVIEW" ? (
+                    <Button size="sm" variant="secondary" onClick={() => decide(rep, "RESOLVED", "DELETE_REVIEW")}>
+                      Delete review
+                    </Button>
+                  ) : null}
+                  {rep.contentRemoved || rep.reviewHidden ? (
+                    <Button size="sm" variant="secondary" onClick={() => decide(rep, "RESOLVED", "NONE")}>
+                      Close report
+                    </Button>
+                  ) : null}
+                  <Button size="sm" variant="tertiary" onClick={() => decide(rep, "DISMISSED", "NONE")}>
+                    Keep it
                   </Button>
                 </div>
               ) : null}
@@ -763,6 +749,43 @@ export function ReviewReportsPanel({
           </li>
         ))}
       </ul>
+
+      <Modal
+        open={Boolean(decision)}
+        onClose={() => (busy ? undefined : setDecision(null))}
+        title={title}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDecision(null)} disabled={busy}>
+              Back
+            </Button>
+            <Button loading={busy} onClick={() => void confirm()}>
+              Confirm
+            </Button>
+          </>
+        }
+      >
+        {decision ? (
+          <div className="space-y-3 text-sm">
+            <blockquote className="rounded-lg border-l-4 border-charcoal-200 bg-surface-soft px-3 py-2 text-charcoal-700">{decision.report.snapshot}</blockquote>
+            <p className="text-charcoal-600">
+              {decision.status === "DISMISSED"
+                ? "The content stays on the website. The person who reported it is told it was checked."
+                : decision.action === "HIDE_REVIEW"
+                  ? "The review and its replies leave the website and the rating average. The guest sees your reason. You can show it again from the review list."
+                  : decision.action === "DELETE_REVIEW"
+                    ? "The review and every reply under it are removed for good. The report keeps a copy of the text."
+                    : decision.action === "DELETE_REPLY"
+                      ? "The reply is removed for good. The report keeps a copy of the text."
+                      : "The report is closed."}
+            </p>
+            <Field label={decision.action === "HIDE_REVIEW" ? "Reason (shown to the guest)" : "Note (optional, kept with the report)"} htmlFor="report-note" required={decision.action === "HIDE_REVIEW"}>
+              <Textarea id="report-note" rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+            </Field>
+            {error ? <Notice tone="error">{error}</Notice> : null}
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }

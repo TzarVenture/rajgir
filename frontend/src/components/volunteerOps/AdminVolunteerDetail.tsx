@@ -8,6 +8,7 @@ import {
   cancelVolunteerShiftAction,
   correctVolunteerAttendanceAction,
   createVolunteerShiftAction,
+  deleteVolunteerShiftAction,
   noShowVolunteerShiftAction,
   staffVolunteerCheckInAction,
   staffVolunteerCheckOutAction,
@@ -386,7 +387,19 @@ export function AdminVolunteerDetail({ data, now }: { data: ApiAdminVolunteerDet
             <Field htmlFor="cancel-reason" label="Reason (the volunteer sees it)" required>
               <Textarea id="cancel-reason" rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
             </Field>
-            <div className="flex justify-end gap-2">
+            <p className="text-xs text-charcoal-500">
+              Made by mistake? Delete it completely instead. Any check-ins on it stay in Attendance as hours without a shift.
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                variant="tertiary"
+                loading={busy === "deleteShift"}
+                disabled={Boolean(busy)}
+                onClick={() => act("deleteShift", () => deleteVolunteerShiftAction(dialog.shift.id), "Shift deleted.")}
+              >
+                Delete completely
+              </Button>
               <Button type="button" variant="secondary" onClick={() => setDialog(null)}>
                 Keep it
               </Button>

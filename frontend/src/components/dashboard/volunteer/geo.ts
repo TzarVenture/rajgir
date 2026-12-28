@@ -5,6 +5,12 @@ const SHARP_M = 30;
 /** How long to let the device improve its fix. */
 const SETTLE_MS = 10_000;
 
+export type GeoReading = {
+  latitude?: number;
+  longitude?: number;
+  accuracyM?: number;
+};
+
 /**
  * A fresh, accurate position for attendance and for pinning a ground. A device's first fix is often its
  * roughest, so this watches for a few seconds and keeps the best one. Unlike currentPosition it never
@@ -45,21 +51,53 @@ export function precisePosition(): Promise<{ latitude: number; longitude: number
   });
 }
 
-/** Best-effort device location (5 s max). Resolves to {} when denied or unavailable. */
-export function currentPosition(): Promise<{ latitude?: number; longitude?: number }> {
+/** Best-effort device location (8 s max). Resolves to {} when denied or unavailable. */
+export function currentPosition(): Promise<GeoReading> {
   return new Promise((resolve) => {
     if (typeof navigator === "undefined" || !navigator.geolocation) return resolve({});
-    const timer = setTimeout(() => resolve({}), 5000);
+    const timer = setTimeout(() => resolve({}), 8000);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         clearTimeout(timer);
-        resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+        resolve({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracyM: Math.round(pos.coords.accuracy),
+        });
       },
       () => {
         clearTimeout(timer);
         resolve({});
       },
-      { enableHighAccuracy: true, timeout: 5000, maximumAge: 60_000 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 15_000 }
     );
   });
+}
+
+/**
+ * Watches the phone's GPS while the page stays open. Used by optional auto check-in so
+ * volunteers are marked present automatically as soon as they enter their station radius.
+ */
+export function watchGeoPosition(
+  onUpdate: (pos: Required<Pick<GeoReading, "latitude" | "longitude">> & { accuracyM: number }) => void,
+  onError?: (message: string) => void
+): () => void {
+  if (typeof navigator === "undefined" || !navigator.geolocation) {
+    onError?.("GPS is not supported on this device.");
+    return () => {};
+  }
+  const watchId = navigator.geolocation.watchPosition(
+    (pos) => {
+      onUpdate({
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+        accuracyM: Math.round(pos.coords.accuracy),
+      });
+    },
+    (err) => {
+      onError?.(err.code === 1 ? "Location permission denied. Allow location access in your browser." : "Waiting for GPS signal…");
+    },
+    { enableHighAccuracy: true, timeout: 10_000, maximumAge: 5_000 }
+  );
+  return () => navigator.geolocation.clearWatch(watchId);
 }

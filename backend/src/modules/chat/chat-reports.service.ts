@@ -137,4 +137,23 @@ export class ChatReportsService {
 
     return updated;
   }
+
+  async deleteMessage(actor: ChatReportActor, messageId: string) {
+    const message = await this.prisma.chatMessage.findUnique({ where: { id: messageId } });
+    if (!message) throw new NotFoundException('Chat message not found.');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.chatMessage.delete({ where: { id: messageId } });
+      await tx.auditLog.create({
+        data: {
+          actorEmail: actor.email ?? 'unknown',
+          actorRole: actor.role,
+          action: 'CHAT_MESSAGE_DELETED',
+          targetType: 'CHAT_MESSAGE',
+          targetId: messageId,
+          summary: `Deleted chat message in channel ${message.channelId}`.slice(0, 400),
+        },
+      });
+    });
+    return { deleted: true };
+  }
 }

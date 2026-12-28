@@ -3,7 +3,8 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import { clientIpOf } from '../http/client-ip';
 
 /**
- * Rate limiting keyed by the real visitor IP.
+ * Rate limiting. The throttlers in rate-limit.ts pick their own buckets (per person, per network); this
+ * fallback tracker is the real visitor IP.
  *
  * Every browser request reaches this API through the Next.js server, so without this all visitors
  * would share the Next.js server's bucket (one busy minute would throttle everybody, including

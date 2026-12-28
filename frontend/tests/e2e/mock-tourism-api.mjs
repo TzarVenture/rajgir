@@ -86,7 +86,7 @@ const partnerPublic = () => ({
   distanceKm: distanceKm(store.partner), verified: Boolean(store.partner.verifiedAt), rating: rating(store.reviews),
 });
 const publicPkg = (p) => ({ ...p, rating: rating(store.reviews.filter((r) => r.packageId === p.id)), partner: partnerPublic() });
-const publicReview = (r) => ({ id: r.id, authorName: r.authorName, rating: r.rating, comment: r.comment, partnerReply: r.partnerReply, partnerRepliedAt: r.partnerRepliedAt, createdAt: r.createdAt });
+const publicReview = (r) => ({ id: r.id, userId: r.userId ?? null, packageId: r.packageId, authorName: r.authorName, rating: r.rating, comment: r.comment, createdAt: r.createdAt, replies: r.replies ?? [] });
 const ownReview = (r) => ({ ...publicReview(r), hidden: r.hidden, hiddenReason: r.hiddenReason, updatedAt: r.updatedAt });
 const managedReview = (r) => ({ ...ownReview(r), packageId: r.packageId, partnerId: PARTNER_ID, bookingReference: "RMT-DONE22", packageTitle: "Deluxe AC room", partnerName: "Hotel Ratna", stayDate: "2027-11-20" });
 const guestBooking = (b) => {
@@ -140,7 +140,7 @@ export function tourismRoutes({ req, res, path, body, user, send }) {
     let r = store.reviews.find((x) => x.bookingId === b.id);
     if (r) Object.assign(r, { rating: body.rating, comment: body.comment ?? null, updatedAt: now() });
     else {
-      r = { id: randomUUID(), bookingId: b.id, packageId: b.packageId, authorName: "Neha R.", rating: body.rating, comment: body.comment ?? null, hidden: false, hiddenReason: null, partnerReply: null, partnerRepliedAt: null, createdAt: now(), updatedAt: now() };
+      r = { id: randomUUID(), bookingId: b.id, packageId: b.packageId, authorName: "Neha R.", rating: body.rating, comment: body.comment ?? null, hidden: false, hiddenReason: null, replies: [], userId: user.id, createdAt: now(), updatedAt: now() };
       store.reviews.push(r);
     }
     return send(200, ownReview(r)), true;
@@ -175,11 +175,16 @@ export function tourismRoutes({ req, res, path, body, user, send }) {
     return send(200, details()), true;
   }
   if (path === "/tourism/partner/reviews" && isPartner) return send(200, { ...rating(store.reviews), reviews: store.reviews.map(managedReview) }), true;
-  if ((m = path.match(/^\/tourism\/partner\/reviews\/([^/]+)\/reply$/)) && isPartner) {
-    const r = store.reviews.find((x) => x.id === m[1]);
-    if (!r) return send(404, { statusCode: 404, message: "Review not found." }), true;
-    Object.assign(r, body.reply ? { partnerReply: body.reply, partnerRepliedAt: now() } : { partnerReply: null, partnerRepliedAt: null });
-    return send(200, ownReview(r)), true;
+  // The conversation under a review: the badge comes from who is signed in (like the real API).
+  if ((m = path.match(/^\/tourism\/reviews\/([^/]+)\/replies$/)) && method === "POST" && user) {
+    const r = store.reviews.find((x) => x.id === m[1] && !x.hidden);
+    if (!r) return send(404, { statusCode: 404, message: "This review is no longer available." }), true;
+    if (!body.body || !String(body.body).trim()) return send(400, { statusCode: 400, message: "Write a reply of 1 to 1000 characters." }), true;
+    const role = isAdmin ? "ADMIN" : isPartner ? "OWNER" : "USER";
+    const reply = { id: randomUUID(), reviewId: r.id, userId: user.id, authorName: role === "OWNER" ? store.partner.businessName : role === "ADMIN" ? "Rajgir Marathon team" : "Neha R.", authorRole: role, body: String(body.body).trim(), createdAt: now(), editedAt: null };
+    (r.replies ??= []).push(reply);
+    store.log.push({ op: "reply", role });
+    return send(200, reply), true;
   }
   if (path === "/tourism/partner/packages" && isPartner) return send(200, { partnerStatus: "approved", packages: store.packages }), true;
   if (path === "/tourism/partner/bookings" && isPartner) return send(200, store.bookings), true;

@@ -1,4 +1,4 @@
-import type { TourismBooking, TourismBookingOrder, TourismPackage, TourismPartnerDocument, TourismProfile, TourismReview, User } from '@prisma/client';
+import type { TourismBooking, TourismBookingOrder, TourismPackage, TourismPartnerDocument, TourismProfile, TourismReview, TourismReviewReply, User } from '@prisma/client';
 import { publicFileUrl } from '../storage/public-url';
 import { displayName } from '../users/users.service';
 import { START_LINE, canReview, dayKey, distanceFromStart, todayInIndia, unitLabel } from './tourism.rules';
@@ -148,7 +148,7 @@ export function bookingGuestView(
     partner?: PartnerWithUser | null;
     package?: Pick<TourismPackage, 'cancellationPolicy' | 'imageKey'> | null;
     orders?: OrderLite[];
-    review?: TourismReview | null;
+    review?: (TourismReview & { replies?: TourismReviewReply[] }) | null;
   },
   today: Date = todayInIndia(),
 ) {
@@ -202,33 +202,48 @@ export function bookingAdminView(b: TourismBooking & { orders?: OrderLite[] }) {
 
 // ---------------------------------------------------------------- reviews
 
-/** A review as everyone sees it on the website. */
-export function reviewPublicView(
-  r: TourismReview,
-  replies: Array<{ id: string; userId: string | null; authorName: string; authorRole: string; body: string; createdAt: string }> = [],
-) {
+type ReviewWithReplies = TourismReview & { replies?: TourismReviewReply[] };
+
+/** One message in the conversation under a review. */
+export function reviewReplyView(rep: TourismReviewReply) {
+  return {
+    id: rep.id,
+    reviewId: rep.reviewId,
+    userId: rep.userId,
+    authorName: rep.authorName,
+    authorRole: rep.authorRole,
+    body: rep.body,
+    createdAt: rep.createdAt.toISOString(),
+    editedAt: rep.editedAt?.toISOString() ?? null,
+  };
+}
+
+/** A review as everyone sees it on the website, with its conversation (oldest message first). */
+export function reviewPublicView(r: ReviewWithReplies) {
   return {
     id: r.id,
     userId: r.userId,
+    packageId: r.packageId,
     authorName: r.authorName,
     rating: r.rating,
     comment: r.comment,
-    partnerReply: r.partnerReply,
-    partnerRepliedAt: r.partnerRepliedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
-    replies,
+    replies: [...(r.replies ?? [])].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map(reviewReplyView),
   };
 }
 
 /** The guest's own review (includes whether staff hid it). */
-export function reviewOwnView(r: TourismReview) {
+export function reviewOwnView(r: ReviewWithReplies) {
   return { ...reviewPublicView(r), hidden: r.hidden, hiddenReason: r.hiddenReason, updatedAt: r.updatedAt.toISOString() };
 }
 
-/** A review as the partner (and staff) see it: with the booking it belongs to. */
-export function reviewManageView(r: TourismReview & { booking?: Pick<TourismBooking, 'reference' | 'packageTitle' | 'partnerName' | 'startDate'> | null }) {
+/** A review as the partner (and staff) see it: with the booking it belongs to and how many reports are open. */
+export function reviewManageView(
+  r: ReviewWithReplies & { booking?: Pick<TourismBooking, 'reference' | 'packageTitle' | 'partnerName' | 'startDate'> | null; _count?: { reports?: number } },
+) {
   return {
     ...reviewOwnView(r),
+    openReports: r._count?.reports ?? 0,
     packageId: r.packageId,
     partnerId: r.partnerId,
     bookingReference: r.booking?.reference ?? null,

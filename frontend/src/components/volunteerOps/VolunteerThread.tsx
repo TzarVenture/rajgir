@@ -19,10 +19,11 @@ export function VolunteerThread({ messages, viewer, volunteerId }: { messages: A
   const [internal, setInternal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length]);
 
   const send = async () => {
@@ -39,18 +40,30 @@ export function VolunteerThread({ messages, viewer, volunteerId }: { messages: A
   };
 
   return (
-    <div className="space-y-4">
-      <ol aria-label="Messages" className="max-h-[520px] space-y-3 overflow-y-auto rounded-xl border border-charcoal-200 bg-surface-soft p-3 sm:p-4">
-        {messages.length === 0 ? <li className="py-6 text-center text-sm text-charcoal-500">No messages yet. Start the conversation below.</li> : null}
+    <div className="overflow-hidden rounded-card border border-charcoal-200 bg-white">
+      <ol
+        ref={listRef}
+        aria-label="Messages"
+        className="h-[320px] space-y-2 overflow-y-auto bg-surface-soft/70 p-3 sm:h-[350px]"
+      >
+        {messages.length === 0 ? (
+          <li className="flex h-full items-center justify-center text-center text-sm text-charcoal-500">
+            No messages yet. Start the conversation below.
+          </li>
+        ) : null}
         {messages.map((m) => {
           if (m.authorRole === "SYSTEM") {
             return (
-              <li key={m.id} className="flex flex-col items-center gap-1 py-1 text-center">
-                <span className={`rounded-full px-3 py-1 text-xs ${m.internal ? "bg-surface-warm text-charcoal-800" : "bg-charcoal-100 text-charcoal-700"}`}>
-                  {m.internal ? <LuLock className="mr-1 inline h-3 w-3" aria-label="Staff only" /> : null}
-                  {m.body}
+              <li key={m.id} className="flex flex-col items-center gap-0.5 py-0.5 text-center">
+                <span
+                  className={`inline-flex max-w-[95%] items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] ${
+                    m.internal ? "border border-[#F3DFA8] bg-surface-warm text-charcoal-800" : "bg-charcoal-100 text-charcoal-700"
+                  }`}
+                >
+                  {m.internal ? <LuLock className="h-3 w-3 shrink-0" aria-label="Staff only" /> : null}
+                  <span>{m.body}</span>
                 </span>
-                <span className="text-[11px] text-charcoal-500">
+                <span className="text-[10px] text-charcoal-400">
                   {TOPIC_LABEL[m.topic] ?? m.topic} · {when(m.createdAt)}
                 </span>
               </li>
@@ -60,12 +73,18 @@ export function VolunteerThread({ messages, viewer, volunteerId }: { messages: A
           return (
             <li key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
               <div
-                className={`max-w-[85%] rounded-xl border px-3 py-2 text-sm shadow-sm ${
-                  m.internal ? "border-[#F3DFA8] bg-surface-warm" : mine ? "border-brand-red/20 bg-white" : "border-charcoal-200 bg-white"
+                className={`max-w-[80%] rounded-xl px-3 py-1.5 text-xs shadow-2xs sm:max-w-[70%] sm:text-sm ${
+                  m.internal
+                    ? "border border-[#F3DFA8] bg-surface-warm text-charcoal-900"
+                    : mine
+                      ? "rounded-br-sm bg-brand-red text-white"
+                      : "rounded-bl-sm border border-charcoal-200 bg-white text-charcoal-900"
                 }`}
               >
-                <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-charcoal-500">
-                  <span className="font-semibold text-charcoal-800">{m.authorName ?? (m.authorRole === "STAFF" ? "Volunteer desk" : "Volunteer")}</span>
+                <div className={`mb-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] ${mine && !m.internal ? "text-white/80" : "text-charcoal-500"}`}>
+                  <span className={`font-semibold ${mine && !m.internal ? "text-white" : "text-charcoal-800"}`}>
+                    {mine ? "You" : (m.authorName ?? (m.authorRole === "STAFF" ? "Volunteer desk" : "Volunteer"))}
+                  </span>
                   {m.internal ? (
                     <Badge tone="heritage">
                       <LuLock aria-hidden /> Staff only
@@ -74,43 +93,55 @@ export function VolunteerThread({ messages, viewer, volunteerId }: { messages: A
                   {m.topic !== "GENERAL" ? <Badge tone={m.topic === "ANNOUNCEMENT" ? "brand" : "neutral"}>{TOPIC_LABEL[m.topic] ?? m.topic}</Badge> : null}
                   <span>{when(m.createdAt)}</span>
                 </div>
-                <p className="whitespace-pre-wrap break-words text-charcoal-900">{m.body}</p>
+                <p className="whitespace-pre-wrap break-words leading-relaxed">{m.body}</p>
               </div>
             </li>
           );
         })}
-        <div ref={end} />
       </ol>
 
-      {error ? (
-        <Notice tone="error" title="Message not sent">
-          {error}
-        </Notice>
-      ) : null}
+      <div className="space-y-1.5 border-t border-charcoal-200 bg-white p-2.5 sm:p-3">
+        {error ? (
+          <Notice tone="error" title="Message not sent">
+            {error}
+          </Notice>
+        ) : null}
 
-      <div className="space-y-2">
         <label htmlFor="volunteer-message" className="sr-only">
           Your message
         </label>
-        <Textarea
-          id="volunteer-message"
-          rows={3}
-          maxLength={2000}
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          placeholder={viewer === "staff" ? (internal ? "Staff-only note (the volunteer will not see it)..." : "Message the volunteer...") : "Message the volunteer desk..."}
-        />
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <div className="min-w-0 flex-1">
+            <Textarea
+              id="volunteer-message"
+              rows={1}
+              maxLength={2000}
+              className="min-h-[42px] resize-none py-2.5"
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
+              placeholder={viewer === "staff" ? (internal ? "Staff-only note (the volunteer will not see it)..." : "Message the volunteer...") : "Write a message to the volunteer desk..."}
+            />
+          </div>
+          <Button type="button" size="md" icon={LuSend} onClick={send} loading={busy} disabled={busy || !body.trim()} className="shrink-0 whitespace-nowrap sm:self-end">
+            {internal ? "Add note" : "Send"}
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-charcoal-500">
           {viewer === "staff" ? (
             <Checkbox checked={internal} onChange={(e) => setInternal(e.target.checked)}>
               Staff-only note (not shown to the volunteer, no notification)
             </Checkbox>
           ) : (
-            <span className="text-xs text-charcoal-500">The volunteer desk is notified. Messages cannot be edited after sending.</span>
+            <span>Press Ctrl+Enter to send · Messages cannot be edited after sending.</span>
           )}
-          <Button type="button" icon={LuSend} onClick={send} loading={busy} disabled={busy || !body.trim()}>
-            {internal ? "Add note" : "Send"}
-          </Button>
+          {body.length > 1500 ? <span className="tabular-nums">{body.length}/2000</span> : null}
         </div>
       </div>
     </div>

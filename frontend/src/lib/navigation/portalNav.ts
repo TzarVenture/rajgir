@@ -81,6 +81,7 @@ export function portalNavForRole(role: string): PortalNav {
             items: [
               { href: "/dashboard/volunteer", label: "Overview", icon: "overview" },
               { href: "/dashboard/volunteer/shift", label: "Shifts and check-in", icon: "shift" },
+              { href: "/dashboard/volunteer/attendance", label: "My attendance", icon: "calendar" },
               { href: "/dashboard/volunteer/messages", label: "Messages", icon: "messages" },
               { href: "/dashboard/volunteer/badge", label: "Accreditation badge", icon: "badge" },
               { href: "/dashboard/volunteer/checklist", label: "Station checklist", icon: "checklist" },

@@ -28,6 +28,8 @@ import {
   SponsorSubmissionDecisionDto,
   UpdateAdminPermissionsDto,
   UpdateAdminUserDto,
+  UpdateNotificationDto,
+  UpdatePaymentDto,
   UpdateSupportTicketDto,
   UpsertCmsBlockDto,
   UpsertEventCategoryDto,
@@ -101,6 +103,12 @@ export class AdminController {
   @ApiOperation({ summary: 'Approve or reject an influencer application' })
   reviewInfluencer(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: DecisionDto) {
     return this.adminService.reviewInfluencer(id, body.decision, actorOf(auth));
+  }
+
+  @Delete('influencers/:id')
+  @ApiOperation({ summary: 'Delete an influencer record (audited)' })
+  deleteInfluencer(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.adminService.deleteInfluencer(id, actorOf(auth));
   }
 
   @Get('appeals/summary')
@@ -279,6 +287,18 @@ export class AdminController {
     return this.adminService.updatePaymentStatus(id, body.status, actorOf(auth));
   }
 
+  @Patch('payments/:id')
+  @ApiOperation({ summary: 'Edit a manual payment entry (audited)' })
+  updatePayment(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: UpdatePaymentDto) {
+    return this.adminService.updatePayment(id, body, actorOf(auth));
+  }
+
+  @Delete('payments/:id')
+  @ApiOperation({ summary: 'Delete a manual payment entry (audited snapshot retained)' })
+  deletePayment(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.adminService.deletePayment(id, actorOf(auth));
+  }
+
   @Get('media')
   @ApiOperation({ summary: 'List media assets' })
   listMedia() {
@@ -298,6 +318,12 @@ export class AdminController {
     return this.adminService.toggleMediaAsset(id, body.isPublished, actorOf(auth));
   }
 
+  @Delete('media/:id')
+  @ApiOperation({ summary: 'Delete a legacy media asset (audited)' })
+  deleteMedia(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.adminService.deleteMediaAsset(id, actorOf(auth));
+  }
+
   @Get('cms')
   @ApiOperation({ summary: 'List CMS content blocks' })
   listCms() {
@@ -309,6 +335,12 @@ export class AdminController {
   @ApiOperation({ summary: 'Create or update a CMS block (matched by slug)' })
   upsertCms(@CurrentUser() auth: AuthContext, @Body() body: UpsertCmsBlockDto) {
     return this.adminService.upsertCmsBlock(body, actorOf(auth));
+  }
+
+  @Delete('cms/:id')
+  @ApiOperation({ summary: 'Delete a CMS content block (audited)' })
+  deleteCms(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.adminService.deleteCmsBlock(id, actorOf(auth));
   }
 
   @Get('notifications')
@@ -331,6 +363,18 @@ export class AdminController {
     return this.adminService.sendNotificationCampaign(id, actorOf(auth));
   }
 
+  @Patch('notifications/:id')
+  @ApiOperation({ summary: 'Edit a draft notification campaign (already-sent campaigns refused)' })
+  updateNotification(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: UpdateNotificationDto) {
+    return this.adminService.updateNotificationCampaign(id, body, actorOf(auth));
+  }
+
+  @Delete('notifications/:id')
+  @ApiOperation({ summary: 'Delete a notification campaign (audited)' })
+  deleteNotification(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.adminService.deleteNotificationCampaign(id, actorOf(auth));
+  }
+
   @Get('support')
   @ApiOperation({ summary: 'List support tickets' })
   listSupport() {
@@ -348,6 +392,12 @@ export class AdminController {
   @ApiOperation({ summary: 'Update support ticket status/assignment (only the fields sent)' })
   updateSupport(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: UpdateSupportTicketDto) {
     return this.adminService.updateSupportTicket(id, body, actorOf(auth));
+  }
+
+  @Delete('support/:id')
+  @ApiOperation({ summary: 'Delete a support ticket (audited)' })
+  deleteSupport(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.adminService.deleteSupportTicket(id, actorOf(auth));
   }
 
   @Get('permissions')
@@ -379,5 +429,11 @@ export class AdminController {
   @ApiOperation({ summary: 'Create or update a platform setting (matched by key)' })
   upsertSetting(@CurrentUser() auth: AuthContext, @Body() body: UpsertSettingDto) {
     return this.adminService.upsertSetting(body, actorOf(auth));
+  }
+
+  @Delete('settings/:key')
+  @ApiOperation({ summary: 'Delete a platform setting (reverts to code default, audited)' })
+  deleteSetting(@CurrentUser() auth: AuthContext, @Param('key') key: string) {
+    return this.adminService.deleteSetting(key, actorOf(auth));
   }
 }

@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Guest Reviews | Admin | Rajgir Marat
 
 /** Staff moderate guest reviews of tourism partners. */
 export default async function AdminTourismReviewsPage() {
-  await requireUser("/admin/tourism/reviews");
+  const user = await requireUser("/admin/tourism/reviews");
   const ctx = await authContext();
   if (!ctx) redirect("/login");
 
@@ -21,6 +21,7 @@ export default async function AdminTourismReviewsPage() {
       section="reviews"
       reviews={reviews.success ? (reviews.data ?? []) : null}
       reports={reports?.success ? (reports.data ?? []) : []}
+      viewerId={user.id}
       error={reviews.success ? null : (reviews.error ?? "Could not load reviews.")}
     />
   );

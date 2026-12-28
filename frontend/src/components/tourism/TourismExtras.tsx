@@ -1,7 +1,8 @@
-import { LuBadgeCheck, LuCheck, LuMessageSquareReply, LuShieldCheck, LuStar } from "react-icons/lu";
+import { LuBadgeCheck, LuCheck, LuShieldCheck, LuStar } from "react-icons/lu";
 import { Card } from "@/components/ui";
 import type { ApiTourismRating, ApiTourismReview } from "@/lib/api";
 import { amenityLabel, stars } from "@/lib/tourismPackages";
+import { ReviewConversation, type ReviewViewer } from "./ReviewConversation";
 
 /** Shared pieces of the public tourism pages: amenities, trust badge and guest reviews. Server-safe (no hooks). */
 
@@ -46,7 +47,20 @@ export function RatingSummary({ rating }: { rating: ApiTourismRating }) {
   );
 }
 
-export function ReviewList({ reviews, rating }: { reviews: ApiTourismReview[]; rating: ApiTourismRating }) {
+export function ReviewList({
+  reviews,
+  rating,
+  viewer = null,
+  ownerUserId = null,
+  pagePath,
+}: {
+  reviews: ApiTourismReview[];
+  rating: ApiTourismRating;
+  viewer?: ReviewViewer;
+  ownerUserId?: string | null;
+  /** This page's path, for "Sign in to reply" to come back to. */
+  pagePath?: string;
+}) {
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -56,7 +70,7 @@ export function ReviewList({ reviews, rating }: { reviews: ApiTourismReview[]; r
       {reviews.length ? (
         <ul className="mt-4 space-y-4">
           {reviews.map((r) => (
-            <li key={r.id} className="border-t border-charcoal-100 pt-4 first:border-0 first:pt-0">
+            <li key={r.id} id={`review-${r.id}`} className="scroll-mt-24 border-t border-charcoal-100 pt-4 first:border-0 first:pt-0">
               <p className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="tracking-wider text-[#C78A12]" aria-label={`${r.rating} out of 5`}>
                   {stars(r.rating)}
@@ -66,16 +80,13 @@ export function ReviewList({ reviews, rating }: { reviews: ApiTourismReview[]; r
                   {new Date(r.createdAt).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}
                 </span>
               </p>
-              {r.comment ? <p className="mt-1 whitespace-pre-line text-sm text-charcoal-700">{r.comment}</p> : null}
-              {r.partnerReply ? (
-                <p className="mt-2 flex gap-2 rounded-lg bg-surface-soft p-3 text-sm text-charcoal-700">
-                  <LuMessageSquareReply className="mt-0.5 h-4 w-4 shrink-0 text-charcoal-500" aria-hidden />
-                  <span>
-                    <span className="font-semibold">Reply from the partner: </span>
-                    {r.partnerReply}
-                  </span>
-                </p>
-              ) : null}
+              {r.comment ? <p className="mt-1 whitespace-pre-line break-words text-sm text-charcoal-700">{r.comment}</p> : null}
+              <ReviewConversation
+                review={r}
+                viewer={viewer}
+                ownerUserId={ownerUserId}
+                signInHref={pagePath ? `/login?redirect=${encodeURIComponent(`${pagePath}#review-${r.id}`)}` : undefined}
+              />
             </li>
           ))}
         </ul>

@@ -5,6 +5,7 @@ import { getVolunteerDashboardContext, DUTY_LABELS } from "@/lib/volunteerDashbo
 import { ActionItems, RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { VolunteerReappealButton } from "@/components/dashboard/VolunteerReappealButton";
 import { DashboardHeading, DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
+import { QuickCheckInBar } from "@/components/dashboard/volunteer/QuickCheckInBar";
 import {
   MiniDonutChart,
   ProgressBarCard,
@@ -69,6 +70,17 @@ export default async function VolunteerDashboard() {
         title={`Welcome, ${v.fullName}`}
         subtitle={`ID: ${volunteerId} • Race Day: ${formatDate(EVENT.raceDate, { weekday: "short", year: undefined })} • Briefing: ${formatDateTime(EVENT.volunteerBriefing.at)}`}
       />
+
+      {approved ? (
+        <QuickCheckInBar
+          dutyStatus={duty}
+          checkInOpen={data.checkInOpen}
+          checkedInAt={activeAttendance?.checkInAt ?? null}
+          stationName={v.assignedStation}
+          shiftLabel={shiftLabel}
+          activeShiftEndsAt={v.shiftEnd ?? null}
+        />
+      ) : null}
 
       {rejected ? (
         <Notice tone="error" title="Your volunteer application was not accepted">

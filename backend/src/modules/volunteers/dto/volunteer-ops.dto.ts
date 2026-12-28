@@ -20,7 +20,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { MESSAGE_TOPICS, VOLUNTEER_ROLES, VOLUNTEER_STATUSES } from '../volunteers.rules';
+import { DEFAULT_CHECKIN_RADIUS_M, MESSAGE_TOPICS, TASK_PRIORITIES, TASK_STATUSES, VOLUNTEER_ROLES, VOLUNTEER_STATUSES } from '../volunteers.rules';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { DUTY_STATUSES, INCIDENT_SEVERITIES, INCIDENT_STATUSES, INCIDENT_TYPES } from '../../../common/constants/event';
 
@@ -35,6 +35,14 @@ export class GeoDto {
   @IsOptional()
   @IsLongitude()
   longitude?: number;
+
+  @ApiPropertyOptional({ example: 15, description: 'Reported GPS accuracy in metres' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(50000)
+  accuracyM?: number;
 }
 
 export class DutyStatusDto {
@@ -312,6 +320,17 @@ export class StationDto {
   @Max(100)
   kmMark?: number | null;
 
+  @ApiPropertyOptional({ description: 'Optional race category id (null = all races / general duty)' })
+  @IsOptional()
+  @IsUUID()
+  raceCategoryId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  mapsLink?: string | null;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsLatitude()
@@ -321,6 +340,19 @@ export class StationDto {
   @IsOptional()
   @IsLongitude()
   longitude?: number | null;
+
+  @ApiPropertyOptional({ example: 200, description: 'Geofence check-in radius in metres' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(25)
+  @Max(5000)
+  checkInRadiusM?: number;
+
+  @ApiPropertyOptional({ description: 'Default reusable supervisor id for this station' })
+  @IsOptional()
+  @IsUUID()
+  defaultSupervisorId?: string | null;
 
   @ApiProperty({ example: 12 })
   @Type(() => Number)
@@ -370,6 +402,17 @@ export class UpdateStationDto {
 
   @ApiPropertyOptional()
   @IsOptional()
+  @IsUUID()
+  raceCategoryId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  mapsLink?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsLatitude()
   latitude?: number | null;
 
@@ -377,6 +420,19 @@ export class UpdateStationDto {
   @IsOptional()
   @IsLongitude()
   longitude?: number | null;
+
+  @ApiPropertyOptional({ example: 200 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(25)
+  @Max(5000)
+  checkInRadiusM?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  defaultSupervisorId?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -411,6 +467,16 @@ class ShiftFields {
   @IsOptional()
   @IsIn(VOLUNTEER_ROLES)
   role?: string;
+
+  @ApiPropertyOptional({ description: 'Reusable supervisor id; auto-fills supervisor name & mobile' })
+  @IsOptional()
+  @IsUUID()
+  supervisorId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Reusable shift template id' })
+  @IsOptional()
+  @IsUUID()
+  shiftTemplateId?: string | null;
 
   @ApiPropertyOptional({ maxLength: 128 })
   @IsOptional()
@@ -597,3 +663,265 @@ export class VolunteerListQueryDto {
   @Min(0)
   offset?: number;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Reusable Supervisors, Shift Templates & Assignable Tasks
+// ---------------------------------------------------------------------------------------------
+
+export class SupervisorDto {
+  @ApiProperty({ example: 'Amit Kumar' })
+  @IsString()
+  @MinLength(2)
+  @MaxLength(128)
+  name: string;
+
+  @ApiProperty({ example: '9876543210' })
+  @Matches(/^\d{10}$/, { message: 'Mobile number must be 10 digits' })
+  phone: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  email?: string;
+
+  @ApiPropertyOptional({ example: 'A' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  sector?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  notes?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class UpdateSupervisorDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(128)
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(/^\d{10}$/, { message: 'Mobile number must be 10 digits' })
+  phone?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  email?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  sector?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  notes?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class ShiftTemplateDto {
+  @ApiProperty({ example: 'Morning Wave' })
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  name: string;
+
+  @ApiPropertyOptional({ example: '2027-11-21' })
+  @IsOptional()
+  @Matches(/^(\d{4}-\d{2}-\d{2})?$/, { message: 'Date must be YYYY-MM-DD' })
+  shiftDate?: string | null;
+
+  @ApiProperty({ example: '04:30' })
+  @Matches(/^\d{2}:\d{2}$/, { message: 'Start time must be HH:mm' })
+  startTime: string;
+
+  @ApiProperty({ example: '10:30' })
+  @Matches(/^\d{2}:\d{2}$/, { message: 'End time must be HH:mm' })
+  endTime: string;
+
+  @ApiPropertyOptional({ enum: VOLUNTEER_ROLES })
+  @IsOptional()
+  @IsIn(VOLUNTEER_ROLES)
+  defaultRole?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  notes?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class UpdateShiftTemplateDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(/^(\d{4}-\d{2}-\d{2})?$/, { message: 'Date must be YYYY-MM-DD' })
+  shiftDate?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(/^\d{2}:\d{2}$/, { message: 'Start time must be HH:mm' })
+  startTime?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(/^\d{2}:\d{2}$/, { message: 'End time must be HH:mm' })
+  endTime?: string;
+
+  @ApiPropertyOptional({ enum: VOLUNTEER_ROLES })
+  @IsOptional()
+  @IsIn(VOLUNTEER_ROLES)
+  defaultRole?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  notes?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class VolunteerTaskDto {
+  @ApiProperty({ example: 'Set up water tables and cups' })
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  title: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  description?: string | null;
+
+  @ApiPropertyOptional({ enum: TASK_PRIORITIES, default: 'MEDIUM' })
+  @IsOptional()
+  @IsIn(TASK_PRIORITIES)
+  priority?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  dueAt?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  volunteerId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  stationId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  shiftId?: string | null;
+}
+
+export class UpdateVolunteerTaskDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  title?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  description?: string | null;
+
+  @ApiPropertyOptional({ enum: TASK_PRIORITIES })
+  @IsOptional()
+  @IsIn(TASK_PRIORITIES)
+  priority?: string;
+
+  @ApiPropertyOptional({ enum: TASK_STATUSES })
+  @IsOptional()
+  @IsIn(TASK_STATUSES)
+  status?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  dueAt?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  volunteerId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  stationId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  shiftId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  completionNote?: string | null;
+}
+
+export class VolunteerTaskStatusDto {
+  @ApiProperty()
+  @IsBoolean()
+  done: boolean;
+
+  @ApiPropertyOptional({ description: 'Staff only: mark it for this one volunteer instead of the whole task' })
+  @IsOptional()
+  @IsUUID()
+  volunteerId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
+}
+
+export { DEFAULT_CHECKIN_RADIUS_M };

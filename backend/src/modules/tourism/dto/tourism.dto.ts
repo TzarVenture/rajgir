@@ -16,7 +16,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { MAX_UNITS_PER_BOOKING, PACKAGE_KINDS, TOURISM_AMENITIES } from '../tourism.rules';
+import { MAX_UNITS_PER_BOOKING, PACKAGE_KINDS, REPORT_ACTIONS, type ReportAction, TOURISM_AMENITIES } from '../tourism.rules';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MESSAGE = 'Use the date format YYYY-MM-DD.';
@@ -376,11 +376,40 @@ export class CreateTourismReviewDto {
   comment?: string;
 }
 
-export class TourismReviewReplyDto {
-  @ApiProperty({ description: 'Empty removes the reply.' })
+/** A message in the conversation under a review (new or edited). */
+export class TourismReviewReplyBodyDto {
+  @ApiProperty({ minLength: 1, maxLength: 1000, example: 'Thank you for staying with us!' })
   @IsString()
+  @MinLength(1)
   @MaxLength(1000)
-  reply!: string;
+  body!: string;
+}
+
+/** "Report to the organisers" on a review or a reply. */
+export class TourismReviewReportDto {
+  @ApiProperty({ minLength: 3, maxLength: 500, example: 'Contains a phone number' })
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason!: string;
+}
+
+/** Staff close a report, optionally acting on the reported content in the same step. */
+export class ResolveTourismReviewReportDto {
+  @ApiProperty({ enum: ['RESOLVED', 'DISMISSED'] })
+  @IsIn(['RESOLVED', 'DISMISSED'])
+  status!: 'RESOLVED' | 'DISMISSED';
+
+  @ApiPropertyOptional({ enum: REPORT_ACTIONS, description: 'What to do with the reported content (default NONE).' })
+  @IsOptional()
+  @IsIn(REPORT_ACTIONS as unknown as string[])
+  action?: ReportAction;
+
+  @ApiPropertyOptional({ description: 'Shown to the guest when a review is hidden; kept with the report.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
 }
 
 export class TourismReviewVisibilityDto {

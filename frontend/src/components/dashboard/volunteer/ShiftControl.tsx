@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { LuCoffee, LuLogIn, LuLogOut, LuRadio } from "react-icons/lu";
+import { LuCoffee, LuLogIn, LuLogOut, LuMapPin, LuRadio } from "react-icons/lu";
 import { setVolunteerDutyStatus, volunteerCheckIn, volunteerCheckOut } from "@/app/actions/dashboard";
-import { Badge, Button, Notice, cn } from "@/components/ui";
+import { Badge, Button, Modal, Notice, cn } from "@/components/ui";
 import type { ApiAttendance } from "@/lib/api";
 import { formatDate, formatDuration, formatTime } from "@/lib/event";
-import { currentPosition } from "./geo";
+import { currentPosition, watchGeoPosition } from "./geo";
 
 type Duty = "OFF_DUTY" | "ON_DUTY" | "ON_BREAK";
 
@@ -32,9 +32,44 @@ export function ShiftControl({
   const [optimistic, setOptimistic] = useState<Duty | null>(null);
   const status = optimistic ?? dutyStatus;
   const [now, setNow] = useState<number | null>(null);
+  const [autoGps, setAutoGps] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState<string | null>(null);
+  const [confirmCheckOut, setConfirmCheckOut] = useState(false);
+  const autoAttemptRef = useRef(false);
 
   const open = attendance.find((a) => !a.checkOutAt) ?? null;
   const checkedIn = Boolean(open);
+
+  useEffect(() => {
+    if (!autoGps || checkedIn || !checkInOpen) return;
+    setGpsStatus("Watching your phone GPS… move within your station's check-in radius.");
+    autoAttemptRef.current = false;
+    let lastAttempt = 0;
+    return watchGeoPosition(
+      (pos) => {
+        setGpsStatus(`GPS active (±${pos.accuracyM} m). Checking against your station…`);
+        const t = Date.now();
+        if (autoAttemptRef.current || t - lastAttempt < 12_000) return;
+        lastAttempt = t;
+        autoAttemptRef.current = true;
+        volunteerCheckIn(pos)
+          .then((res) => {
+            if (res.success) {
+              setAutoGps(false);
+              setGpsStatus(null);
+              setError("");
+              router.refresh();
+            } else {
+              setGpsStatus(`GPS active (±${pos.accuracyM} m) — ${res.error ?? "not within station radius yet"}`);
+            }
+          })
+          .finally(() => {
+            autoAttemptRef.current = false;
+          });
+      },
+      (msg) => setGpsStatus(msg),
+    );
+  }, [autoGps, checkedIn, checkInOpen, router]);
 
   useEffect(() => {
     if (!open) return;
@@ -90,9 +125,7 @@ export function ShiftControl({
             size="md"
             icon={LuLogOut}
             loading={pending}
-            onClick={() => {
-              if (window.confirm("Check out and end this shift?")) run(volunteerCheckOut, "OFF_DUTY");
-            }}
+            onClick={() => setConfirmCheckOut(true)}
           >
             Check out
           </Button>
@@ -110,7 +143,25 @@ export function ShiftControl({
       </div>
 
       {!checkInOpen && !checkedIn ? (
-        <Notice tone="info">Check-in opens during race week (expo, setup and race day). Your location is recorded at check-in if you allow it.</Notice>
+        <Notice tone="info">Check-in opens 2 hours before your assigned shift starts. Turn on location when checking in at your station.</Notice>
+      ) : null}
+      {checkInOpen && !checkedIn ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-btn border border-charcoal-200 bg-white px-3.5 py-2.5 text-xs">
+          <label className="flex cursor-pointer items-center gap-2 font-semibold text-charcoal-800">
+            <input
+              type="checkbox"
+              checked={autoGps}
+              onChange={(e) => {
+                setAutoGps(e.target.checked);
+                if (!e.target.checked) setGpsStatus(null);
+              }}
+              className="h-4 w-4 accent-brand-red"
+            />
+            <LuMapPin className="h-3.5 w-3.5 text-brand-red" aria-hidden />
+            Auto check-in when I reach my station (keep this page open)
+          </label>
+          {gpsStatus ? <span className="text-charcoal-600">{gpsStatus}</span> : null}
+        </div>
       ) : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
 
@@ -170,6 +221,34 @@ export function ShiftControl({
           <p className="text-sm text-charcoal-500">No shifts recorded yet.</p>
         )}
       </div>
+      <Modal
+        open={confirmCheckOut}
+        onClose={() => !pending && setConfirmCheckOut(false)}
+        title="Check out and end this shift?"
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" disabled={pending} onClick={() => setConfirmCheckOut(false)}>
+              Stay checked in
+            </Button>
+            <Button
+              type="button"
+              icon={LuLogOut}
+              loading={pending}
+              onClick={() => {
+                setConfirmCheckOut(false);
+                run(volunteerCheckOut, "OFF_DUTY");
+              }}
+            >
+              Yes, check out
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-charcoal-700">
+          Your check-out time will be saved now and your duty status will change to <strong>Off duty</strong>.
+        </p>
+      </Modal>
     </div>
   );
 }

@@ -270,6 +270,9 @@ model Volunteer {
   incidents  Incident[]
   shifts     VolunteerShift[]
   messages   VolunteerMessage[]
+  tasks      VolunteerTask[]
+  attendanceRequests VolunteerAttendanceRequest[]
+  taskCompletions    VolunteerTaskCompletion[]
 
   @@index([assignedStation])
   @@index([reappealCount, status])
@@ -291,10 +294,20 @@ model VolunteerAttendance {
   shift       VolunteerShift? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
   /// Metres between the check-in location and the station, when both are known.
   distanceM   Int?            @map("distance_m")
+  /// GPS accuracy in metres reported by the phone at check-in.
+  accuracyM   Int?            @map("accuracy_m")
+  /// GPS | MANUAL
+  method      String          @default("GPS") @db.VarChar(16)
   /// Staff email when the organisers checked the volunteer in or out, or corrected the times.
   recordedBy  String?         @map("recorded_by") @db.VarChar(160)
   note        String?         @db.VarChar(200)
+  /// When the volunteer was reminded to check out after the shift ended (sent once).
+  checkoutReminderAt DateTime? @map("checkout_reminder_at") @db.Timestamptz(6)
+  /// True when the system closed a forgotten check-in at the shift's end time.
+  autoCheckedOut     Boolean   @default(false) @map("auto_checked_out")
   updatedAt   DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  requests VolunteerAttendanceRequest[]
 
   @@index([volunteerId])
   @@index([shiftId])
@@ -333,63 +346,207 @@ model Incident {
   @@map("incidents")
 }
 
-/// A place on the course or at the venue where volunteers are posted (water point, marshal point, baggage...).
-model VolunteerStation {
+/// Reusable supervisor record (create once, assign to stations and shifts many times).
+model VolunteerSupervisor {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name      String   @unique @db.VarChar(64)
-  /// The volunteer role this station needs by default (one of the volunteer roles).
-  role      String   @db.VarChar(64)
+  name      String   @db.VarChar(128)
+  phone     String   @unique @db.VarChar(20)
+  email     String?  @db.VarChar(160)
   sector    String?  @db.VarChar(32)
-  /// Distance along the course, if it is on the course.
-  kmMark    Float?   @map("km_mark")
-  latitude  Float?
-  longitude Float?
-  /// How many volunteers this station needs at one time.
-  capacity  Int      @default(10)
   notes     String?  @db.VarChar(300)
   isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  stations VolunteerStation[]
+  shifts   VolunteerShift[]
+
+  @@map("volunteer_supervisors")
+}
+
+/// Reusable shift timing template (create once, pick from a dropdown when assigning shifts).
+model VolunteerShiftTemplate {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String   @unique @db.VarChar(80)
+  /// Optional default date in YYYY-MM-DD (India time).
+  shiftDate   String?  @map("shift_date") @db.VarChar(10)
+  /// 24-hour HH:mm in India time.
+  startTime   String   @map("start_time") @db.VarChar(5)
+  /// 24-hour HH:mm in India time.
+  endTime     String   @map("end_time") @db.VarChar(5)
+  defaultRole String?  @map("default_role") @db.VarChar(64)
+  notes       String?  @db.VarChar(300)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
   shifts VolunteerShift[]
 
+  @@map("volunteer_shift_templates")
+}
+
+/// A place on the course or at the venue where volunteers are posted (water point, marshal point, baggage...).
+model VolunteerStation {
+  id                  String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Unique among stations that are not deleted (checked by the service), so a deleted name can be reused.
+  name                String               @db.VarChar(64)
+  /// The volunteer role this station needs by default (one of the volunteer roles).
+  role                String               @db.VarChar(64)
+  sector              String?              @db.VarChar(32)
+  /// Distance along the course, if it is on the course.
+  kmMark              Float?               @map("km_mark")
+  /// Optional race category this station serves (null = All races / General duty).
+  raceCategoryId      String?              @map("race_category_id") @db.Uuid
+  raceCategory        EventCategoryConfig? @relation(fields: [raceCategoryId], references: [id], onDelete: SetNull)
+  mapsLink            String?              @map("maps_link") @db.VarChar(2000)
+  latitude            Float?
+  longitude           Float?
+  /// Geofence radius in metres for GPS auto/self check-in.
+  checkInRadiusM      Int                  @default(200) @map("check_in_radius_m")
+  /// How many volunteers this station needs at one time.
+  capacity            Int                  @default(10)
+  defaultSupervisorId String?              @map("default_supervisor_id") @db.Uuid
+  defaultSupervisor   VolunteerSupervisor? @relation(fields: [defaultSupervisorId], references: [id], onDelete: SetNull)
+  notes               String?              @db.VarChar(300)
+  isActive            Boolean              @default(true) @map("is_active")
+  /// Set when staff delete the station: it disappears from every list, but past shifts and hours keep its name.
+  deletedAt           DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  shifts VolunteerShift[]
+  tasks  VolunteerTask[]
+
+  @@index([name])
+  @@index([deletedAt])
+  @@index([defaultSupervisorId])
+  @@index([raceCategoryId])
   @@map("volunteer_stations")
 }
 
 /// One duty: a volunteer at a station, for a race category (or all races), between two times.
 model VolunteerShift {
-  id              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  volunteerId     String               @map("volunteer_id") @db.Uuid
-  volunteer       Volunteer            @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
-  stationId       String               @map("station_id") @db.Uuid
-  station         VolunteerStation     @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  id              String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  volunteerId     String                  @map("volunteer_id") @db.Uuid
+  volunteer       Volunteer               @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
+  stationId       String                  @map("station_id") @db.Uuid
+  station         VolunteerStation        @relation(fields: [stationId], references: [id], onDelete: Restrict)
   /// Null = serves every race (venue, expo, baggage...).
-  raceCategoryId  String?              @map("race_category_id") @db.Uuid
-  raceCategory    EventCategoryConfig? @relation(fields: [raceCategoryId], references: [id], onDelete: SetNull)
-  role            String               @db.VarChar(64)
-  startsAt        DateTime             @map("starts_at") @db.Timestamptz(6)
-  endsAt          DateTime             @map("ends_at") @db.Timestamptz(6)
+  raceCategoryId  String?                 @map("race_category_id") @db.Uuid
+  raceCategory    EventCategoryConfig?    @relation(fields: [raceCategoryId], references: [id], onDelete: SetNull)
+  shiftTemplateId String?                 @map("shift_template_id") @db.Uuid
+  shiftTemplate   VolunteerShiftTemplate? @relation(fields: [shiftTemplateId], references: [id], onDelete: SetNull)
+  supervisorId    String?                 @map("supervisor_id") @db.Uuid
+  supervisor      VolunteerSupervisor?    @relation(fields: [supervisorId], references: [id], onDelete: SetNull)
+  role            String                  @db.VarChar(64)
+  startsAt        DateTime                @map("starts_at") @db.Timestamptz(6)
+  endsAt          DateTime                @map("ends_at") @db.Timestamptz(6)
   /// ASSIGNED | CONFIRMED | DECLINED | CANCELLED | NO_SHOW
-  status          String               @default("ASSIGNED") @db.VarChar(16)
-  supervisorName  String?              @map("supervisor_name") @db.VarChar(128)
-  supervisorPhone String?              @map("supervisor_phone") @db.VarChar(20)
+  status          String                  @default("ASSIGNED") @db.VarChar(16)
+  supervisorName  String?                 @map("supervisor_name") @db.VarChar(128)
+  supervisorPhone String?                 @map("supervisor_phone") @db.VarChar(20)
   /// Instructions from the organisers, shown to the volunteer.
-  instructions    String?              @db.VarChar(500)
+  instructions    String?                 @db.VarChar(500)
   /// Why the volunteer declined, or why the organisers cancelled.
-  statusReason    String?              @map("status_reason") @db.VarChar(300)
-  respondedAt     DateTime?            @map("responded_at") @db.Timestamptz(6)
-  reminderSentAt  DateTime?            @map("reminder_sent_at") @db.Timestamptz(6)
-  createdBy       String?              @map("created_by") @db.VarChar(160)
-  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  statusReason    String?                 @map("status_reason") @db.VarChar(300)
+  respondedAt     DateTime?               @map("responded_at") @db.Timestamptz(6)
+  reminderSentAt  DateTime?               @map("reminder_sent_at") @db.Timestamptz(6)
+  createdBy       String?                 @map("created_by") @db.VarChar(160)
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   attendance VolunteerAttendance[]
+  tasks      VolunteerTask[]
+  attendanceRequests VolunteerAttendanceRequest[]
 
   @@index([volunteerId, startsAt])
   @@index([stationId, startsAt])
   @@index([raceCategoryId])
+  @@index([supervisorId])
+  @@index([shiftTemplateId])
   @@index([status, startsAt])
   @@map("volunteer_shifts")
+}
+
+/// Admin-assigned task for a volunteer, a station, or a shift. Both the volunteer and admin can mark it done.
+model VolunteerTask {
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title            String            @db.VarChar(120)
+  description      String?           @db.VarChar(500)
+  /// LOW | MEDIUM | HIGH
+  priority         String            @default("MEDIUM") @db.VarChar(16)
+  /// PENDING | DONE | CANCELLED
+  status           String            @default("PENDING") @db.VarChar(16)
+  dueAt            DateTime?         @map("due_at") @db.Timestamptz(6)
+  volunteerId      String?           @map("volunteer_id") @db.Uuid
+  volunteer        Volunteer?        @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
+  stationId        String?           @map("station_id") @db.Uuid
+  station          VolunteerStation? @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  shiftId          String?           @map("shift_id") @db.Uuid
+  shift            VolunteerShift?   @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  completedAt      DateTime?         @map("completed_at") @db.Timestamptz(6)
+  /// VOLUNTEER | ADMIN
+  completedByRole  String?           @map("completed_by_role") @db.VarChar(16)
+  completedByEmail String?           @map("completed_by_email") @db.VarChar(160)
+  completionNote   String?           @map("completion_note") @db.VarChar(300)
+  createdBy        String?           @map("created_by") @db.VarChar(160)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([volunteerId, status])
+  @@index([stationId, status])
+  @@index([shiftId, status])
+  @@index([status, dueAt])
+  @@map("volunteer_tasks")
+
+  completions VolunteerTaskCompletion[]
+}
+
+/// One volunteer's "done" on a task. A station task is done separately by each volunteer posted there.
+model VolunteerTaskCompletion {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId      String        @map("task_id") @db.Uuid
+  task        VolunteerTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  volunteerId String        @map("volunteer_id") @db.Uuid
+  volunteer   Volunteer     @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
+  /// VOLUNTEER | ADMIN
+  byRole      String        @map("by_role") @db.VarChar(16)
+  byEmail     String?       @map("by_email") @db.VarChar(160)
+  note        String?       @db.VarChar(300)
+  completedAt DateTime      @default(now()) @map("completed_at") @db.Timestamptz(6)
+
+  @@unique([taskId, volunteerId])
+  @@index([volunteerId])
+  @@map("volunteer_task_completions")
+}
+
+/// A volunteer asks the desk to fix their attendance: a missed check-in, a forgotten check-out or a wrong time.
+model VolunteerAttendanceRequest {
+  id                String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  volunteerId       String               @map("volunteer_id") @db.Uuid
+  volunteer         Volunteer            @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
+  shiftId           String?              @map("shift_id") @db.Uuid
+  shift             VolunteerShift?      @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  attendanceId      String?              @map("attendance_id") @db.Uuid
+  attendance        VolunteerAttendance? @relation(fields: [attendanceId], references: [id], onDelete: SetNull)
+  /// MISSED_CHECK_IN | MISSED_CHECK_OUT | WRONG_TIME
+  kind              String               @db.VarChar(20)
+  /// Station name when the request was made (kept if the shift is removed later).
+  station           String?              @db.VarChar(64)
+  requestedCheckIn  DateTime             @map("requested_check_in") @db.Timestamptz(6)
+  requestedCheckOut DateTime             @map("requested_check_out") @db.Timestamptz(6)
+  reason            String               @db.VarChar(500)
+  /// PENDING | APPROVED | REJECTED
+  status            String               @default("PENDING") @db.VarChar(12)
+  decidedBy         String?              @map("decided_by") @db.VarChar(160)
+  decidedAt         DateTime?            @map("decided_at") @db.Timestamptz(6)
+  decisionNote      String?              @map("decision_note") @db.VarChar(300)
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([volunteerId, createdAt])
+  @@map("volunteer_attendance_requests")
 }
 
 /// The volunteer <-> organisers thread. SYSTEM lines record every change; internal lines are staff-only notes.
@@ -1092,7 +1249,8 @@ model TourismReview {
   @@map("tourism_reviews")
 }
 
-/// Threaded replies under a tourism review. authorRole is derived server-side ("OWNER" | "ADMIN" | "USER").
+/// The public conversation under a tourism review (the host's answer, staff notes, other guests).
+/// authorRole is decided by the server ("OWNER" | "ADMIN" | "USER"), never by the client.
 model TourismReviewReply {
   id         String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   reviewId   String                @map("review_id") @db.Uuid
@@ -1102,28 +1260,45 @@ model TourismReviewReply {
   authorName String                @map("author_name") @db.VarChar(80)
   authorRole String                @default("USER") @map("author_role") @db.VarChar(16) // USER, OWNER, ADMIN
   body       String                @db.VarChar(1000)
+  /// Set when the author changes the text (shown as "edited").
+  editedAt   DateTime?             @map("edited_at") @db.Timestamptz(6)
   createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   reports    TourismReviewReport[]
 
   @@index([reviewId, createdAt])
+  @@index([userId])
   @@map("tourism_review_replies")
 }
 
-/// Moderation reports submitted by tourism partners when they want an admin to review a user's comment or reply.
+/// "Report to the organisers" on a review or a reply. The reported text is copied into `snapshot`, so the report
+/// (and what was decided) stays readable after the content is edited or removed.
 model TourismReviewReport {
-  id         String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  reviewId   String?             @map("review_id") @db.Uuid
-  review     TourismReview?      @relation(fields: [reviewId], references: [id], onDelete: Cascade)
-  replyId    String?             @map("reply_id") @db.Uuid
-  reply      TourismReviewReply? @relation(fields: [replyId], references: [id], onDelete: Cascade)
-  reporterId String              @map("reporter_id") @db.Uuid
-  reporter   User                @relation(fields: [reporterId], references: [id], onDelete: Cascade)
-  reason     String              @db.VarChar(500)
-  status     String              @default("OPEN") @db.VarChar(16) // OPEN, RESOLVED, DISMISSED
-  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reviewId       String?             @map("review_id") @db.Uuid
+  review         TourismReview?      @relation(fields: [reviewId], references: [id], onDelete: SetNull)
+  replyId        String?             @map("reply_id") @db.Uuid
+  reply          TourismReviewReply? @relation(fields: [replyId], references: [id], onDelete: SetNull)
+  reporterId     String              @map("reporter_id") @db.Uuid
+  reporter       User                @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  /// REVIEW or REPLY (kept, because the links above are cleared when the content is removed).
+  kind           String              @default("REVIEW") @db.VarChar(8)
+  reason         String              @db.VarChar(500)
+  /// The reported text and its author at the time of the report.
+  snapshot       String              @default("") @db.VarChar(1000)
+  snapshotAuthor String?             @map("snapshot_author") @db.VarChar(80)
+  status         String              @default("OPEN") @db.VarChar(16) // OPEN, RESOLVED, DISMISSED
+  /// What staff did: NONE, HID_REVIEW, DELETED_REVIEW, DELETED_REPLY.
+  action         String?             @db.VarChar(24)
+  resolvedBy     String?             @map("resolved_by") @db.VarChar(255)
+  resolvedAt     DateTime?           @map("resolved_at") @db.Timestamptz(6)
+  resolutionNote String?             @map("resolution_note") @db.VarChar(300)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([status, createdAt])
+  @@index([reviewId])
+  @@index([replyId])
+  @@index([reporterId])
   @@map("tourism_review_reports")
 }
 
@@ -1200,6 +1375,7 @@ model EventCategoryConfig {
   resultRelease        ResultRelease?
   mediaAlbums          MediaAlbum[]
   volunteerShifts      VolunteerShift[]
+  volunteerStations    VolunteerStation[]
   checkouts            RunnerCheckout[]
   /// Race location (start point): runners get Google Maps directions to it and check in there on race day.
   /// Staff paste a Google Maps link; the coordinates are read from it. Null = not set yet.

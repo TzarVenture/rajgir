@@ -2,14 +2,21 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { LuMessageSquare, LuStar } from "react-icons/lu";
+import { DashboardHeading } from "@/components/dashboard/DashboardParts";
 import { ChatReportsView } from "@/components/admin/ChatReportsView";
 import { ReviewReportsPanel } from "@/components/admin/TourismAdminExtras";
 import { Badge, Notice } from "@/components/ui";
 import type { ApiChatReportList, ApiChatReportStatus, ApiTourismReviewReport } from "@/lib/api";
 
-type Tab = "all" | "reviews" | "chats";
+type Tab = "reviews" | "chats";
 
-/** Unified admin inbox for every report type: Tourism review/reply reports and Chat reports. */
+/**
+ * Clean, full-width tabbed Moderation Reports inbox:
+ * - Tab 1: Review & Reply Reports (flagged tourism reviews & host replies)
+ * - Tab 2: Chat Reports (reported conversations with saved evidence)
+ * No cramped side-by-side cards, no horizontal scrollbars, no nested headings.
+ */
 export function AllReportsHub({
   reviewReports,
   chatData,
@@ -24,67 +31,69 @@ export function AllReportsHub({
   reviewError: string | null;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("all");
-  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
-
+  // Default to the tab requested by URL query (?status=...) or Chat Reports first (left tab).
   const openReviews = reviewReports.filter((r) => r.status === "OPEN").length;
   const openChats = chatData?.reports?.filter((r) => r.status === "PENDING").length ?? 0;
-  const totalOpen = openReviews + openChats;
+  const [tab, setTab] = useState<Tab>(chatStatus ? "chats" : openChats === 0 && openReviews > 0 ? "reviews" : "chats");
+  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
-  const pill = (active: boolean) =>
-    `inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${
-      active ? "border-charcoal-900 bg-charcoal-900 text-white" : "border-charcoal-200 bg-white text-charcoal-700 hover:border-charcoal-400"
-    }`;
+  const tabs: Array<{ key: Tab; label: string; icon: typeof LuStar; count: number }> = [
+    { key: "chats", label: "Chat Reports", icon: LuMessageSquare, count: openChats },
+    { key: "reviews", label: "Review & Reply Reports", icon: LuStar, count: openReviews },
+  ];
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="font-barlow text-2xl font-bold text-charcoal-900 sm:text-3xl">Moderation Reports</h1>
-        <p className="mt-1 text-sm text-charcoal-600">
-          All user and host reports across chats, tourism reviews, and replies in one place.
-        </p>
-      </div>
+      <DashboardHeading
+        title="Moderation Reports"
+        subtitle="Review flagged tourism reviews, host replies, and reported chats."
+      />
 
       {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
       {reviewError ? <Notice tone="warning">{reviewError}</Notice> : null}
 
-      <div role="tablist" aria-label="Report categories" className="flex flex-wrap gap-2 border-b border-charcoal-200 pb-3">
-        <button type="button" role="tab" aria-selected={tab === "all"} className={pill(tab === "all")} onClick={() => setTab("all")}>
-          All {totalOpen > 0 ? <Badge tone="warning">{totalOpen} open</Badge> : null}
-        </button>
-        <button type="button" role="tab" aria-selected={tab === "reviews"} className={pill(tab === "reviews")} onClick={() => setTab("reviews")}>
-          Review &amp; Reply Reports {openReviews > 0 ? <Badge tone="warning">{openReviews} open</Badge> : null}
-        </button>
-        <button type="button" role="tab" aria-selected={tab === "chats"} className={pill(tab === "chats")} onClick={() => setTab("chats")}>
-          Chat Reports {openChats > 0 ? <Badge tone="warning">{openChats} open</Badge> : null}
-        </button>
-      </div>
+      <nav role="tablist" aria-label="Moderation report sections" className="flex flex-wrap items-center gap-1 border-b border-charcoal-200">
+        {tabs.map((t) => {
+          const isActive = tab === t.key;
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setTab(t.key)}
+              className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm font-semibold transition ${
+                isActive
+                  ? "border-brand-red text-brand-red-dark"
+                  : "border-transparent text-charcoal-600 hover:border-charcoal-300 hover:text-charcoal-900"
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden />
+              <span>{t.label}</span>
+              {t.count > 0 ? <Badge tone="warning">{t.count}</Badge> : null}
+            </button>
+          );
+        })}
+      </nav>
 
-      {tab === "all" || tab === "reviews" ? (
-        <section className="space-y-3">
-          {tab === "all" ? <h2 className="text-base font-bold text-charcoal-900">Review &amp; Reply Reports</h2> : null}
-          {reviewReports.length > 0 ? (
-            <ReviewReportsPanel
-              reports={reviewReports}
-              onDone={(msg) => {
-                setNotice(msg);
-                if (msg.tone === "success") router.refresh();
-              }}
-            />
-          ) : (
-            <p className="rounded-xl border border-dashed border-charcoal-200 bg-white px-4 py-8 text-center text-sm text-charcoal-500">
-              No review or reply reports yet.
-            </p>
-          )}
-        </section>
-      ) : null}
-
-      {tab === "all" || tab === "chats" ? (
-        <section className="space-y-3">
-          {tab === "all" ? <h2 className="text-base font-bold text-charcoal-900">Chat Reports</h2> : null}
-          <ChatReportsView data={chatData} error={chatError} status={chatStatus} />
-        </section>
-      ) : null}
+      {tab === "reviews" ? (
+        reviewReports.length > 0 ? (
+          <ReviewReportsPanel
+            reports={reviewReports}
+            onDone={(msg) => {
+              setNotice(msg);
+              if (msg.tone === "success") router.refresh();
+            }}
+          />
+        ) : (
+          <p className="rounded-card border border-dashed border-charcoal-300 bg-white px-4 py-10 text-center text-sm text-charcoal-500">
+            No review or reply reports yet.
+          </p>
+        )
+      ) : (
+        <ChatReportsView data={chatData} error={chatError} status={chatStatus} embedded basePath="/admin/moderation-reports" />
+      )}
     </div>
   );
 }

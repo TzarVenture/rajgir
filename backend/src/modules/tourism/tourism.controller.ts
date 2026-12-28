@@ -12,7 +12,8 @@ import {
   CreateTourismPackageDto,
   CreateTourismReviewDto,
   RequiredReasonDto,
-  TourismReviewReplyDto,
+  TourismReviewReplyBodyDto,
+  TourismReviewReportDto,
   UpdateTourismPackageDto,
   UpdateTourismPartnerDetailsDto,
 } from './dto/tourism.dto';
@@ -160,14 +161,6 @@ export class TourismController {
     return this.partners.partnerReviews(auth.dbUser.id);
   }
 
-  @Post('partner/reviews/:id/reply')
-  @Roles(Role.TOURISM_PARTNER)
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Reply publicly to a review (empty removes the reply)' })
-  replyToReview(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: TourismReviewReplyDto) {
-    return this.partners.replyToReview(auth.dbUser.id, id, dto.reply);
-  }
-
   // ---------------------------------------------------------------- partner: packages
 
   @Get('partner/packages')
@@ -282,54 +275,56 @@ export class TourismController {
     return this.tourism.partnerCancelBooking(auth.dbUser.id, id, dto.reason);
   }
 
-  // ---------------------------------------------------------------- threaded review replies, delete & reports
+  // ---------------------------------------------------------------- review conversation (any signed-in member)
 
   @Post('reviews/:id/replies')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Reply to a tourism review (auto-badged Owner or Admin)' })
-  addReviewReply(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: { body?: string }) {
-    return this.partners.addReply(
-      { id: auth.dbUser.id, role: auth.dbUser.role ?? null, firstName: auth.dbUser.firstName ?? '', lastName: auth.dbUser.lastName ?? '' },
-      id,
-      body?.body ?? '',
-    );
-  }
-
-  @Delete('reviews/:id')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Delete a review (author or admin only)' })
-  deleteReview(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
-    return this.partners.deleteReview({ id: auth.dbUser.id, role: auth.dbUser.role ?? null, email: auth.dbUser.email ?? '' }, id);
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Reply under a review (badged Host for the listing partner, Admin for staff)' })
+  addReviewReply(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: TourismReviewReplyBodyDto) {
+    return this.partners.addReply(reviewUserOf(auth), id, dto.body);
   }
 
   @Patch('replies/:replyId')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Edit your own review reply' })
-  updateReply(@CurrentUser() auth: AuthContext, @Param('replyId', uuid) replyId: string, @Body() body: { body?: string }) {
-    return this.partners.updateReply(auth.dbUser.id, replyId, body?.body ?? '');
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Change your own reply (shown as edited)' })
+  updateReply(@CurrentUser() auth: AuthContext, @Param('replyId', uuid) replyId: string, @Body() dto: TourismReviewReplyBodyDto) {
+    return this.partners.updateReply(auth.dbUser.id, replyId, dto.body);
   }
 
   @Delete('replies/:replyId')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Delete a review reply (author or admin only)' })
+  @ApiOperation({ summary: 'Delete a reply (its author or staff)' })
   deleteReply(@CurrentUser() auth: AuthContext, @Param('replyId', uuid) replyId: string) {
-    return this.partners.deleteReply({ id: auth.dbUser.id, role: auth.dbUser.role ?? null, email: auth.dbUser.email ?? '' }, replyId);
+    return this.partners.deleteReply(reviewUserOf(auth), replyId);
+  }
+
+  @Delete('reviews/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Delete a review with its replies (the guest who wrote it, or staff)' })
+  deleteReview(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.partners.deleteReview(reviewUserOf(auth), id);
   }
 
   @Post('reviews/:id/report')
-  @Roles(Role.TOURISM_PARTNER)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Owner reports a guest review to admin' })
-  reportReview(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: RequiredReasonDto) {
-    return this.partners.reportReview(auth.dbUser.id, id, dto.reason);
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Report a review to the organisers (not your own)' })
+  reportReview(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: TourismReviewReportDto) {
+    return this.partners.report(auth.dbUser.id, { reviewId: id }, dto.reason);
   }
 
   @Post('replies/:replyId/report')
-  @Roles(Role.TOURISM_PARTNER)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Owner reports a reply to admin' })
-  reportReply(@CurrentUser() auth: AuthContext, @Param('replyId', uuid) replyId: string, @Body() dto: RequiredReasonDto) {
-    return this.partners.reportReply(auth.dbUser.id, replyId, dto.reason);
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Report a reply to the organisers (not your own)' })
+  reportReply(@CurrentUser() auth: AuthContext, @Param('replyId', uuid) replyId: string, @Body() dto: TourismReviewReportDto) {
+    return this.partners.report(auth.dbUser.id, { replyId }, dto.reason);
   }
+}
+
+function reviewUserOf(auth: AuthContext) {
+  const u = auth.dbUser;
+  return { id: u.id, role: u.role ?? null, email: u.email ?? '', firstName: u.firstName ?? null, lastName: u.lastName ?? null };
 }

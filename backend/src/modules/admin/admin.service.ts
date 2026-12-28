@@ -60,6 +60,8 @@ import type {
   PaymentAnalyticsQueryDto,
   UpdateAdminPermissionsDto,
   UpdateAdminUserDto,
+  UpdateNotificationDto,
+  UpdatePaymentDto,
   UpdateSupportTicketDto,
   UpsertCmsBlockDto,
   UpsertEventCategoryDto,
@@ -1906,5 +1908,105 @@ export class AdminService {
     });
     await this.recordAuditLog(actor, 'UPDATE_SETTING', 'SETTING', `Set ${rec.key} = ${rec.value}`, rec.key);
     return rec;
+  }
+
+  async deleteSetting(key: string, actor: AdminActor) {
+    const cleanKey = key.trim();
+    if (!cleanKey) throw new BadRequestException('Setting key is required.');
+    const rec = await orNotFound('Setting', this.prisma.platformSetting.delete({ where: { key: cleanKey } }));
+    await this.recordAuditLog(actor, 'DELETE_SETTING', 'SETTING', `Deleted setting ${rec.key} (was "${rec.value}")`, rec.key);
+    return { deleted: true, key: rec.key };
+  }
+
+  async updatePayment(id: string, dto: UpdatePaymentDto, actor: AdminActor) {
+    const existing = await this.prisma.paymentTransaction.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Payment not found.');
+    const rec = await this.prisma.paymentTransaction.update({
+      where: { id },
+      data: {
+        ...(dto.registrationNumber !== undefined ? { registrationNumber: dto.registrationNumber?.trim() || null } : {}),
+        ...(dto.payerName !== undefined ? { payerName: dto.payerName.trim() } : {}),
+        ...(dto.payerEmail !== undefined ? { payerEmail: dto.payerEmail.trim().toLowerCase() } : {}),
+        ...(dto.distance !== undefined ? { distance: dto.distance?.trim() || null } : {}),
+        ...(dto.amount !== undefined ? { amount: dto.amount } : {}),
+        ...(dto.gstAmount !== undefined ? { gstAmount: dto.gstAmount } : {}),
+        ...(dto.method !== undefined ? { method: dto.method.trim() } : {}),
+        ...(dto.referenceCode !== undefined ? { referenceCode: dto.referenceCode?.trim() || null } : {}),
+        ...(dto.status !== undefined ? { status: dto.status } : {}),
+        ...(dto.notes !== undefined ? { notes: dto.notes?.trim() || null } : {}),
+      },
+    });
+    await this.recordAuditLog(
+      actor,
+      'UPDATE_PAYMENT',
+      'PAYMENT',
+      `Updated payment ${rec.id} (was ₹${existing.amount} ${existing.method} ${existing.status} → ₹${rec.amount} ${rec.method} ${rec.status})`,
+      rec.id,
+    );
+    return rec;
+  }
+
+  async deletePayment(id: string, actor: AdminActor) {
+    const existing = await this.prisma.paymentTransaction.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Payment not found.');
+    await this.prisma.paymentTransaction.delete({ where: { id } });
+    await this.recordAuditLog(
+      actor,
+      'DELETE_PAYMENT',
+      'PAYMENT',
+      `Deleted payment ${id} (payer=${existing.payerEmail}, amount=₹${existing.amount}, method=${existing.method}, status=${existing.status}, ref=${existing.referenceCode ?? 'none'})`,
+      id,
+    );
+    return { deleted: true };
+  }
+
+  async deleteMediaAsset(id: string, actor: AdminActor) {
+    const rec = await orNotFound('Media asset', this.prisma.mediaAsset.delete({ where: { id } }));
+    await this.recordAuditLog(actor, 'DELETE_MEDIA', 'MEDIA', `Deleted media asset "${rec.title}"`, id);
+    return { deleted: true };
+  }
+
+  async deleteCmsBlock(id: string, actor: AdminActor) {
+    const rec = await orNotFound('CMS block', this.prisma.cmsBlock.delete({ where: { id } }));
+    await this.recordAuditLog(actor, 'DELETE_CMS_BLOCK', 'CMS', `Deleted CMS block "${rec.slug}"`, id);
+    return { deleted: true };
+  }
+
+  async updateNotificationCampaign(id: string, dto: UpdateNotificationDto, actor: AdminActor) {
+    const existing = await this.prisma.notificationCampaign.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Notification campaign not found.');
+    if (existing.status === 'SENT') {
+      throw new ConflictException('Already-sent campaigns cannot be edited. Create a new campaign instead.');
+    }
+    const rec = await this.prisma.notificationCampaign.update({
+      where: { id },
+      data: {
+        ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
+        ...(dto.body !== undefined ? { body: dto.body.trim() } : {}),
+        ...(dto.channel !== undefined ? { channel: dto.channel } : {}),
+        ...(dto.audience !== undefined ? { audience: dto.audience.trim() } : {}),
+        ...(dto.scheduledAt !== undefined ? { scheduledAt: dto.scheduledAt ? new Date(dto.scheduledAt) : null } : {}),
+      },
+    });
+    await this.recordAuditLog(actor, 'UPDATE_NOTIFICATION', 'NOTIFICATION', `Updated draft campaign "${rec.title}"`, id);
+    return rec;
+  }
+
+  async deleteNotificationCampaign(id: string, actor: AdminActor) {
+    const rec = await orNotFound('Notification campaign', this.prisma.notificationCampaign.delete({ where: { id } }));
+    await this.recordAuditLog(actor, 'DELETE_NOTIFICATION', 'NOTIFICATION', `Deleted campaign "${rec.title}" (${rec.status})`, id);
+    return { deleted: true };
+  }
+
+  async deleteSupportTicket(id: string, actor: AdminActor) {
+    const rec = await orNotFound('Support ticket', this.prisma.supportTicket.delete({ where: { id } }));
+    await this.recordAuditLog(actor, 'DELETE_SUPPORT_TICKET', 'SUPPORT', `Deleted ticket ${rec.ticketNumber} (${rec.subject})`, id);
+    return { deleted: true };
+  }
+
+  async deleteInfluencer(id: string, actor: AdminActor) {
+    const rec = await orNotFound('Influencer', this.prisma.influencer.delete({ where: { id } }));
+    await this.recordAuditLog(actor, 'DELETE_INFLUENCER', 'INFLUENCER', `Deleted influencer record ${id}`, id);
+    return { deleted: true };
   }
 }

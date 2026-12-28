@@ -53,10 +53,9 @@ export default async function TourismPackagePage({ params }: { params: Promise<{
     myBookingsRes?.success && myBookingsRes.data
       ? (myBookingsRes.data.find((b) => b.packageId === pkg.id && activeStatuses.has(b.status)) ?? null)
       : null;
+  // Only a stay or tour that has happened can be reviewed (the server decides this as canReview).
   const reviewableBooking =
-    myBookingsRes?.success && myBookingsRes.data
-      ? (myBookingsRes.data.find((b) => b.packageId === pkg.id && (b.canReview || b.status === "CONFIRMED" || b.status === "CHECKED_IN")) ?? null)
-      : null;
+    myBookingsRes?.success && myBookingsRes.data ? (myBookingsRes.data.find((b) => b.packageId === pkg.id && b.canReview) ?? null) : null;
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-white font-manrope text-charcoal-900">

@@ -443,9 +443,11 @@ export function DashboardShell({
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] p-4 lg:p-8">{children}</main>
-        <footer className="border-t border-charcoal-200 px-4 py-4 text-center text-xs text-charcoal-500 lg:px-8">
-          {footerText}
-        </footer>
+        {footerText ? (
+          <footer className="border-t border-charcoal-200 px-4 py-4 text-center text-xs text-charcoal-500 lg:px-8">
+            {footerText}
+          </footer>
+        ) : null}
       </div>
     </div>
   );

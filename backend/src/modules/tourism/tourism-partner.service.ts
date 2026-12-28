@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { detectDocument } from '../registrations/vendor-stalls.util';
@@ -10,7 +11,11 @@ import {
   MAX_PARTNER_DOCS,
   MAX_PARTNER_DOC_BYTES,
   PARTNER_DOC_TYPES,
+  REVIEW_REPLIES_PER_REVIEW,
+  REVIEW_REPLY_DUPLICATE_MS,
+  REVIEW_REPLY_MAX,
   REVIEW_WINDOW_DAYS,
+  type ReportAction,
   addDays,
   canReview,
   cleanAmenities,
@@ -20,7 +25,7 @@ import {
   todayInIndia,
 } from './tourism.rules';
 import type { TourismActor } from './tourism.service';
-import { partnerVerificationView, reviewManageView, reviewOwnView } from './tourism.views';
+import { partnerVerificationView, reviewManageView, reviewOwnView, reviewReplyView } from './tourism.views';
 
 /**
  * The partner's own business details beyond the application form (map pin, amenities), "Get verified" documents
@@ -211,6 +216,27 @@ export class TourismPartnerService {
   }
 
   // ================================================================ reviews
+  //
+  // One conversation per review: the guest writes the review (after the stay); under it the host, staff and other
+  // signed-in members can reply. Authors edit or delete their own words; the host cannot delete a guest's words but
+  // anyone can report them; staff hide or delete, and every report keeps a copy of what was reported.
+
+  /** Where a review lives on the website (package page, or the partner page when the package is gone). */
+  private reviewHref(r: { id: string; packageId: string | null; partnerId: string | null }) {
+    if (r.packageId) return `/tourism/${r.packageId}#review-${r.id}`;
+    if (r.partnerId) return `/tourism/hotel/${r.partnerId}#review-${r.id}`;
+    return '/trips';
+  }
+
+  private replyAuthor(
+    user: ReviewUser,
+    partner: { userId: string; businessName: string } | null,
+  ): { authorRole: 'ADMIN' | 'OWNER' | 'USER'; authorName: string } {
+    const full = `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim();
+    if (user.role === 'SUPER_ADMIN') return { authorRole: 'ADMIN', authorName: 'Rajgir Marathon team' };
+    if (partner && partner.userId === user.id) return { authorRole: 'OWNER', authorName: partner.businessName.slice(0, 80) };
+    return { authorRole: 'USER', authorName: reviewerName(full || 'Guest') };
+  }
 
   /** The guest rates a stay or tour that has happened. Sending again within the window changes the review. */
   async writeReview(userId: string, bookingId: string, dto: CreateTourismReviewDto) {
@@ -242,11 +268,15 @@ export class TourismPartnerService {
     return reviewOwnView(review);
   }
 
+  /** The partner's reviews (hidden ones too, so they see what staff removed), each with its conversation. */
   async partnerReviews(userId: string) {
     const p = await this.partnerOf(userId);
     const rows = await this.prisma.tourismReview.findMany({
       where: { partnerId: p.id },
-      include: { booking: { select: { reference: true, packageTitle: true, partnerName: true, startDate: true } } },
+      include: {
+        booking: { select: { reference: true, packageTitle: true, partnerName: true, startDate: true } },
+        replies: { orderBy: { createdAt: 'asc' } },
+      },
       orderBy: { createdAt: 'desc' },
       take: 300,
     });
@@ -258,22 +288,242 @@ export class TourismPartnerService {
     };
   }
 
-  async replyToReview(userId: string, reviewId: string, reply: string) {
-    const p = await this.partnerOf(userId);
-    const r = await this.prisma.tourismReview.findFirst({ where: { id: reviewId, partnerId: p.id } });
-    if (!r) throw new NotFoundException('Review not found.');
-    const text = reply.trim();
-    const updated = await this.prisma.tourismReview.update({
-      where: { id: r.id },
-      data: text ? { partnerReply: text, partnerRepliedAt: new Date() } : { partnerReply: null, partnerRepliedAt: null },
+  /**
+   * Adds a message under a review. The badge comes from who is writing: staff → Admin, the listing's partner → Host,
+   * anyone else signed in → their first name and initial. Posting the same text twice in a row returns the first one.
+   */
+  async addReply(user: ReviewUser, reviewId: string, rawBody: string) {
+    const body = (rawBody ?? '').trim();
+    if (body.length < 1 || body.length > REVIEW_REPLY_MAX) throw new BadRequestException(`Write a reply of 1 to ${REVIEW_REPLY_MAX} characters.`);
+    const review = await this.prisma.tourismReview.findUnique({
+      where: { id: reviewId },
+      include: { partner: { select: { userId: true, businessName: true } }, booking: { select: { packageTitle: true } }, _count: { select: { replies: true } } },
     });
-    if (text && !r.partnerReply) await this.notifyUser(r.userId, `${p.businessName} replied to your review`, text.slice(0, 200), '/trips');
-    return reviewOwnView(updated);
+    if (!review || review.hidden) throw new NotFoundException('This review is no longer available.');
+    if (review._count.replies >= REVIEW_REPLIES_PER_REVIEW) throw new ConflictException('This conversation is closed because it is very long. Contact the organisers if something is wrong.');
+
+    const last = await this.prisma.tourismReviewReply.findFirst({ where: { reviewId, userId: user.id }, orderBy: { createdAt: 'desc' } });
+    if (last && last.body === body && Date.now() - last.createdAt.getTime() < REVIEW_REPLY_DUPLICATE_MS) return reviewReplyView(last);
+
+    const { authorRole, authorName } = this.replyAuthor(user, review.partner);
+    const created = await this.prisma.tourismReviewReply.create({ data: { reviewId, userId: user.id, authorName, authorRole, body } });
+
+    const snippet = body.slice(0, 200);
+    const where = review.booking?.packageTitle ? ` on "${review.booking.packageTitle}"` : '';
+    // The guest who wrote the review hears about every reply that is not their own.
+    if (review.userId && review.userId !== user.id) {
+      await this.notifyUser(review.userId, `${authorName} replied to your review${where}`, snippet, this.reviewHref(review));
+    }
+    // The host hears about replies from guests and staff on their listings.
+    if (review.partner?.userId && review.partner.userId !== user.id && review.partner.userId !== review.userId) {
+      await this.notifyUser(review.partner.userId, `New reply on a review${where}`, `${authorName}: ${snippet}`, '/dashboard/tourism/reviews');
+    }
+    return reviewReplyView(created);
   }
+
+  /** The author changes their own reply (shown as "edited"). */
+  async updateReply(userId: string, replyId: string, rawBody: string) {
+    const body = (rawBody ?? '').trim();
+    if (body.length < 1 || body.length > REVIEW_REPLY_MAX) throw new BadRequestException(`Write a reply of 1 to ${REVIEW_REPLY_MAX} characters.`);
+    const reply = await this.prisma.tourismReviewReply.findUnique({ where: { id: replyId }, include: { review: { select: { hidden: true } } } });
+    if (!reply) throw new NotFoundException('Reply not found.');
+    if (!reply.userId || reply.userId !== userId) throw new ForbiddenException('Only the person who wrote this reply can change it.');
+    if (reply.review.hidden) throw new ConflictException('The organisers removed this review, so its replies cannot be changed.');
+    if (reply.body === body) return reviewReplyView(reply);
+    const updated = await this.prisma.tourismReviewReply.update({ where: { id: replyId }, data: { body, editedAt: new Date() } });
+    return reviewReplyView(updated);
+  }
+
+  /** The author or staff remove a reply. Staff removals are audited with the text that was removed. */
+  async deleteReply(user: { id: string; role: string | null; email?: string }, replyId: string) {
+    const reply = await this.prisma.tourismReviewReply.findUnique({ where: { id: replyId } });
+    if (!reply) throw new NotFoundException('Reply not found.');
+    const isAdmin = user.role === 'SUPER_ADMIN';
+    const isAuthor = Boolean(reply.userId && reply.userId === user.id);
+    if (!isAdmin && !isAuthor) throw new ForbiddenException('Only the person who wrote this reply or the organisers can delete it. You can report it instead.');
+    await this.prisma.tourismReviewReply.delete({ where: { id: replyId } });
+    if (isAdmin && !isAuthor) {
+      await this.audit(actorFrom(user), 'TOURISM_REPLY_DELETED', `Deleted a reply by ${reply.authorName}: "${reply.body.slice(0, 300)}"`, replyId);
+    }
+    return { success: true };
+  }
+
+  /** The guest who wrote a review, or staff, delete it (with its conversation). Staff deletions are audited. */
+  async deleteReview(user: { id: string; role: string | null; email?: string }, reviewId: string) {
+    const r = await this.prisma.tourismReview.findUnique({ where: { id: reviewId }, include: { booking: { select: { reference: true } } } });
+    if (!r) throw new NotFoundException('Review not found.');
+    const isAdmin = user.role === 'SUPER_ADMIN';
+    const isAuthor = Boolean(r.userId && r.userId === user.id);
+    if (!isAdmin && !isAuthor) throw new ForbiddenException('Only the guest who wrote this review or the organisers can delete it. You can report it instead.');
+    await this.prisma.tourismReview.delete({ where: { id: reviewId } });
+    if (isAdmin && !isAuthor) {
+      await this.audit(actorFrom(user), 'TOURISM_REVIEW_DELETED', `Deleted ${r.rating}★ review by ${r.authorName} on ${r.booking?.reference ?? r.bookingId}: "${(r.comment ?? '').slice(0, 300)}"`, reviewId);
+      await this.notifyUser(r.userId, 'Your review was removed', 'The organisers removed your review because it did not follow the review guidelines.', '/trips');
+    }
+    return { success: true };
+  }
+
+  // ---------------------------------------------------------------- reports
+
+  /**
+   * Any signed-in member reports a review or a reply to the organisers (not their own). One open report per person
+   * per item: reporting again just says it is already with the organisers.
+   */
+  async report(userId: string, target: { reviewId?: string; replyId?: string }, rawReason: string) {
+    const reason = (rawReason ?? '').trim();
+    if (reason.length < 3 || reason.length > 500) throw new BadRequestException('Give a short reason (3 to 500 characters).');
+
+    let reviewId: string;
+    let replyId: string | null = null;
+    let snapshot: string;
+    let snapshotAuthor: string;
+    let authorId: string | null;
+    if (target.replyId) {
+      const reply = await this.prisma.tourismReviewReply.findUnique({ where: { id: target.replyId } });
+      if (!reply) throw new NotFoundException('Reply not found.');
+      reviewId = reply.reviewId;
+      replyId = reply.id;
+      snapshot = reply.body;
+      snapshotAuthor = reply.authorName;
+      authorId = reply.userId;
+    } else {
+      const review = await this.prisma.tourismReview.findUnique({ where: { id: target.reviewId! } });
+      if (!review || review.hidden) throw new NotFoundException('Review not found.');
+      reviewId = review.id;
+      snapshot = review.comment ?? `${review.rating}★ rating without a comment`;
+      snapshotAuthor = review.authorName;
+      authorId = review.userId;
+    }
+    if (authorId && authorId === userId) throw new BadRequestException('You cannot report your own words. Edit or delete them instead.');
+
+    const open = await this.prisma.tourismReviewReport.findFirst({ where: { reporterId: userId, reviewId, replyId, status: 'OPEN' } });
+    if (open) return { success: true, alreadyReported: true };
+
+    await this.prisma.tourismReviewReport.create({
+      data: { reviewId, replyId, kind: replyId ? 'REPLY' : 'REVIEW', reporterId: userId, reason, snapshot: snapshot.slice(0, 1000), snapshotAuthor: snapshotAuthor.slice(0, 80) },
+    });
+    if (this.notifications) {
+      await this.notifications.notifyAdmins({
+        category: 'APPROVAL',
+        title: `Reported ${replyId ? 'reply' : 'review'}: ${snapshotAuthor}`,
+        message: `"${snapshot.slice(0, 120)}" (reason: ${reason.slice(0, 120)})`,
+        href: '/admin/tourism/reviews',
+      });
+    }
+    return { success: true, alreadyReported: false };
+  }
+
+  async adminListReports(status?: string) {
+    const rows = await this.prisma.tourismReviewReport.findMany({
+      where: status && ['OPEN', 'RESOLVED', 'DISMISSED'].includes(status) ? { status } : {},
+      include: {
+        reporter: { select: { firstName: true, lastName: true, email: true } },
+        review: { select: { id: true, packageId: true, partnerId: true, hidden: true, comment: true, authorName: true, booking: { select: { packageTitle: true, partnerName: true } } } },
+        reply: { select: { id: true, body: true, authorName: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }],
+      take: 500,
+    });
+    const order = (s: string) => (s === 'OPEN' ? 0 : 1);
+    return rows
+      .sort((a, b) => order(a.status) - order(b.status) || b.createdAt.getTime() - a.createdAt.getTime())
+      .map((r) => ({
+        id: r.id,
+        kind: r.kind === 'REPLY' ? ('REPLY' as const) : ('REVIEW' as const),
+        reviewId: r.reviewId,
+        replyId: r.replyId,
+        reason: r.reason,
+        status: r.status,
+        createdAt: r.createdAt.toISOString(),
+        reporterName: r.reporter ? displayName(r.reporter) : 'Member',
+        snapshot: r.snapshot,
+        snapshotAuthor: r.snapshotAuthor,
+        // What the content looks like now (it may have been edited, hidden or removed since).
+        currentText: r.kind === 'REPLY' ? (r.reply?.body ?? null) : (r.review?.comment ?? null),
+        contentRemoved: r.kind === 'REPLY' ? !r.reply : !r.review,
+        reviewHidden: r.review?.hidden ?? false,
+        packageId: r.review?.packageId ?? null,
+        partnerId: r.review?.partnerId ?? null,
+        packageTitle: r.review?.booking?.packageTitle ?? null,
+        partnerName: r.review?.booking?.partnerName ?? null,
+        action: r.action,
+        resolvedBy: r.resolvedBy,
+        resolvedAt: r.resolvedAt?.toISOString() ?? null,
+        resolutionNote: r.resolutionNote,
+      }));
+  }
+
+  /**
+   * Staff close a report and, in the same step, act on the content: hide the review (the guest is told why), delete
+   * it, or delete the reply. Other open reports about the same item are closed with it, and the reporters are told.
+   */
+  async adminResolveReport(actor: TourismActor, reportId: string, dto: { status: 'RESOLVED' | 'DISMISSED'; action?: ReportAction; note?: string }) {
+    const report = await this.prisma.tourismReviewReport.findUnique({ where: { id: reportId } });
+    if (!report) throw new NotFoundException('Report not found.');
+    if (report.status !== 'OPEN') throw new ConflictException('This report was already handled.');
+    const action: ReportAction = dto.status === 'DISMISSED' ? 'NONE' : (dto.action ?? 'NONE');
+    const note = dto.note?.trim() || null;
+    let done: string | null = null;
+
+    // Other open reports this decision also answers, found before anything is removed (removal clears their links):
+    // acting on a review covers reports on the review and on its replies; acting on a reply covers that reply;
+    // keeping the content covers reports on exactly the same item.
+    const coveredWhere: Prisma.TourismReviewReportWhereInput =
+      (action === 'HIDE_REVIEW' || action === 'DELETE_REVIEW') && report.reviewId
+        ? { reviewId: report.reviewId }
+        : action === 'DELETE_REPLY' && report.replyId
+          ? { replyId: report.replyId }
+          : { reviewId: report.reviewId, replyId: report.replyId };
+    const sameItem = await this.prisma.tourismReviewReport.findMany({
+      where: { ...coveredWhere, status: 'OPEN', id: { not: report.id } },
+      select: { id: true, reporterId: true },
+    });
+
+    if (action === 'HIDE_REVIEW') {
+      if (!report.reviewId) throw new BadRequestException('The review is already gone.');
+      await this.adminSetReviewHidden(actor, report.reviewId, true, note ?? 'Removed after a report: it did not follow the review guidelines.');
+      done = 'HID_REVIEW';
+    } else if (action === 'DELETE_REVIEW') {
+      if (!report.reviewId) throw new BadRequestException('The review is already gone.');
+      await this.deleteReview(actorUser(actor), report.reviewId);
+      done = 'DELETED_REVIEW';
+    } else if (action === 'DELETE_REPLY') {
+      if (report.kind !== 'REPLY') throw new BadRequestException('This report is about a review, not a reply.');
+      if (!report.replyId) throw new BadRequestException('The reply is already gone.');
+      await this.deleteReply(actorUser(actor), report.replyId);
+      done = 'DELETED_REPLY';
+    }
+
+    const closing = { status: dto.status, action: done ?? 'NONE', resolvedBy: actor.email, resolvedAt: new Date(), resolutionNote: note };
+    await this.prisma.tourismReviewReport.updateMany({ where: { id: { in: [report.id, ...sameItem.map((s) => s.id)] } }, data: closing });
+
+    await this.audit(
+      actor,
+      'TOURISM_REPORT_UPDATED',
+      `${dto.status === 'DISMISSED' ? 'Dismissed' : 'Resolved'} report on ${report.kind === 'REPLY' ? 'a reply' : 'a review'} by ${report.snapshotAuthor ?? 'someone'}${done ? ` (${done.toLowerCase().replace('_', ' ')})` : ''}${note ? `: ${note}` : ''}`,
+      report.id,
+    );
+    const reporters = [...new Set([report.reporterId, ...sameItem.map((s) => s.reporterId)])];
+    for (const uid of reporters) {
+      await this.notifyUser(
+        uid,
+        'Thanks for your report',
+        done ? 'The organisers looked at what you reported and removed it.' : 'The organisers looked at what you reported and decided it can stay.',
+        '/dashboard',
+      );
+    }
+    return { success: true, action: done ?? 'NONE', closed: 1 + sameItem.length };
+  }
+
+  // ---------------------------------------------------------------- staff: reviews
 
   async adminListReviews() {
     const rows = await this.prisma.tourismReview.findMany({
-      include: { booking: { select: { reference: true, packageTitle: true, partnerName: true, startDate: true } } },
+      include: {
+        booking: { select: { reference: true, packageTitle: true, partnerName: true, startDate: true } },
+        replies: { orderBy: { createdAt: 'asc' } },
+        _count: { select: { reports: { where: { status: 'OPEN' } } } },
+      },
       orderBy: { createdAt: 'desc' },
       take: 1000,
     });
@@ -290,212 +540,20 @@ export class TourismPartnerService {
     if (hidden) await this.notifyUser(r.userId, 'Your review was removed', why!, '/trips');
     return { success: true };
   }
+}
 
-  // ---------------------------------------------------------------- threaded replies, delete & reports
+/** Who is writing under a review (from the signed-in account). */
+export interface ReviewUser {
+  id: string;
+  role: string | null;
+  firstName: string | null;
+  lastName: string | null;
+}
 
-  async addReply(
-    user: { id: string; role: string | null; firstName: string; lastName: string },
-    reviewId: string,
-    rawBody: string,
-  ) {
-    const body = rawBody?.trim() ?? '';
-    if (body.length < 1 || body.length > 1000) throw new BadRequestException('Reply must be between 1 and 1000 characters.');
-    const review = await this.prisma.tourismReview.findUnique({
-      where: { id: reviewId },
-      include: { partner: { select: { userId: true, businessName: true } }, booking: { select: { packageTitle: true } } },
-    });
-    if (!review || review.hidden) throw new NotFoundException('Review not found.');
+function actorFrom(user: { id: string; role: string | null; email?: string }): TourismActor {
+  return { id: user.id, email: user.email ?? '', role: user.role ?? 'SUPER_ADMIN' };
+}
 
-    const isAdmin = user.role === 'SUPER_ADMIN';
-    const isOwner = Boolean(review.partner?.userId && review.partner.userId === user.id);
-    const authorRole = isAdmin ? 'ADMIN' : isOwner ? 'OWNER' : 'USER';
-    const authorName = isAdmin
-      ? `${user.firstName} ${user.lastName}`.trim() || 'Admin'
-      : isOwner
-        ? review.partner!.businessName
-        : reviewerName(`${user.firstName} ${user.lastName}`.trim() || 'Guest');
-
-    const [created] = await this.prisma.$queryRaw<
-      Array<{ id: string; review_id: string; user_id: string | null; author_name: string; author_role: string; body: string; created_at: Date }>
-    >`INSERT INTO tourism_review_replies (review_id, user_id, author_name, author_role, body)
-      VALUES (${reviewId}::uuid, ${user.id}::uuid, ${authorName}, ${authorRole}, ${body})
-      RETURNING id, review_id, user_id, author_name, author_role, body, created_at`;
-
-    if (review.userId && review.userId !== user.id) {
-      await this.notifyUser(
-        review.userId,
-        `${authorName} replied to your review`,
-        body.slice(0, 200),
-        review.packageId ? `/tourism/${review.packageId}` : '/dashboard/bookings',
-      );
-    }
-
-    return {
-      id: created.id,
-      userId: created.user_id,
-      authorName: created.author_name,
-      authorRole: created.author_role,
-      body: created.body,
-      createdAt: created.created_at instanceof Date ? created.created_at.toISOString() : String(created.created_at),
-    };
-  }
-
-  async deleteReview(user: { id: string; role: string | null; email?: string }, reviewId: string) {
-    const r = await this.prisma.tourismReview.findUnique({ where: { id: reviewId }, select: { id: true, userId: true, packageId: true } });
-    if (!r) throw new NotFoundException('Review not found.');
-    const isAdmin = user.role === 'SUPER_ADMIN';
-    const isAuthor = Boolean(r.userId && r.userId === user.id);
-    if (!isAdmin && !isAuthor) {
-      throw new ForbiddenException('Only the review author or an admin can delete this review. Owners can report it for admin review.');
-    }
-    await this.prisma.tourismReview.delete({ where: { id: reviewId } });
-    if (isAdmin && !isAuthor) {
-      await this.audit(
-        { id: user.id, email: user.email ?? '', role: user.role ?? 'SUPER_ADMIN' },
-        'TOURISM_REVIEW_DELETED',
-        `Deleted tourism review ${reviewId}`,
-        reviewId,
-      );
-    }
-    return { success: true };
-  }
-
-  async updateReply(userId: string, replyId: string, rawBody: string) {
-    const body = rawBody?.trim() ?? '';
-    if (body.length < 1 || body.length > 1000) throw new BadRequestException('Reply must be between 1 and 1000 characters.');
-    const rows = await this.prisma.$queryRaw<Array<{ id: string; user_id: string | null }>>`
-      SELECT id, user_id FROM tourism_review_replies WHERE id = ${replyId}::uuid LIMIT 1
-    `;
-    const reply = rows[0];
-    if (!reply) throw new NotFoundException('Reply not found.');
-    if (!reply.user_id || reply.user_id !== userId) {
-      throw new ForbiddenException('Only the reply author can edit this reply.');
-    }
-    const [updated] = await this.prisma.$queryRaw<
-      Array<{ id: string; review_id: string; user_id: string | null; author_name: string; author_role: string; body: string; created_at: Date }>
-    >`UPDATE tourism_review_replies
-      SET body = ${body}, updated_at = NOW()
-      WHERE id = ${replyId}::uuid
-      RETURNING id, review_id, user_id, author_name, author_role, body, created_at`;
-    return {
-      id: updated.id,
-      userId: updated.user_id,
-      authorName: updated.author_name,
-      authorRole: updated.author_role,
-      body: updated.body,
-      createdAt: updated.created_at instanceof Date ? updated.created_at.toISOString() : String(updated.created_at),
-    };
-  }
-
-  async deleteReply(user: { id: string; role: string | null; email?: string }, replyId: string) {
-    const rows = await this.prisma.$queryRaw<Array<{ id: string; user_id: string | null }>>`
-      SELECT id, user_id FROM tourism_review_replies WHERE id = ${replyId}::uuid LIMIT 1
-    `;
-    const reply = rows[0];
-    if (!reply) throw new NotFoundException('Reply not found.');
-    const isAdmin = user.role === 'SUPER_ADMIN';
-    const isAuthor = Boolean(reply.user_id && reply.user_id === user.id);
-    if (!isAdmin && !isAuthor) {
-      throw new ForbiddenException('Only the reply author or an admin can delete this reply. Owners can report it for admin review.');
-    }
-    await this.prisma.$executeRaw`DELETE FROM tourism_review_replies WHERE id = ${replyId}::uuid`;
-    if (isAdmin && !isAuthor) {
-      await this.audit(
-        { id: user.id, email: user.email ?? '', role: user.role ?? 'SUPER_ADMIN' },
-        'TOURISM_REPLY_DELETED',
-        `Deleted tourism review reply ${replyId}`,
-        replyId,
-      );
-    }
-    return { success: true };
-  }
-
-  async reportReview(userId: string, reviewId: string, rawReason: string) {
-    const reason = rawReason?.trim() ?? '';
-    if (reason.length < 3 || reason.length > 500) throw new BadRequestException('Please give a short reason (3–500 characters).');
-    const p = await this.partnerOf(userId);
-    const r = await this.prisma.tourismReview.findFirst({ where: { id: reviewId, partnerId: p.id } });
-    if (!r) throw new ForbiddenException('Only the package owner can report reviews on their listings.');
-    await this.prisma.$executeRaw`
-      INSERT INTO tourism_review_reports (review_id, reporter_id, reason, status)
-      VALUES (${reviewId}::uuid, ${userId}::uuid, ${reason}, 'OPEN')
-    `;
-    return { success: true };
-  }
-
-  async reportReply(userId: string, replyId: string, rawReason: string) {
-    const reason = rawReason?.trim() ?? '';
-    if (reason.length < 3 || reason.length > 500) throw new BadRequestException('Please give a short reason (3–500 characters).');
-    const p = await this.partnerOf(userId);
-    const rows = await this.prisma.$queryRaw<Array<{ id: string; review_id: string; partner_id: string | null }>>`
-      SELECT rr.id, rr.review_id, tr.partner_id
-      FROM tourism_review_replies rr
-      JOIN tourism_reviews tr ON tr.id = rr.review_id
-      WHERE rr.id = ${replyId}::uuid
-      LIMIT 1
-    `;
-    if (!rows[0] || rows[0].partner_id !== p.id) {
-      throw new ForbiddenException('Only the package owner can report replies on their listings.');
-    }
-    await this.prisma.$executeRaw`
-      INSERT INTO tourism_review_reports (review_id, reply_id, reporter_id, reason, status)
-      VALUES (${rows[0].review_id}::uuid, ${replyId}::uuid, ${userId}::uuid, ${reason}, 'OPEN')
-    `;
-    return { success: true };
-  }
-
-  async adminListReports() {
-    const rows = await this.prisma.$queryRaw<
-      Array<{
-        id: string;
-        review_id: string | null;
-        reply_id: string | null;
-        reason: string;
-        status: string;
-        created_at: Date;
-        reporter_name: string;
-        review_comment: string | null;
-        review_author: string | null;
-        reply_body: string | null;
-        reply_author: string | null;
-        package_id: string | null;
-      }>
-    >`
-      SELECT
-        rp.id, rp.review_id, rp.reply_id, rp.reason, rp.status, rp.created_at,
-        COALESCE(tp.business_name, CONCAT(u.first_name, ' ', u.last_name)) AS reporter_name,
-        tr.comment AS review_comment,
-        tr.author_name AS review_author,
-        rr.body AS reply_body,
-        rr.author_name AS reply_author,
-        tr.package_id
-      FROM tourism_review_reports rp
-      JOIN users u ON u.id = rp.reporter_id
-      LEFT JOIN tourism_profiles tp ON tp.user_id = rp.reporter_id
-      LEFT JOIN tourism_reviews tr ON tr.id = rp.review_id
-      LEFT JOIN tourism_review_replies rr ON rr.id = rp.reply_id
-      ORDER BY CASE WHEN rp.status = 'OPEN' THEN 0 ELSE 1 END, rp.created_at DESC
-      LIMIT 200
-    `;
-    return rows.map((r) => ({
-      id: r.id,
-      reviewId: r.review_id,
-      replyId: r.reply_id,
-      reason: r.reason,
-      status: r.status,
-      createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
-      reporterName: r.reporter_name,
-      reviewComment: r.review_comment,
-      reviewAuthor: r.review_author,
-      replyBody: r.reply_body,
-      replyAuthor: r.reply_author,
-      packageId: r.package_id,
-    }));
-  }
-
-  async adminResolveReport(actor: TourismActor, reportId: string, status: 'RESOLVED' | 'DISMISSED') {
-    await this.prisma.$executeRaw`UPDATE tourism_review_reports SET status = ${status} WHERE id = ${reportId}::uuid`;
-    await this.audit(actor, 'TOURISM_REPORT_UPDATED', `Marked review report ${reportId} as ${status}`, reportId);
-    return { success: true };
-  }
+function actorUser(actor: TourismActor) {
+  return { id: actor.id, role: actor.role, email: actor.email };
 }

@@ -32,32 +32,46 @@ const FILTERS: Array<{ value: ApiChatReportStatus | null; label: string }> = [
 
 const roleText = (role: string | null) => (role ? role.replace(/_/g, " ").toLowerCase() : "user");
 
-function href(status: ApiChatReportStatus | null, page = 1) {
+function href(status: ApiChatReportStatus | null, page = 1, basePath = "/admin/chat-reports") {
   const params = new URLSearchParams();
   if (status) params.set("status", status);
   if (page > 1) params.set("page", String(page));
   const qs = params.toString();
-  return `/admin/chat-reports${qs ? `?${qs}` : ""}`;
+  return `${basePath}${qs ? `?${qs}` : ""}`;
 }
 
 /** Reported chats: filter, open a report to see the saved messages, then record a decision (optionally suspending the account). */
-export function ChatReportsView({ data, error, status }: { data: ApiChatReportList | null; error: string | null; status: ApiChatReportStatus | null }) {
+export function ChatReportsView({
+  data,
+  error,
+  status,
+  embedded = false,
+  basePath = "/admin/chat-reports",
+}: {
+  data: ApiChatReportList | null;
+  error: string | null;
+  status: ApiChatReportStatus | null;
+  embedded?: boolean;
+  basePath?: string;
+}) {
   const [selected, setSelected] = useState<ApiChatReport | null>(null);
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="font-barlow text-2xl font-bold text-charcoal-900 sm:text-3xl">Chat Reports</h1>
-        <p className="mt-1 text-sm text-charcoal-600">Conversations people reported, with the latest messages saved at the time of the report.</p>
-      </div>
+    <div className="space-y-4">
+      {embedded ? null : (
+        <div>
+          <h1 className="font-barlow text-2xl font-bold text-charcoal-900 sm:text-3xl">Chat Reports</h1>
+          <p className="mt-1 text-sm text-charcoal-600">Conversations people reported, with the latest messages saved at the time of the report.</p>
+        </div>
+      )}
 
       <nav aria-label="Filter reports" className="flex flex-wrap gap-2">
         {FILTERS.map((f) => (
           <Link
             key={f.label}
-            href={href(f.value)}
+            href={href(f.value, 1, basePath)}
             aria-current={f.value === status ? "page" : undefined}
-            className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold ${f.value === status ? "border-charcoal-900 bg-charcoal-900 text-white" : "border-charcoal-200 bg-white text-charcoal-700 hover:border-charcoal-400"}`}
+            className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${f.value === status ? "border-charcoal-900 bg-charcoal-900 text-white" : "border-charcoal-200 bg-white text-charcoal-700 hover:border-charcoal-400"}`}
           >
             {f.label}
           </Link>
@@ -102,12 +116,12 @@ export function ChatReportsView({ data, error, status }: { data: ApiChatReportLi
           </span>
           <span className="flex gap-2">
             {data.page > 1 ? (
-              <Link href={href(status, data.page - 1)} className="rounded-lg border border-charcoal-200 px-3 py-1.5 font-semibold hover:border-charcoal-400">
+              <Link href={href(status, data.page - 1, basePath)} className="rounded-lg border border-charcoal-200 px-3 py-1.5 font-semibold hover:border-charcoal-400">
                 Previous
               </Link>
             ) : null}
             {data.page < data.totalPages ? (
-              <Link href={href(status, data.page + 1)} className="rounded-lg border border-charcoal-200 px-3 py-1.5 font-semibold hover:border-charcoal-400">
+              <Link href={href(status, data.page + 1, basePath)} className="rounded-lg border border-charcoal-200 px-3 py-1.5 font-semibold hover:border-charcoal-400">
                 Next
               </Link>
             ) : null}
