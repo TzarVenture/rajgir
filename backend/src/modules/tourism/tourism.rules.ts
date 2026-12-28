@@ -375,10 +375,22 @@ export function distanceFromStart(p: { latitude: number | null; longitude: numbe
   return distanceKm(START_LINE, { latitude: p.latitude, longitude: p.longitude });
 }
 
-/** A guest may review once the stay or tour has happened: checked in, or confirmed and its last day is over. */
-export function canReview(b: { status: string; endDate: Date }, _today: Date): boolean {
-  return b.status === BOOKING_STATUS.CHECKED_IN || b.status === BOOKING_STATUS.CONFIRMED;
+/**
+ * A guest may review once the stay or tour has happened: the partner checked them in, or the booking is confirmed
+ * and its last day has come (India date). A confirmed booking whose dates are still ahead cannot be reviewed yet.
+ */
+export function canReview(b: { status: string; endDate: Date }, today: Date): boolean {
+  if (b.status === BOOKING_STATUS.CHECKED_IN) return true;
+  return b.status === BOOKING_STATUS.CONFIRMED && b.endDate.getTime() <= today.getTime();
 }
+
+/** Limits for the conversation under a review. */
+export const REVIEW_REPLY_MAX = 1000;
+export const REVIEW_REPLIES_PER_REVIEW = 200;
+/** The same person posting the same text again within this time gets their earlier reply back (double-click, retry). */
+export const REVIEW_REPLY_DUPLICATE_MS = 10 * 60_000;
+export const REPORT_ACTIONS = ['NONE', 'HIDE_REVIEW', 'DELETE_REVIEW', 'DELETE_REPLY'] as const;
+export type ReportAction = (typeof REPORT_ACTIONS)[number];
 
 /** How long a guest can write or change a review after the stay. */
 export const REVIEW_WINDOW_DAYS = 90;

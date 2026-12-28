@@ -18,18 +18,25 @@ import {
   DutyStatusDto,
   GeoDto,
   ReappealVolunteerDto,
+  ShiftTemplateDto,
   StaffAttendanceDto,
   StaffCheckInDto,
   StaffUpdateVolunteerDto,
   StaffVolunteerMessageDto,
   StationDto,
+  SupervisorDto,
   UpdateIncidentDto,
   UpdateMyVolunteerDto,
   UpdateShiftDto,
+  UpdateShiftTemplateDto,
   UpdateStationDto,
+  UpdateSupervisorDto,
+  UpdateVolunteerTaskDto,
   VolunteerDecisionDto,
   VolunteerListQueryDto,
   VolunteerMessageDto,
+  VolunteerTaskDto,
+  VolunteerTaskStatusDto,
   WithdrawVolunteerDto,
 } from './dto/volunteer-ops.dto';
 import { VolunteerOpsService, VolunteerStaffActor } from './volunteer-ops.service';
@@ -189,6 +196,20 @@ export class VolunteersController {
     return this.volunteersService.reappeal(auth.dbUser.id, dto.reason);
   }
 
+  @Get('me/tasks')
+  @Roles(Role.VOLUNTEER)
+  @ApiOperation({ summary: 'Tasks assigned to me, my station, or my active shifts' })
+  myTasks(@CurrentUser() auth: AuthContext) {
+    return this.ops.myTasks(auth.dbUser.id);
+  }
+
+  @Patch('me/tasks/:taskId')
+  @Roles(Role.VOLUNTEER)
+  @ApiOperation({ summary: 'Mark an assigned task done or pending' })
+  updateMyTask(@CurrentUser() auth: AuthContext, @Param('taskId', ParseUUIDPipe) taskId: string, @Body() dto: VolunteerTaskStatusDto) {
+    return this.ops.setTaskDoneByVolunteer(auth.dbUser.id, taskId, dto.done, dto.note);
+  }
+
   // ----- Staff -----
 
   @Post(':id/approve')
@@ -257,6 +278,85 @@ export class AdminVolunteersController {
     return this.ops.deleteStation(id, actorOf(auth));
   }
 
+  // ----- Reusable Supervisors -----
+
+  @Get('supervisors')
+  @ApiOperation({ summary: 'List reusable volunteer supervisors' })
+  supervisors() {
+    return this.ops.listSupervisors();
+  }
+
+  @Post('supervisors')
+  @HttpCode(HttpStatus.CREATED)
+  createSupervisor(@CurrentUser() auth: AuthContext, @Body() dto: SupervisorDto) {
+    return this.ops.createSupervisor(dto, actorOf(auth));
+  }
+
+  @Patch('supervisors/:supervisorId')
+  updateSupervisor(@CurrentUser() auth: AuthContext, @Param('supervisorId', ParseUUIDPipe) id: string, @Body() dto: UpdateSupervisorDto) {
+    return this.ops.updateSupervisor(id, dto, actorOf(auth));
+  }
+
+  @Delete('supervisors/:supervisorId')
+  deleteSupervisor(@CurrentUser() auth: AuthContext, @Param('supervisorId', ParseUUIDPipe) id: string) {
+    return this.ops.deleteSupervisor(id, actorOf(auth));
+  }
+
+  // ----- Reusable Shift Templates -----
+
+  @Get('shift-templates')
+  @ApiOperation({ summary: 'List reusable shift templates' })
+  shiftTemplates() {
+    return this.ops.listShiftTemplates();
+  }
+
+  @Post('shift-templates')
+  @HttpCode(HttpStatus.CREATED)
+  createShiftTemplate(@CurrentUser() auth: AuthContext, @Body() dto: ShiftTemplateDto) {
+    return this.ops.createShiftTemplate(dto, actorOf(auth));
+  }
+
+  @Patch('shift-templates/:templateId')
+  updateShiftTemplate(@CurrentUser() auth: AuthContext, @Param('templateId', ParseUUIDPipe) id: string, @Body() dto: UpdateShiftTemplateDto) {
+    return this.ops.updateShiftTemplate(id, dto, actorOf(auth));
+  }
+
+  @Delete('shift-templates/:templateId')
+  deleteShiftTemplate(@CurrentUser() auth: AuthContext, @Param('templateId', ParseUUIDPipe) id: string) {
+    return this.ops.deleteShiftTemplate(id, actorOf(auth));
+  }
+
+  // ----- Assignable Tasks -----
+
+  @Get('tasks')
+  @ApiOperation({ summary: 'List volunteer tasks (filter by status, stationId, or volunteerId)' })
+  tasks(@Query('status') status?: string, @Query('stationId') stationId?: string, @Query('volunteerId') volunteerId?: string) {
+    if (stationId) uuid.transform(stationId, { type: 'query' });
+    if (volunteerId) uuid.transform(volunteerId, { type: 'query' });
+    return this.ops.listTasks({ status, stationId, volunteerId });
+  }
+
+  @Post('tasks')
+  @HttpCode(HttpStatus.CREATED)
+  createTask(@CurrentUser() auth: AuthContext, @Body() dto: VolunteerTaskDto) {
+    return this.ops.createTask(dto, actorOf(auth));
+  }
+
+  @Patch('tasks/:taskId')
+  updateTask(@CurrentUser() auth: AuthContext, @Param('taskId', ParseUUIDPipe) id: string, @Body() dto: UpdateVolunteerTaskDto) {
+    return this.ops.updateTask(id, dto, actorOf(auth));
+  }
+
+  @Patch('tasks/:taskId/status')
+  setTaskStatus(@CurrentUser() auth: AuthContext, @Param('taskId', ParseUUIDPipe) id: string, @Body() dto: VolunteerTaskStatusDto) {
+    return this.ops.setTaskDoneByStaff(id, dto.done, dto.note, actorOf(auth), dto.volunteerId);
+  }
+
+  @Delete('tasks/:taskId')
+  deleteTask(@CurrentUser() auth: AuthContext, @Param('taskId', ParseUUIDPipe) id: string) {
+    return this.ops.deleteTask(id, actorOf(auth));
+  }
+
   @Post('announce')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { ttl: 60_000, limit: 10 } })
@@ -276,6 +376,12 @@ export class AdminVolunteersController {
   @ApiOperation({ summary: 'Change a shift; a new time, place or race needs the volunteer to confirm again' })
   updateShift(@CurrentUser() auth: AuthContext, @Param('shiftId', ParseUUIDPipe) id: string, @Body() dto: UpdateShiftDto) {
     return this.ops.updateShift(id, dto, actorOf(auth));
+  }
+
+  @Delete('shifts/:shiftId')
+  @ApiOperation({ summary: 'Delete a shift (an open check-in on it is closed; attendance history is kept)' })
+  deleteShift(@CurrentUser() auth: AuthContext, @Param('shiftId', ParseUUIDPipe) id: string) {
+    return this.ops.deleteShift(id, actorOf(auth));
   }
 
   @Post('shifts/:shiftId/cancel')
@@ -350,9 +456,22 @@ export class IncidentsController {
     return this.volunteersService.listIncidents(status);
   }
 
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Log an incident directly from Race Control (admin)' })
+  create(@CurrentUser() auth: AuthContext, @Body() dto: CreateIncidentDto) {
+    return this.volunteersService.createIncidentByStaff(actorOf(auth), dto);
+  }
+
   @Patch(':id')
   @ApiOperation({ summary: 'Acknowledge or resolve an incident (refused if someone else updated it first)' })
   update(@CurrentUser() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateIncidentDto) {
     return this.volunteersService.updateIncident(id, dto, actorOf(auth));
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Delete an incident report (audited)' })
+  remove(@CurrentUser() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.volunteersService.deleteIncident(id, actorOf(auth));
   }
 }

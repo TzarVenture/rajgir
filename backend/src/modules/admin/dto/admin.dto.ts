@@ -396,8 +396,74 @@ export class CreatePaymentDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  @MaxLength(300)
-  notes?: string;
+  @MaxLength(500)
+  notes?: string | null;
+}
+
+export class UpdatePaymentDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  registrationNumber?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  payerName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(160)
+  payerEmail?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  distance?: string | null;
+
+  @ApiPropertyOptional({ example: 1400 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100_000_000)
+  amount?: number;
+
+  @ApiPropertyOptional({ example: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100_000_000)
+  gstAmount?: number;
+
+  @ApiPropertyOptional({ example: 'UPI' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  method?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  referenceCode?: string | null;
+
+  @ApiPropertyOptional({ enum: PAYMENT_STATUSES })
+  @IsOptional()
+  @IsIn(PAYMENT_STATUSES)
+  status?: (typeof PAYMENT_STATUSES)[number];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  notes?: string | null;
 }
 
 export class PaymentStatusDto {
@@ -656,4 +722,36 @@ export class SponsorSubmissionDecisionDto {
   @IsString()
   @MaxLength(40)
   version?: string;
+}
+
+export class UpdateNotificationDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
+  title?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000)
+  body?: string;
+
+  @ApiPropertyOptional({ enum: BROADCAST_CHANNELS })
+  @IsOptional()
+  @IsIn(BROADCAST_CHANNELS)
+  channel?: (typeof BROADCAST_CHANNELS)[number];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  audience?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsISO8601()
+  scheduledAt?: string | null;
 }

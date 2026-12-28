@@ -74,7 +74,7 @@ export default async function AdminConsoleLayout({ children }: Readonly<{ childr
       userRole={user.role}
       roleLabel={roleLabel(user.role)}
       headerTitle=""
-      footerText="Rajgir Marathon 2027 | Admin & Race Operations Console"
+      footerText=""
       logoHref="/admin/dashboard"
       publicSiteHref="/"
       logoutForm={

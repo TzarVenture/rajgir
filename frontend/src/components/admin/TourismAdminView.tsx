@@ -45,6 +45,7 @@ export function TourismAdminView({
   verifications = null,
   reviews = null,
   reports = [],
+  viewerId = null,
 }: {
   section: TourismAdminSection;
   packages?: ApiTourismAdminPackage[] | null;
@@ -52,6 +53,8 @@ export function TourismAdminView({
   verifications?: ApiTourismAdminPartner[] | null;
   reviews?: ApiTourismManagedReview[] | null;
   reports?: ApiTourismReviewReport[];
+  /** The signed-in staff member (to edit their own replies). */
+  viewerId?: string | null;
   /** The partner-applications section, rendered by the server. */
   partners?: ReactNode;
 }) {
@@ -155,7 +158,7 @@ export function TourismAdminView({
       ) : section === "reviews" ? (
         <div className="space-y-5">
           <ReviewReportsPanel reports={reports} onDone={announce} />
-          <ReviewsPanel reviews={reviews} onDone={announce} />
+          <ReviewsPanel reviews={reviews} viewerId={viewerId} onDone={announce} />
         </div>
       ) : (
         <>

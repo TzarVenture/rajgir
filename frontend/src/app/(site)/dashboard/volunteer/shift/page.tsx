@@ -28,7 +28,7 @@ export default async function VolunteerShiftPage() {
     );
   }
 
-  const { v, attendance, checkInOpen, opsEnabled, approved, role, color, shiftLabel, duty, shifts, nextShift } = data;
+  const { v, attendance, incidents, checkInOpen, opsEnabled, approved, role, color, shiftLabel, duty, shifts, nextShift } = data;
 
   return (
     <div className="space-y-6">
@@ -99,6 +99,7 @@ export default async function VolunteerShiftPage() {
               raceControlPhone={EVENT.contacts.raceControlPhone}
               ambulance={EVENT.contacts.ambulance}
               emergency={EVENT.contacts.nationalEmergency}
+              incidents={incidents}
             />
           </SectionCard>
         </section>

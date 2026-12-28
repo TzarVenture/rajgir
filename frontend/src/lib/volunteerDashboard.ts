@@ -54,7 +54,9 @@ export async function getVolunteerDashboardContext(path: string) {
   const assigned = Boolean(nextShift) || Boolean(v.assignedStation);
   const color = sectorColor(v.assignedSector);
   const volunteerId = `VOL-${v.id.slice(0, 8).toUpperCase()}`;
-  const badgeQr = await qrDataUrl(`RAJGIR-VOLUNTEER:${v.id}`);
+  // The signed code lets staff scanners tell a genuine badge from a copy; the plain id is only a fallback
+  // until the organisers set VOLUNTEER_BADGE_SECRET on the API.
+  const badgeQr = await qrDataUrl(load.data.badgeCode ?? `RAJGIR-VOLUNTEER:${v.id}`);
   const shiftLabel = v.shiftStart
     ? `Shift ${formatDate(v.shiftStart, { year: undefined, weekday: "short" })}, ${formatTime(v.shiftStart)}${v.shiftEnd ? ` - ${formatTime(v.shiftEnd)}` : ""}`
     : null;

@@ -13,6 +13,8 @@ import {
   type ApiTourismOwnerPackage,
   type ApiTourismPackageInput,
   type ApiTourismPartnerDetails,
+  type ApiTourismReportAction,
+  type ApiTourismReportResult,
   type ApiTourismReviewReply,
   type ApiTourismVerifyResult,
   type CallContext,
@@ -166,7 +168,7 @@ export async function adminVerifyTourismPartnerAction(id: string, verified: bool
 }
 
 export async function adminSetTourismReviewHiddenAction(id: string, hidden: boolean, reason?: string): Promise<ActionResult<{ success: boolean }>> {
-  return call((ctx) => api.tourism.adminSetReviewHidden(id, hidden, reason?.trim() || undefined, ctx), "We could not update this review.", ["/admin/tourism/reviews", PARTNER_REVIEWS], true);
+  return reviewCall((ctx) => api.tourism.adminSetReviewHidden(id, hidden, reason?.trim() || undefined, ctx), "We could not update this review.");
 }
 
 // ------------------------------------------------------------------ partner details, verification, reviews
@@ -197,71 +199,62 @@ export async function tourismDocumentChangedAction(): Promise<ActionResult> {
   return { success: true };
 }
 
-export async function replyToTourismReviewAction(id: string, reply: string): Promise<ActionResult<ApiTourismOwnReview>> {
-  return call((ctx) => api.tourism.replyToReview(id, reply.trim(), ctx), "We could not save your reply.", [PARTNER_REVIEWS], true);
-}
-
 export async function reviewTourismBookingAction(id: string, rating: number, comment?: string): Promise<ActionResult<ApiTourismOwnReview>> {
-  return call(
-    (ctx) => api.tourism.reviewBooking(id, { rating, ...(comment?.trim() ? { comment: comment.trim() } : {}) }, ctx),
-    "We could not save your review.",
-    [TRIPS],
-    true,
-  );
+  return reviewCall((ctx) => api.tourism.reviewBooking(id, { rating, ...(comment?.trim() ? { comment: comment.trim() } : {}) }, ctx), "We could not save your review.");
 }
 
-export async function addReviewReplyAction(reviewId: string, body: string, packageId?: string): Promise<ActionResult<ApiTourismReviewReply>> {
-  return call(
-    (ctx) => api.tourism.addReviewReply(reviewId, body.trim(), ctx),
-    "We could not post your reply.",
-    [PARTNER_REVIEWS, ...(packageId ? [`/tourism/${packageId}`] : [])],
-    true,
-  );
+/**
+ * Reviews and their conversation appear on the offer page, the hotel page, My trips, the partner's Reviews page and
+ * the staff review and report pages: any change refreshes all of them, so nobody sees an old copy.
+ */
+async function reviewCall<T>(fn: (ctx: CallContext) => Promise<Outcome<T>>, fallback: string): Promise<ActionResult<T>> {
+  const res = await call(fn, fallback, [TRIPS, PARTNER_REVIEWS, "/admin/tourism/reviews", "/admin/moderation-reports"], true);
+  if (res.success) {
+    revalidatePath("/tourism/[id]", "page");
+    revalidatePath("/tourism/hotel/[id]", "page");
+  }
+  return res;
 }
 
-export async function updateReplyAction(replyId: string, body: string, packageId?: string): Promise<ActionResult<ApiTourismReviewReply>> {
-  return call(
-    (ctx) => api.tourism.updateReply(replyId, body.trim(), ctx),
-    "We could not update your reply.",
-    [PARTNER_REVIEWS, ...(packageId ? [`/tourism/${packageId}`] : [])],
-    true,
-  );
+export async function addReviewReplyAction(reviewId: string, body: string): Promise<ActionResult<ApiTourismReviewReply>> {
+  return reviewCall((ctx) => api.tourism.addReviewReply(reviewId, body.trim(), ctx), "We could not post your reply.");
 }
 
-export async function deleteReviewAction(reviewId: string, packageId?: string): Promise<ActionResult<{ success: boolean }>> {
-  return call(
-    (ctx) => api.tourism.deleteReview(reviewId, ctx),
-    "We could not delete this review.",
-    [TRIPS, PARTNER_REVIEWS, ADMIN, ...(packageId ? [`/tourism/${packageId}`] : [])],
-    true,
-  );
+export async function updateReplyAction(replyId: string, body: string): Promise<ActionResult<ApiTourismReviewReply>> {
+  return reviewCall((ctx) => api.tourism.updateReply(replyId, body.trim(), ctx), "We could not update your reply.");
 }
 
-export async function deleteReplyAction(replyId: string, packageId?: string): Promise<ActionResult<{ success: boolean }>> {
-  return call(
-    (ctx) => api.tourism.deleteReply(replyId, ctx),
-    "We could not delete this reply.",
-    [PARTNER_REVIEWS, ADMIN, ...(packageId ? [`/tourism/${packageId}`] : [])],
-    true,
-  );
+export async function deleteReviewAction(reviewId: string): Promise<ActionResult<{ success: boolean }>> {
+  return reviewCall((ctx) => api.tourism.deleteReview(reviewId, ctx), "We could not delete this review.");
 }
 
-export async function reportReviewAction(reviewId: string, reason: string): Promise<ActionResult<{ success: boolean }>> {
-  return call((ctx) => api.tourism.reportReview(reviewId, reason.trim(), ctx), "We could not submit the report.", [ADMIN, PARTNER_REVIEWS]);
+export async function deleteReplyAction(replyId: string): Promise<ActionResult<{ success: boolean }>> {
+  return reviewCall((ctx) => api.tourism.deleteReply(replyId, ctx), "We could not delete this reply.");
 }
 
-export async function reportReplyAction(replyId: string, reason: string): Promise<ActionResult<{ success: boolean }>> {
-  return call((ctx) => api.tourism.reportReply(replyId, reason.trim(), ctx), "We could not submit the report.", [ADMIN, PARTNER_REVIEWS]);
+export async function reportReviewAction(reviewId: string, reason: string): Promise<ActionResult<ApiTourismReportResult>> {
+  return call((ctx) => api.tourism.reportReview(reviewId, reason.trim(), ctx), "We could not send the report.", ["/admin/tourism/reviews", "/admin/moderation-reports"]);
+}
+
+export async function reportReplyAction(replyId: string, reason: string): Promise<ActionResult<ApiTourismReportResult>> {
+  return call((ctx) => api.tourism.reportReply(replyId, reason.trim(), ctx), "We could not send the report.", ["/admin/tourism/reviews", "/admin/moderation-reports"]);
 }
 
 export async function adminDeleteReviewAction(reviewId: string): Promise<ActionResult<{ success: boolean }>> {
-  return call((ctx) => api.tourism.adminDeleteReview(reviewId, ctx), "We could not delete this review.", [ADMIN, PARTNER_REVIEWS], true);
+  return reviewCall((ctx) => api.tourism.adminDeleteReview(reviewId, ctx), "We could not delete this review.");
 }
 
 export async function adminDeleteReplyAction(replyId: string): Promise<ActionResult<{ success: boolean }>> {
-  return call((ctx) => api.tourism.adminDeleteReply(replyId, ctx), "We could not delete this reply.", [ADMIN, PARTNER_REVIEWS], true);
+  return reviewCall((ctx) => api.tourism.adminDeleteReply(replyId, ctx), "We could not delete this reply.");
 }
 
-export async function adminResolveReportAction(reportId: string, status: "RESOLVED" | "DISMISSED"): Promise<ActionResult<{ success: boolean }>> {
-  return call((ctx) => api.tourism.adminResolveReport(reportId, status, ctx), "We could not update the report.", [ADMIN], true);
+/** Closes a report; with an action, hides or deletes the reported content in the same step. */
+export async function adminResolveReportAction(
+  reportId: string,
+  input: { status: "RESOLVED" | "DISMISSED"; action?: ApiTourismReportAction; note?: string },
+): Promise<ActionResult<{ success: boolean; action: string; closed: number }>> {
+  return reviewCall(
+    (ctx) => api.tourism.adminResolveReport(reportId, { ...input, ...(input.note?.trim() ? { note: input.note.trim() } : { note: undefined }) }, ctx),
+    "We could not update the report.",
+  );
 }

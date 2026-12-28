@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { LuPhone, LuSiren } from "react-icons/lu";
+import { LuCircleCheck, LuClock, LuPhone, LuSiren } from "react-icons/lu";
 import { reportIncident } from "@/app/actions/dashboard";
-import { Button, ChoiceChip, Field, Modal, Notice, TextInput } from "@/components/ui";
+import { Badge, Button, ChoiceChip, Field, Modal, Notice, TextInput } from "@/components/ui";
+import type { ApiIncident } from "@/lib/api";
 import { formatTime } from "@/lib/event";
 import { currentPosition } from "./geo";
 
@@ -24,11 +25,13 @@ export function SosPanel({
   raceControlPhone,
   ambulance,
   emergency,
+  incidents = [],
 }: {
   station: string | null;
   raceControlPhone: string;
   ambulance: string;
   emergency: string;
+  incidents?: ApiIncident[];
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -38,6 +41,23 @@ export function SosPanel({
   const [error, setError] = useState("");
   const [sentAt, setSentAt] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const hasActive = incidents.some((i) => i.status === "OPEN" || i.status === "ACKNOWLEDGED");
+  useEffect(() => {
+    if (!hasActive) return;
+    const id = setInterval(() => router.refresh(), 20_000);
+    return () => clearInterval(id);
+  }, [hasActive, router]);
+
+  // Prioritize unresolved SOS/incidents first, show at most 3 inline.
+  const recent = [...incidents]
+    .sort((a, b) => {
+      const score = (i: ApiIncident) =>
+        (i.status === "OPEN" ? 4 : i.status === "ACKNOWLEDGED" ? 2 : 0) + (i.isSos ? 1 : 0);
+      const diff = score(b) - score(a);
+      return diff !== 0 ? diff : new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    })
+    .slice(0, 3);
 
   function send() {
     setError("");
@@ -105,6 +125,43 @@ export function SosPanel({
           </a>
         ))}
       </div>
+
+      {recent.length > 0 ? (
+        <div className="space-y-2 border-t border-charcoal-100 pt-3" aria-live="polite">
+          <p className="text-xs font-bold uppercase tracking-wide text-charcoal-500">Live alert status</p>
+          <ul className="space-y-2">
+            {recent.map((inc) => (
+              <li
+                key={inc.id}
+                className="rounded-btn border border-charcoal-200 bg-surface-soft px-3 py-2.5 text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {inc.isSos ? <Badge tone="error">SOS</Badge> : null}
+                    <span className="font-semibold text-charcoal-900">{inc.type.replace(/_/g, " ")}</span>
+                  </div>
+                  {inc.status === "ACKNOWLEDGED" ? (
+                    <Badge tone="info">
+                      <LuClock className="h-3 w-3" aria-hidden /> Acknowledged
+                      {inc.acknowledgedAt ? ` ${formatTime(inc.acknowledgedAt)}` : ""}
+                    </Badge>
+                  ) : inc.status === "RESOLVED" ? (
+                    <Badge tone="success">
+                      <LuCircleCheck className="h-3 w-3" aria-hidden /> Resolved
+                    </Badge>
+                  ) : (
+                    <Badge tone="warning">Waiting for Race Control</Badge>
+                  )}
+                </div>
+                <p className="mt-1 text-charcoal-700">{inc.description}</p>
+                {inc.status === "RESOLVED" && inc.resolutionNote ? (
+                  <p className="mt-1 font-medium text-emerald-800">Race Control: {inc.resolutionNote}</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <Modal
         open={open}

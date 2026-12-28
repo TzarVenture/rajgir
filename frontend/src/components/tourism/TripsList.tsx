@@ -10,6 +10,7 @@ import type { ApiTourismGuestBooking } from "@/lib/api";
 import { buildCheckoutOptions } from "@/lib/payments";
 import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
 import { BOOKING_STATUS, bookingDates, formatInr, formatInstant, guestNextStep, kindLabel, stars } from "@/lib/tourismPackages";
+import { ReviewConversation } from "./ReviewConversation";
 
 /**
  * The guest's bookings. Accepted requests are paid here through Razorpay Checkout; the server decides the amount and
@@ -306,10 +307,9 @@ function ReviewBox({ booking, onSaved }: { booking: ApiTourismGuestBooking; onSa
         </p>
         {existing.comment ? <p className="mt-1 text-sm text-charcoal-700">{existing.comment}</p> : null}
         {existing.hidden && existing.hiddenReason ? <p className="mt-1 text-xs text-charcoal-500">Reason: {existing.hiddenReason}</p> : null}
-        {existing.partnerReply ? (
-          <p className="mt-2 text-xs text-charcoal-600">
-            <strong>{booking.partnerName} replied:</strong> {existing.partnerReply}
-          </p>
+        {/* The same conversation as on the offer page: the guest can answer the host here too. */}
+        {existing.userId ? (
+          <ReviewConversation review={existing} viewer={{ id: existing.userId, role: null }} closed={existing.hidden} reviewActions={!existing.hidden} />
         ) : null}
         {booking.canReview && !existing.hidden ? (
           <Button size="sm" variant="tertiary" onClick={() => setEditing(true)} className="mt-1">

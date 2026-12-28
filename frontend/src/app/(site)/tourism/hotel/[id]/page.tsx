@@ -8,6 +8,7 @@ import { PackageCard } from "@/components/tourism/PackageCard";
 import { TourismMap } from "@/components/tourism/TourismMap";
 import { AmenityList, RatingSummary, ReviewList, TrustBadge } from "@/components/tourism/TourismExtras";
 import { api, type ApiTourismPackage } from "@/lib/api";
+import { getCurrentUser } from "@/lib/auth/session";
 import { formatInr } from "@/lib/tourismPackages";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -33,7 +34,7 @@ const GROUPS: { kinds: string[]; title: string }[] = [
 /** A hotel or operator page: every live room type and offer of one partner, its amenities, map and reviews. */
 export default async function TourismPartnerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const res = await load(id);
+  const [res, user] = await Promise.all([load(id), getCurrentUser()]);
   if (!res) notFound();
   if (!res.success || !res.data) {
     if (res.statusCode === 404) notFound();
@@ -49,7 +50,7 @@ export default async function TourismPartnerPage({ params }: { params: Promise<{
       </div>
     );
   }
-  const { partner, packages, reviews, startLine } = res.data;
+  const { partner, packages, reviews, startLine, ownerUserId } = res.data;
   const from = packages.length ? Math.min(...packages.map((p) => p.priceInr)) : null;
   const groups = GROUPS.map((g) => ({ ...g, items: packages.filter((p) => g.kinds.includes(p.kind)) })).filter((g) => g.items.length);
 
@@ -101,7 +102,13 @@ export default async function TourismPartnerPage({ params }: { params: Promise<{
               ) : (
                 <EmptyState icon={LuBed} title="Nothing bookable right now" description="This partner has no live offers at the moment. Check back closer to race weekend." />
               )}
-              <ReviewList reviews={reviews} rating={partner.rating} />
+              <ReviewList
+                reviews={reviews}
+                rating={partner.rating}
+                viewer={user ? { id: user.id, role: user.role ?? null } : null}
+                ownerUserId={ownerUserId ?? null}
+                pagePath={`/tourism/hotel/${partner.id}`}
+              />
             </div>
             <div className="space-y-5 lg:sticky lg:top-24 lg:self-start">
               <AmenityList amenities={partner.amenities} title="Property amenities" />

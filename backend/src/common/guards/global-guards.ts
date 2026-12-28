@@ -6,7 +6,7 @@ import { RolesGuard } from './roles.guard';
 
 /**
  * Guards applied to every route, in this order:
- *  1. rate limit (per visitor IP)
+ *  1. rate limit (per signed-in person, plus a ceiling per network; see rate-limit.ts)
  *  2. authentication (skipped only for @Public() routes)
  *  3. role check (only routes with @Roles(...))
  *

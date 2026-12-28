@@ -57,6 +57,7 @@ class FakeTourismPrisma {
   bookings: Row[] = [];
   packages: Row[] = [];
   reviews: Row[] = [];
+  replies: Row[] = [];
   documents: Row[] = [];
   audits: Row[] = [];
 
@@ -122,9 +123,25 @@ class FakeTourismPrisma {
       const r = this.reviews.find((x) => matches(x, where));
       return r ? { ...r } : null;
     },
-    findUnique: async ({ where }: Row) => {
+    findUnique: async ({ where, include }: Row) => {
       const r = this.reviews.find((x) => x.id === where.id);
-      return r ? { ...r, booking: this.bookings.find((b) => b.id === r.bookingId) ?? null } : null;
+      if (!r) return null;
+      const out: Row = { ...r, booking: this.bookings.find((b) => b.id === r.bookingId) ?? null };
+      if (include?.partner) out.partner = this.profiles.find((p) => p.id === r.partnerId) ?? null;
+      if (include?._count) out._count = { replies: this.replies.filter((x) => x.reviewId === r.id).length };
+      return out;
+    },
+  };
+
+  tourismReviewReply = {
+    findFirst: async ({ where }: Row) => {
+      const rows = this.replies.filter((x) => matches(x, where));
+      return rows.length ? { ...rows[rows.length - 1] } : null;
+    },
+    create: async ({ data }: Row) => {
+      const row = { id: randomUUID(), editedAt: null, createdAt: new Date(), updatedAt: new Date(), ...data };
+      this.replies.push(row);
+      return row;
     },
   };
 
@@ -421,9 +438,17 @@ describe('guest reviews', () => {
 
     await assert.rejects(partners.writeReview(randomUUID(), done.id, { rating: 3 }), /not found/i);
 
-    const reply = await partners.replyToReview(p.userId, r.id, 'Thank you!');
-    assert.equal(reply.partnerReply, 'Thank you!');
+    // The host answers in the review's conversation, badged as the host; the guest is told.
+    const host = { id: p.userId, role: 'TOURISM_PARTNER', firstName: 'Ravi', lastName: 'Kumar' };
+    const reply = await partners.addReply(host, r.id, ' Thank you! ');
+    assert.equal(reply.body, 'Thank you!');
+    assert.equal(reply.authorRole, 'OWNER');
+    assert.equal(reply.authorName, 'Hotel Ratna');
     assert.ok(notes.users.some((n) => n.userId === done.userId && /replied/.test(n.title)));
+    // A double click does not post the same reply twice.
+    const twice = await partners.addReply(host, r.id, 'Thank you!');
+    assert.equal(twice.id, reply.id);
+    assert.equal(db.replies.length, 1);
 
     await assert.rejects(partners.adminSetReviewHidden(actor, r.id, true), /reason/);
     await partners.adminSetReviewHidden(actor, r.id, true, 'Contains a phone number');

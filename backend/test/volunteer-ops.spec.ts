@@ -32,7 +32,9 @@ function matches(row: Row, where: Row = {}): boolean {
         if ('none' in v) return !cur.some((x: Row) => matches(x, v.none));
         return true;
       }
+      if ('equals' in v && !(v.mode === 'insensitive' ? String(cur ?? '').toLowerCase() === String(v.equals).toLowerCase() : same(cur, v.equals))) return false;
       if ('in' in v && !(v.in as unknown[]).some((x) => same(cur, x))) return false;
+      if ('notIn' in v && (v.notIn as unknown[]).some((x) => same(cur, x))) return false;
       if ('not' in v && (v.not === null ? cur == null : same(cur, v.not))) return false;
       if ('lt' in v && !(cur != null && cur < v.lt)) return false;
       if ('lte' in v && !(cur != null && cur <= v.lte)) return false;
@@ -101,10 +103,7 @@ class FakeDb {
       findMany: async ({ where, orderBy }: Row = {}) => sorted(pick(where), orderBy).map((x) => x.view),
       count: async ({ where }: Row = {}) => pick(where).length,
       create: async ({ data }: Row) => {
-        if (kind === 'station' && rows().some((r) => r.name === data.name)) {
-          const { Prisma } = await import('@prisma/client');
-          throw new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' });
-        }
+        // Station names are unique among stations that are not deleted; the service checks that (no DB constraint).
         const now = this.tick();
         const row = { id: randomUUID(), createdAt: now, updatedAt: now, ...defaults(), ...data };
         rows().push(row);
@@ -224,7 +223,8 @@ describe('volunteer shifts', () => {
     await assert.rejects(ops.createShift(c.id, dto, staff, NOW), /full at that time \(2 of 2/);
     await ops.createShift(c.id, { ...dto, allowOverCapacity: true }, staff, NOW);
     await assert.rejects(ops.createShift(c.id, { ...dto, startsAt: SHIFT.endsAt, endsAt: SHIFT.startsAt }, staff, NOW), BadRequestException);
-    await assert.rejects(ops.createShift(c.id, { ...dto, startsAt: at('2027-11-22T00:00:00Z'), endsAt: at('2027-11-22T20:00:00Z') }, staff, NOW), /at most 16 hours/);
+    // A deployment can last up to 31 days (MAX_SHIFT_HOURS); longer is refused.
+    await assert.rejects(ops.createShift(c.id, { ...dto, startsAt: at('2027-11-22T00:00:00Z'), endsAt: at('2027-12-24T00:00:00Z') }, staff, NOW), /at most 31 days/);
     await assert.rejects(ops.createShift(c.id, { ...dto, startsAt: at('2027-11-19T00:00:00Z'), endsAt: at('2027-11-19T04:00:00Z') }, staff, NOW), /already ended/);
   });
 
@@ -277,7 +277,7 @@ describe('volunteer shifts', () => {
     assert.equal(kept.status, 'CONFIRMED');
   });
 
-  it('cancel needs no open check-in; no-show only after the start and only without a check-in', async () => {
+  it('cancelling a shift someone is checked in to checks them out (hours kept); no-show only after the start and only without a check-in', async () => {
     const { db, ops, notifications } = setup();
     const { v } = db.addVolunteer();
     const station = db.addStation();
@@ -290,7 +290,11 @@ describe('volunteer shifts', () => {
     // Staff checking them in afterwards corrects the no-show.
     await ops.staffCheckIn(v.id, { shiftId: shift.id }, staff, NOW);
     assert.equal(db.shifts.find((s) => s.id === shift.id)!.status, 'CONFIRMED');
-    await assert.rejects(ops.cancelShift(shift.id, { reason: 'Moved' }, staff, NOW), /checked in/);
+    await ops.cancelShift(shift.id, { reason: 'Moved' }, staff, NOW);
+    assert.equal(db.shifts.find((s) => s.id === shift.id)!.status, 'CANCELLED');
+    const kept = db.attendance.find((a) => a.shiftId === shift.id)!;
+    assert.ok(kept.checkOutAt, 'the open check-in is closed, not deleted');
+    assert.equal(db.volunteers[0].dutyStatus, 'OFF_DUTY');
     await ops.cancelShift(later.id, { reason: 'Sector merged' }, staff, NOW);
     assert.equal(db.shifts.find((s) => s.id === later.id)!.statusReason, 'Sector merged');
     assert.match(notifications.users.at(-1)!.message, /Reason: Sector merged/);
@@ -304,13 +308,15 @@ describe('volunteer check-in', () => {
     await assert.rejects(volunteers.checkIn(user.id, {}, NOW), /no shift to check in to/);
     const station = db.addStation({ latitude: 25.0, longitude: 85.4 });
     const shift = await ops.createShift(v.id, { stationId: station.id, ...SHIFT } as CreateShiftDto, staff, NOW);
-    const att = await volunteers.checkIn(user.id, { latitude: 25.02, longitude: 85.4 }, NOW);
+    // About 2.2 km away: outside the station's check-in distance, so it is refused with the distance.
+    await assert.rejects(volunteers.checkIn(user.id, { latitude: 25.02, longitude: 85.4 }, NOW), /2\.22 km away/);
+    // About 55 m away: inside it.
+    const att = await volunteers.checkIn(user.id, { latitude: 25.0005, longitude: 85.4, accuracyM: 12 }, NOW);
     assert.equal(att.shiftId, shift.id);
     assert.equal(att.station, station.name);
-    assert.ok(att.distanceM! > 2000 && att.distanceM! < 2500, `distance ${att.distanceM}`);
+    assert.ok(att.distanceM! > 40 && att.distanceM! < 70, `distance ${att.distanceM}`);
     assert.equal(db.shifts[0].status, 'CONFIRMED', 'turning up confirms the shift');
     assert.equal(db.volunteers[0].dutyStatus, 'ON_DUTY');
-    assert.ok(db.messages.some((m) => m.internal && /km away/.test(m.body)), 'staff see the distance as a private note');
     await assert.rejects(volunteers.checkIn(user.id, {}, NOW), /already checked in/);
     await volunteers.checkOut(user.id);
     assert.equal(db.volunteers[0].dutyStatus, 'OFF_DUTY');
@@ -458,16 +464,43 @@ describe('the volunteer application from both sides', () => {
 });
 
 describe('stations and reminders', () => {
-  it('a station with upcoming shifts cannot be switched off or deleted; duplicate names are refused', async () => {
-    const { db, ops } = setup();
-    const { v } = db.addVolunteer();
+  it('a station can be switched off or deleted at any time: upcoming shifts are cancelled with a message, history is kept, the name can be reused', async () => {
+    const { db, ops, notifications } = setup();
+    const { v, user } = db.addVolunteer();
     const station = await ops.createStation({ name: 'Water Point KM 5', role: 'Water Stations', capacity: 4 } as StationDto, staff);
-    await assert.rejects(ops.createStation({ name: 'Water Point KM 5', role: 'Water Stations', capacity: 4 } as StationDto, staff), /already exists/);
-    await ops.createShift(v.id, { stationId: station.id, ...SHIFT } as CreateShiftDto, staff, NOW);
-    await assert.rejects(ops.updateStation(station.id, { isActive: false }, staff, NOW), /Move or cancel the 1 upcoming/);
-    await assert.rejects(ops.deleteStation(station.id, staff), /Switch it off instead/);
+    await assert.rejects(ops.createStation({ name: 'water point km 5', role: 'Water Stations', capacity: 4 } as StationDto, staff), /already exists/);
+    const shift = await ops.createShift(v.id, { stationId: station.id, ...SHIFT } as CreateShiftDto, staff, NOW);
     await ops.updateStation(station.id, { name: 'Water Point KM 5.5' }, staff, NOW);
     assert.equal(db.volunteers[0].assignedStation, 'Water Point KM 5.5', 'renaming reaches the volunteers posted there');
+    await ops.updateStation(station.id, { isActive: false }, staff, NOW);
+    assert.equal(db.shifts[0].status, 'ASSIGNED', 'switching off keeps the shifts already given');
+
+    // Deleted the evening before the shift starts.
+    const res = await ops.deleteStation(station.id, staff, new Date('2027-11-20T20:00:00Z'));
+    assert.deepEqual(res, { deleted: true, cancelledShifts: 1 });
+    assert.equal(db.stations.length, 1, 'the station row is kept for history');
+    assert.ok(db.stations[0].deletedAt, 'and marked deleted');
+    assert.equal(db.shifts.length, 1, 'the shift is kept');
+    assert.equal(db.shifts[0].id, shift.id);
+    assert.equal(db.shifts[0].status, 'CANCELLED');
+    assert.match(db.shifts[0].statusReason, /was removed/);
+    assert.match(notifications.users.filter((n) => n.userId === user.id).at(-1)!.message, /was removed/);
+    await assert.rejects(ops.deleteStation(station.id, staff, NOW), /not found/);
+    await ops.createStation({ name: 'Water Point KM 5.5', role: 'Water Stations', capacity: 4 } as StationDto, staff);
+    assert.ok(db.audits.some((a) => a.action === 'VOLUNTEER_STATION_DELETED' && /history|kept/.test(a.summary)));
+  });
+
+  it('a shift can be deleted at any time: an open check-in on it is closed and kept', async () => {
+    const { db, ops, volunteers } = setup();
+    const { v, user } = db.addVolunteer();
+    const station = db.addStation({ latitude: null, longitude: null });
+    const shift = await ops.createShift(v.id, { stationId: station.id, ...SHIFT } as CreateShiftDto, staff, NOW);
+    await volunteers.checkIn(user.id, {}, new Date('2027-11-21T00:30:00Z'));
+    await ops.deleteShift(shift.id, staff, new Date('2027-11-21T02:00:00Z'));
+    assert.equal(db.shifts.length, 0);
+    assert.equal(db.attendance.length, 1, 'the check-in stays in the history');
+    assert.ok(db.attendance[0].checkOutAt, 'and is closed');
+    assert.equal(db.volunteers[0].dutyStatus, 'OFF_DUTY');
   });
 
   it('reminds each volunteer once about a day before; staff hear about unconfirmed shifts', async () => {

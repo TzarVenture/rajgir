@@ -53,6 +53,8 @@ export const ADMIN_NAV: DashNavItem[] = [
     ["volunteers", "Volunteers", "heart", "Approve volunteers, staff stations with dropdowns, and track race-day attendance."],
     ["volunteer-roster", "Race-day Roster", "checklist", "Who should be where today: arrived, on break, late or no-show; message a group.", true],
     ["volunteer-stations", "Volunteer Stations", "map", "Water points, marshal points and venue desks, with places needed and taken per race.", true],
+    ["volunteer-attendance", "Volunteer Attendance", "checklist", "Attendance register for every volunteer: present, late, absent, hours, correction requests and CSV export.", true],
+    ["volunteer-tasks", "Volunteer Tasks", "checklist", "Give tasks to a volunteer or a whole station; the volunteer or staff mark them done.", true],
   ]),
   ...group("Groups")([
     ["teams", "Teams", "users", "Running club accounts and 50+ runner quota appeals."],
@@ -91,10 +93,10 @@ export const ADMIN_NAV: DashNavItem[] = [
     ["press-kit", "Press Kit", "download", "Logos, fact sheets and photos for journalists to download."],
     ["notifications", "Notifications", "bell", "In-app broadcasts and platform activity."],
     ["support", "Support Tickets", "help", "Support inbox and ticket assignment."],
-    ["moderation-reports", "Reports", "incidents", "All reported chats, reviews, and replies in one moderation inbox."],
+    ["moderation-reports", "Moderation Reports", "incidents", "All reported chats, reviews, and replies in one moderation inbox."],
     ["chat-reports", "Chat Reports", "chat", "Reported chats with the saved messages; warn or suspend the account.", true],
     ["communities", "Communities", "community", "All communities, member-limit appeals, freeze and delete."],
-    ["reports", "Reports", "spreadsheet", "On-demand Excel reports and exports."],
+    ["reports", "Exports & Reports", "spreadsheet", "On-demand Excel reports and exports."],
   ]),
   ...group("Platform")([
     ["users", "Users", "users", "All accounts across roles; suspend, approve and review."],

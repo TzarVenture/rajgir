@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LuPlus, LuSearch, LuUserPlus } from "react-icons/lu";
+import { LuCopy, LuExternalLink, LuMapPin, LuPlus, LuSearch, LuUserPlus } from "react-icons/lu";
+import { resolveMapsLinkAction } from "@/app/actions/raceDay";
 import {
   bulkVolunteerShiftsAction,
   createVolunteerStationAction,
@@ -11,12 +12,14 @@ import {
   updateVolunteerStationAction,
 } from "@/app/actions/volunteerOps";
 import { Badge, Button, Checkbox, Field, Modal, Notice, Select, TextInput, Textarea } from "@/components/ui";
-import type { ApiAdminVolunteerRow, ApiVolunteerStation, ApiVolunteerStationInput } from "@/lib/api";
+import type { ApiAdminVolunteerRow, ApiVolunteerShiftTemplate, ApiVolunteerStation, ApiVolunteerStationInput, ApiVolunteerSupervisor } from "@/lib/api";
 import { VOLUNTEER_ROLES } from "./labels";
 
 type RaceOption = { id: string; distance: string; title: string };
 
-const EMPTY = { name: "", role: VOLUNTEER_ROLES[0] as string, sector: "", kmMark: "", latitude: "", longitude: "", capacity: "10", notes: "", isActive: true };
+const todayIst = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+
+const EMPTY = { name: "", role: VOLUNTEER_ROLES[0] as string, sector: "", raceCategoryId: "", mapsLink: "", latitude: "", longitude: "", checkInRadiusM: "200", defaultSupervisorId: "", capacity: "10", notes: "", isActive: true };
 
 /**
  * Course and venue stations with station-first staffing: create stations and assign approved volunteers
@@ -26,10 +29,14 @@ export function AdminStations({
   stations,
   volunteers = [],
   races = [],
+  supervisors = [],
+  shiftTemplates = [],
 }: {
   stations: ApiVolunteerStation[];
   volunteers?: ApiAdminVolunteerRow[];
   races?: RaceOption[];
+  supervisors?: ApiVolunteerSupervisor[];
+  shiftTemplates?: ApiVolunteerShiftTemplate[];
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState<ApiVolunteerStation | "new" | null>(null);
@@ -42,14 +49,17 @@ export function AdminStations({
   const [totalVols, setTotalVols] = useState(volunteers.length);
   const [loadingVols, setLoadingVols] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [shiftDate, setShiftDate] = useState("2027-02-28");
+  const [shiftDate, setShiftDate] = useState(() => todayIst());
   const [startTime, setStartTime] = useState("05:00");
   const [endTime, setEndTime] = useState("11:00");
   const [raceCategoryId, setRaceCategoryId] = useState("");
+  const [shiftTemplateId, setShiftTemplateId] = useState("");
+  const [supervisorId, setSupervisorId] = useState("");
   const [assignProgress, setAssignProgress] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState<string | null>(null);
   const [flash, setFlash] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<ApiVolunteerStation | null>(null);
 
   const fetchVolunteers = useCallback(async (q: string, unassigned: boolean, offset = 0, append = false) => {
     setLoadingVols(true);
@@ -100,7 +110,9 @@ export function AdminStations({
     setRoleMatchOnly(false);
     setAllowOver(false);
     setSelectedIds([]);
-    setRaceCategoryId("");
+    setRaceCategoryId(s.raceCategoryId ?? "");
+    setShiftTemplateId("");
+    setSupervisorId(s.defaultSupervisorId ?? "");
     setAssignProgress(null);
     setAssigning(s);
   };
@@ -113,6 +125,7 @@ export function AdminStations({
     setBusy("assign");
     let placed = 0;
     let failed = 0;
+    const reasons: string[] = [];
     const CHUNK = 50;
     for (let i = 0; i < selectedIds.length; i += CHUNK) {
       const batch = selectedIds.slice(i, i + CHUNK);
@@ -120,6 +133,8 @@ export function AdminStations({
       const res = await bulkVolunteerShiftsAction(batch, {
         stationId: assigning.id,
         raceCategoryId: raceCategoryId || null,
+        shiftTemplateId: shiftTemplateId || null,
+        supervisorId: supervisorId || null,
         role: assigning.role,
         startsAt,
         endsAt,
@@ -128,15 +143,19 @@ export function AdminStations({
       if (res.success && res.data) {
         placed += res.data.placed;
         failed += res.data.failed;
+        for (const r of res.data.results) {
+          if (!r.ok && r.error && !reasons.includes(r.error)) reasons.push(r.error);
+        }
       } else {
         failed += batch.length;
+        if (res.error && !reasons.includes(res.error)) reasons.push(res.error);
       }
     }
     setBusy(null);
     setAssignProgress(null);
     setFlash({
       tone: failed > 0 ? "error" : "success",
-      text: `Assigned ${placed} volunteer${placed === 1 ? "" : "s"} to ${assigning.name}${failed ? ` (${failed} could not be assigned — check conflicts or capacity)` : ""}.`,
+      text: `Assigned ${placed} volunteer${placed === 1 ? "" : "s"} to ${assigning.name}${failed ? ` (${failed} failed: ${reasons.slice(0, 2).join(" · ") || "check conflicts or capacity"})` : ""}.`,
     });
     setAssigning(null);
     router.refresh();
@@ -151,9 +170,12 @@ export function AdminStations({
             name: s.name,
             role: s.role,
             sector: s.sector ?? "",
-            kmMark: s.kmMark == null ? "" : String(s.kmMark),
+            raceCategoryId: s.raceCategoryId ?? "",
+            mapsLink: s.mapsLink ?? "",
             latitude: s.latitude == null ? "" : String(s.latitude),
             longitude: s.longitude == null ? "" : String(s.longitude),
+            checkInRadiusM: String(s.checkInRadiusM ?? 200),
+            defaultSupervisorId: s.defaultSupervisorId ?? "",
             capacity: String(s.capacity),
             notes: s.notes ?? "",
             isActive: s.isActive,
@@ -161,7 +183,38 @@ export function AdminStations({
     );
   };
 
+  const duplicate = (s: ApiVolunteerStation) => {
+    setEditing("new");
+    setForm({
+      name: `${s.name} (copy)`.slice(0, 64),
+      role: s.role,
+      sector: s.sector ?? "",
+      raceCategoryId: s.raceCategoryId ?? "",
+      mapsLink: s.mapsLink ?? "",
+      latitude: s.latitude == null ? "" : String(s.latitude),
+      longitude: s.longitude == null ? "" : String(s.longitude),
+      checkInRadiusM: String(s.checkInRadiusM ?? 200),
+      defaultSupervisorId: s.defaultSupervisorId ?? "",
+      capacity: String(s.capacity),
+      notes: s.notes ?? "",
+      isActive: true,
+    });
+  };
+
   const num = (v: string) => (v.trim() === "" ? null : Number(v));
+
+  /** Reads the pin from the pasted Google Maps link and fills in the coordinates, so staff can check the spot before saving. */
+  async function fetchLocation() {
+    const link = form.mapsLink.trim();
+    if (!link) return setFlash({ tone: "error", text: "Paste a Google Maps link first." });
+    setBusy("maps");
+    const res = await resolveMapsLinkAction(link);
+    setBusy(null);
+    if (!res.success || !res.data) return setFlash({ tone: "error", text: res.error ?? "Could not read that link." });
+    const { latitude, longitude } = res.data;
+    setForm((f) => ({ ...f, latitude: String(latitude), longitude: String(longitude) }));
+    setFlash({ tone: "success", text: "Location found. Check it on the map, then save." });
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -169,9 +222,12 @@ export function AdminStations({
       name: form.name.trim(),
       role: form.role,
       sector: form.sector.trim(),
-      kmMark: num(form.kmMark),
+      raceCategoryId: form.raceCategoryId || null,
+      mapsLink: form.mapsLink.trim() || null,
       latitude: num(form.latitude),
       longitude: num(form.longitude),
+      checkInRadiusM: Number(form.checkInRadiusM || "200"),
+      defaultSupervisorId: form.defaultSupervisorId || null,
       capacity: Number(form.capacity),
       notes: form.notes.trim(),
       isActive: form.isActive,
@@ -189,14 +245,28 @@ export function AdminStations({
     setBusy(s.id);
     const res = await deleteVolunteerStationAction(s.id);
     setBusy(null);
-    setFlash(res.success ? { tone: "success", text: `${s.name} deleted.` } : { tone: "error", text: res.error ?? "Not deleted." });
+    setConfirmDelete(null);
+    const cancelled = res.data?.cancelledShifts ?? 0;
+    setFlash(
+      res.success
+        ? { tone: "success", text: `${s.name} deleted.${cancelled ? ` ${cancelled} upcoming shift(s) cancelled and the volunteers told.` : ""} Past shifts and hours are kept in Attendance.` }
+        : { tone: "error", text: res.error ?? "Not deleted." },
+    );
     if (res.success) router.refresh();
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <Button type="button" icon={LuPlus} onClick={() => open("new")}>
+    <section className="flex h-full flex-col space-y-4 rounded-card border border-charcoal-200 bg-white p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 text-base font-bold text-charcoal-900">
+            <LuMapPin className="h-4 w-4 shrink-0 text-brand-red" aria-hidden /> 3. Duty Stations
+          </h2>
+          <p className="text-xs text-charcoal-500">
+            Add stations anytime — supervisor and shift timing are optional.
+          </p>
+        </div>
+        <Button type="button" size="sm" variant="primary" icon={LuPlus} onClick={() => open("new")} className="shrink-0 whitespace-nowrap">
           Add station
         </Button>
       </div>
@@ -206,15 +276,15 @@ export function AdminStations({
         </Notice>
       ) : null}
       {stations.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-charcoal-300 p-6 text-center text-sm text-charcoal-600">
-          No stations yet. Add water points, marshal points, the baggage tent and the medal area, then give volunteers shifts at them.
+        <p className="rounded-btn border border-dashed border-charcoal-300 px-3 py-5 text-center text-xs text-charcoal-500">
+          No stations yet. Add water points, marshal points, baggage tent or medal area.
         </p>
       ) : (
-        <ul className="divide-y divide-charcoal-100 rounded-xl border border-charcoal-200 bg-white" aria-label="Stations">
+        <ul className="divide-y divide-charcoal-100 rounded-btn border border-charcoal-200 bg-white" aria-label="Stations">
           {stations.map((s) => {
             const full = s.assigned >= s.capacity;
             return (
-              <li key={s.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
+              <li key={s.id} className="flex flex-col gap-2 p-3">
                 <div className="min-w-0 text-sm">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-charcoal-900">{s.name}</span>
@@ -227,10 +297,19 @@ export function AdminStations({
                   <p className="text-xs text-charcoal-600">
                     {s.role}
                     {s.sector ? ` · sector ${s.sector}` : ""}
-                    {s.kmMark != null ? ` · KM ${s.kmMark}` : ""}
+                    {s.raceCategory ? ` · ${s.raceCategory.distance} (${s.raceCategory.title})` : " · All races"}
                     {s.latitude != null && s.longitude != null ? " · location set" : " · no location (no distance check)"}
                   </p>
                   {s.byRace.length ? <p className="text-xs text-charcoal-500">{s.byRace.map((r) => `${r.race}: ${r.count}`).join(" · ")}</p> : null}
+                  {s.bySlot && s.bySlot.length ? (
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {s.bySlot.map((sl) => (
+                        <Badge key={sl.slot} tone="neutral">
+                          {sl.slot}: {sl.count}/{s.capacity}
+                        </Badge>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
                   {s.isActive ? (
@@ -238,10 +317,13 @@ export function AdminStations({
                       Assign volunteers
                     </Button>
                   ) : null}
+                  <Button type="button" size="sm" variant="secondary" icon={LuCopy} onClick={() => duplicate(s)}>
+                    Duplicate
+                  </Button>
                   <Button type="button" size="sm" variant="secondary" onClick={() => open(s)}>
                     Edit
                   </Button>
-                  <Button type="button" size="sm" variant="secondary" loading={busy === s.id} disabled={Boolean(busy)} onClick={() => remove(s)}>
+                  <Button type="button" size="sm" variant="secondary" loading={busy === s.id} disabled={Boolean(busy)} onClick={() => setConfirmDelete(s)}>
                     Delete
                   </Button>
                 </div>
@@ -251,12 +333,35 @@ export function AdminStations({
         </ul>
       )}
 
+      <Modal
+        open={Boolean(confirmDelete)}
+        onClose={() => (busy ? undefined : setConfirmDelete(null))}
+        title={confirmDelete ? `Delete ${confirmDelete.name}?` : "Delete station"}
+        footer={
+          <>
+            <Button type="button" variant="secondary" disabled={Boolean(busy)} onClick={() => setConfirmDelete(null)}>
+              Keep it
+            </Button>
+            <Button type="button" loading={Boolean(confirmDelete) && busy === confirmDelete?.id} onClick={() => confirmDelete && remove(confirmDelete)}>
+              Delete station
+            </Button>
+          </>
+        }
+      >
+        <ul className="list-disc space-y-1 pl-5 text-sm text-charcoal-700">
+          <li>Shifts that have not started yet are cancelled and those volunteers get a notification.</li>
+          <li>Past shifts, check-ins and hours stay in Attendance and in exports.</li>
+          <li>Anyone checked in there right now stays checked in.</li>
+          <li>You can add a new station with the same name later.</li>
+        </ul>
+      </Modal>
+
       <Modal open={Boolean(assigning)} onClose={() => (busy === "assign" ? undefined : setAssigning(null))} title={assigning ? `Assign volunteers to ${assigning.name}` : "Assign volunteers"} size="lg">
         {assigning ? (
           <form onSubmit={assignSelected} className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
               <Field htmlFor="as-date" label="Date" required>
-                <TextInput id="as-date" type="date" value={shiftDate} onChange={(e) => setShiftDate(e.target.value)} required />
+                <TextInput id="as-date" type="date" min={todayIst()} value={shiftDate} onChange={(e) => setShiftDate(e.target.value)} required />
               </Field>
               <Field htmlFor="as-start" label="Start" required>
                 <TextInput id="as-start" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
@@ -302,6 +407,44 @@ export function AdminStations({
             })()}
 
             <div className="space-y-2.5">
+              {shiftTemplates.length > 0 || supervisors.length > 0 ? (
+                <div className="grid grid-cols-1 gap-3 rounded-lg border border-charcoal-200 bg-surface-soft p-3 sm:grid-cols-2">
+                  <Field htmlFor="assign-tpl" label="Shift timing (reusable)">
+                    <Select
+                      id="assign-tpl"
+                      value={shiftTemplateId}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setShiftTemplateId(nextId);
+                        const tpl = shiftTemplates.find((t) => t.id === nextId);
+                        if (tpl) {
+                          if (tpl.shiftDate) setShiftDate(tpl.shiftDate);
+                          setStartTime(tpl.startTime);
+                          setEndTime(tpl.endTime);
+                        }
+                      }}
+                    >
+                      <option value="">Custom timing</option>
+                      {shiftTemplates.filter((t) => t.isActive || t.id === shiftTemplateId).map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} ({t.startTime}–{t.endTime})
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field htmlFor="assign-sup" label="Supervisor (reusable)">
+                    <Select id="assign-sup" value={supervisorId} onChange={(e) => setSupervisorId(e.target.value)}>
+                      <option value="">None / station default</option>
+                      {supervisors.filter((sup) => sup.isActive || sup.id === supervisorId).map((sup) => (
+                        <option key={sup.id} value={sup.id}>
+                          {sup.name} ({sup.phone})
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                </div>
+              ) : null}
+
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-3 text-xs">
                   <Checkbox checked={unassignedOnly} onChange={(e) => setUnassignedOnly(e.target.checked)}>
@@ -425,10 +568,55 @@ export function AdminStations({
             <Field htmlFor="st-sector" label="Sector">
               <TextInput id="st-sector" maxLength={32} value={form.sector} onChange={(e) => setForm({ ...form, sector: e.target.value })} />
             </Field>
-            <Field htmlFor="st-km" label="KM mark">
-              <TextInput id="st-km" type="number" step="0.1" min="0" max="100" value={form.kmMark} onChange={(e) => setForm({ ...form, kmMark: e.target.value })} />
+            <Field htmlFor="st-race" label="Race category (optional)" hint="Leave on All races for general duty / prep.">
+              <Select id="st-race" value={form.raceCategoryId} onChange={(e) => setForm({ ...form, raceCategoryId: e.target.value })}>
+                <option value="">All races / General duty</option>
+                {races.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.distance} · {r.title}
+                  </option>
+                ))}
+              </Select>
             </Field>
-            <Field htmlFor="st-lat" label="Latitude" hint="For the distance check at check-in.">
+            <Field htmlFor="st-maps" label="Google Maps link (optional)" hint="Paste the station's link, then Fetch location (or just save).">
+              <div className="flex gap-2">
+                <TextInput
+                  id="st-maps"
+                  maxLength={2000}
+                  placeholder="https://maps.app.goo.gl/…"
+                  value={form.mapsLink}
+                  // A new link replaces the old pin: clear the coordinates so the link is read again.
+                  onChange={(e) => setForm({ ...form, mapsLink: e.target.value, latitude: "", longitude: "" })}
+                />
+                <Button type="button" variant="secondary" icon={LuMapPin} loading={busy === "maps"} disabled={!form.mapsLink.trim()} onClick={fetchLocation}>
+                  Fetch location
+                </Button>
+              </div>
+              {form.latitude && form.longitude ? (
+                <a
+                  href={`https://www.google.com/maps?q=${form.latitude},${form.longitude}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand-red hover:underline"
+                >
+                  <LuExternalLink className="h-3.5 w-3.5" aria-hidden /> Check the pin on Google Maps
+                </a>
+              ) : null}
+            </Field>
+            <Field htmlFor="st-radius" label="GPS check-in radius (metres)" hint="Volunteers must be within this distance.">
+              <TextInput id="st-radius" type="number" min="25" max="5000" value={form.checkInRadiusM} onChange={(e) => setForm({ ...form, checkInRadiusM: e.target.value })} />
+            </Field>
+            <Field htmlFor="st-sup" label="Default supervisor (optional)">
+              <Select id="st-sup" value={form.defaultSupervisorId} onChange={(e) => setForm({ ...form, defaultSupervisorId: e.target.value })}>
+                <option value="">None</option>
+                {supervisors.filter((sup) => sup.isActive || sup.id === form.defaultSupervisorId).map((sup) => (
+                  <option key={sup.id} value={sup.id}>
+                    {sup.name} ({sup.phone})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field htmlFor="st-lat" label="Latitude" hint="Auto-filled from Maps link, or enter manually.">
               <TextInput id="st-lat" type="number" step="any" value={form.latitude} onChange={(e) => setForm({ ...form, latitude: e.target.value })} />
             </Field>
             <Field htmlFor="st-lng" label="Longitude">
@@ -454,6 +642,6 @@ export function AdminStations({
           </div>
         </form>
       </Modal>
-    </div>
+    </section>
   );
 }

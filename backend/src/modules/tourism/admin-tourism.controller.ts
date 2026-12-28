@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Res, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/guards/roles.guard';
@@ -10,6 +10,7 @@ import {
   FeatureTourismPackageDto,
   MarkTourismRefundedDto,
   RequiredReasonDto,
+  ResolveTourismReviewReportDto,
   ReviewTourismPackageDto,
   TourismReviewVisibilityDto,
   VerifyTourismPartnerDto,
@@ -147,15 +148,16 @@ export class AdminTourismController {
   }
 
   @Get('reports')
-  @ApiOperation({ summary: 'List all review and reply reports submitted by owners' })
-  reports() {
-    return this.partners.adminListReports();
+  @ApiOperation({ summary: 'Reports on reviews and replies (open first), with a copy of what was reported' })
+  @ApiQuery({ name: 'status', required: false, enum: ['OPEN', 'RESOLVED', 'DISMISSED'] })
+  reports(@Query('status') status?: string) {
+    return this.partners.adminListReports(status);
   }
 
   @Post('reports/:id/resolve')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Resolve or dismiss a review/reply report' })
-  resolveReport(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: { status?: 'RESOLVED' | 'DISMISSED' }) {
-    return this.partners.adminResolveReport(actorOf(auth), id, body?.status === 'DISMISSED' ? 'DISMISSED' : 'RESOLVED');
+  @ApiOperation({ summary: 'Close a report: keep the content, or hide/delete it in the same step' })
+  resolveReport(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: ResolveTourismReviewReportDto) {
+    return this.partners.adminResolveReport(actorOf(auth), id, dto);
   }
 }

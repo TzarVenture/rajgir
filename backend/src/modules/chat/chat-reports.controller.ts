@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -24,5 +24,11 @@ export class ChatReportsController {
   @ApiOperation({ summary: 'Record a decision on a report, optionally suspending the reported account' })
   resolve(@CurrentUser() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ResolveChatReportDto) {
     return this.reports.resolve({ id: auth.dbUser.id, email: auth.dbUser.email, role: auth.dbUser.role ?? Role.SUPER_ADMIN }, id, dto);
+  }
+
+  @Delete('messages/:id')
+  @ApiOperation({ summary: 'Delete an abusive or spam chat message directly (audited)' })
+  deleteMessage(@CurrentUser() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.reports.deleteMessage({ id: auth.dbUser.id, email: auth.dbUser.email, role: auth.dbUser.role ?? Role.SUPER_ADMIN }, id);
   }
 }

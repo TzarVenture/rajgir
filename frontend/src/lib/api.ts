@@ -473,7 +473,7 @@ export interface ApiVolunteerShift {
   respondedAt: string | null;
   createdAt: string;
   updatedAt: string;
-  station: { id: string; name: string; role: string; sector: string | null; kmMark: number | null; latitude: number | null; longitude: number | null; notes: string | null; isActive: boolean };
+  station: { id: string; name: string; role: string; sector: string | null; kmMark: number | null; mapsLink?: string | null; latitude: number | null; longitude: number | null; notes: string | null; isActive: boolean };
   raceCategory: { id: string; distance: string; title: string; startTime: string } | null;
 }
 
@@ -498,14 +498,104 @@ export interface ApiRaceOption {
   isActive: boolean;
 }
 
+export interface ApiVolunteerSupervisor {
+  id: string;
+  name: string;
+  phone: string;
+  email: string | null;
+  sector: string | null;
+  notes: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  _count?: { stations: number; shifts: number };
+}
+
+export interface ApiVolunteerSupervisorInput {
+  name: string;
+  phone: string;
+  email?: string;
+  sector?: string;
+  notes?: string;
+  isActive?: boolean;
+}
+
+export interface ApiVolunteerShiftTemplate {
+  id: string;
+  name: string;
+  shiftDate: string | null;
+  startTime: string;
+  endTime: string;
+  defaultRole: string | null;
+  notes: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  _count?: { shifts: number };
+}
+
+export interface ApiVolunteerShiftTemplateInput {
+  name: string;
+  shiftDate?: string | null;
+  startTime: string;
+  endTime: string;
+  defaultRole?: string | null;
+  notes?: string | null;
+  isActive?: boolean;
+}
+
+export interface ApiVolunteerTask {
+  id: string;
+  title: string;
+  description: string | null;
+  priority: "LOW" | "MEDIUM" | "HIGH" | string;
+  status: "PENDING" | "DONE" | "CANCELLED" | string;
+  dueAt: string | null;
+  volunteerId: string | null;
+  stationId: string | null;
+  shiftId: string | null;
+  completedAt: string | null;
+  completedByRole: "VOLUNTEER" | "ADMIN" | string | null;
+  completedByEmail: string | null;
+  completionNote: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  volunteer?: { id: string; fullName: string; email?: string; phone?: string | null } | null;
+  station?: { id: string; name: string; sector: string | null } | null;
+  shift?: { id: string; startsAt: string; endsAt: string; role: string } | null;
+  /** Admin list: who the task is for and who has done it (each volunteer ticks it for themselves). */
+  assignees?: ApiVolunteerTaskAssignee[];
+  doneCount?: number;
+  assigneeCount?: number;
+  /** Volunteer list: closed by staff for everyone (the volunteer cannot untick it). */
+  closedByStaff?: boolean;
+}
+
+export interface ApiVolunteerTaskInput {
+  title: string;
+  description?: string | null;
+  priority?: "LOW" | "MEDIUM" | "HIGH" | string;
+  dueAt?: string | null;
+  volunteerId?: string | null;
+  stationId?: string | null;
+  shiftId?: string | null;
+}
+
 export interface ApiVolunteerStation {
   id: string;
   name: string;
   role: string;
   sector: string | null;
   kmMark: number | null;
+  raceCategoryId?: string | null;
+  raceCategory?: { id: string; distance: string; title: string } | null;
+  mapsLink?: string | null;
   latitude: number | null;
   longitude: number | null;
+  checkInRadiusM?: number;
+  defaultSupervisorId?: string | null;
+  defaultSupervisor?: { id: string; name: string; phone: string } | null;
   capacity: number;
   notes: string | null;
   isActive: boolean;
@@ -514,6 +604,7 @@ export interface ApiVolunteerStation {
   assigned: number;
   confirmed: number;
   byRace: { race: string; count: number }[];
+  bySlot?: { slot: string; count: number }[];
 }
 
 export interface ApiVolunteerStationInput {
@@ -521,8 +612,12 @@ export interface ApiVolunteerStationInput {
   role: string;
   sector?: string;
   kmMark?: number | null;
+  raceCategoryId?: string | null;
+  mapsLink?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  checkInRadiusM?: number;
+  defaultSupervisorId?: string | null;
   capacity: number;
   notes?: string;
   isActive?: boolean;
@@ -531,6 +626,8 @@ export interface ApiVolunteerStationInput {
 export interface ApiVolunteerShiftInput {
   stationId: string;
   raceCategoryId?: string | null;
+  shiftTemplateId?: string | null;
+  supervisorId?: string | null;
   role?: string;
   startsAt: string;
   endsAt: string;
@@ -623,6 +720,171 @@ export interface ApiVolunteerDashboard {
   /** Every shift the volunteer desk gave them (older API: missing). */
   shifts?: ApiVolunteerShift[];
   unreadMessages?: number;
+  /** Signed code for the badge QR (null until the organisers set VOLUNTEER_BADGE_SECRET, or before approval). */
+  badgeCode?: string | null;
+}
+
+// ---------------------------------------------------------------- volunteer attendance register
+
+export type ApiAttendanceState = "UPCOMING" | "NOT_ARRIVED" | "ON_DUTY" | "NO_CHECKOUT" | "COMPLETED" | "MISSED";
+export type ApiAttendanceFilter = "all" | "present" | "late" | "absent" | "no_checkout" | "on_duty" | "upcoming";
+
+export interface ApiAttendanceRecord {
+  id: string;
+  volunteerId: string;
+  shiftId: string | null;
+  station: string | null;
+  checkInAt: string;
+  checkOutAt: string | null;
+  method: "GPS" | "MANUAL" | string;
+  autoCheckedOut: boolean;
+  distanceM: number | null;
+  accuracyM: number | null;
+  recordedBy: string | null;
+  note: string | null;
+  updatedAt: string;
+}
+
+export interface ApiAttendancePerson {
+  id: string;
+  fullName: string;
+  phone: string | null;
+  email: string | null;
+  role: string | null;
+}
+
+/** One register line: a shift and its check-ins, or a check-in made without a shift. */
+export interface ApiAttendanceRow {
+  key: string;
+  kind: "SHIFT" | "UNSCHEDULED";
+  day: string;
+  shiftId: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  station: string;
+  stationDeleted: boolean;
+  role: string | null;
+  shiftStatus: string | null;
+  volunteer: ApiAttendancePerson;
+  attendance: ApiAttendanceRecord[];
+  checkInAt: string | null;
+  checkOutAt: string | null;
+  hours: number;
+  state: ApiAttendanceState;
+  late: boolean;
+  autoCheckedOut: boolean;
+  method: string | null;
+  pendingRequest: boolean;
+}
+
+export interface ApiAttendanceSummary {
+  volunteers: number;
+  scheduled: number;
+  present: number;
+  late: number;
+  absent: number;
+  onDuty: number;
+  noCheckout: number;
+  autoCheckedOut: number;
+  upcoming: number;
+  hours: number;
+}
+
+export interface ApiAttendanceVolunteerLine {
+  volunteer: ApiAttendancePerson;
+  shifts: number;
+  present: number;
+  late: number;
+  absent: number;
+  noCheckout: number;
+  hours: number;
+  lastCheckInAt: string | null;
+}
+
+export interface ApiAttendanceRegister {
+  from: string;
+  to: string;
+  status: ApiAttendanceFilter;
+  view: "records" | "volunteers";
+  page: number;
+  pageSize: number;
+  total: number;
+  summary: ApiAttendanceSummary;
+  stations: { id: string; name: string }[];
+  pendingRequests: number;
+  rows: ApiAttendanceRow[];
+  volunteers: ApiAttendanceVolunteerLine[];
+}
+
+export interface ApiAttendanceExport {
+  from: string;
+  to: string;
+  view: "records" | "volunteers";
+  truncated: boolean;
+  rows: ApiAttendanceRow[];
+  volunteers: ApiAttendanceVolunteerLine[];
+}
+
+export interface ApiAttendanceRequest {
+  id: string;
+  volunteerId: string;
+  shiftId: string | null;
+  attendanceId: string | null;
+  kind: "MISSED_CHECK_IN" | "MISSED_CHECK_OUT" | "WRONG_TIME" | string;
+  station: string | null;
+  requestedCheckIn: string;
+  requestedCheckOut: string;
+  reason: string;
+  status: "PENDING" | "APPROVED" | "REJECTED" | string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  createdAt: string;
+  volunteer?: { id: string; fullName: string; phone: string | null; email: string | null };
+  shift?: { id: string; startsAt: string; endsAt: string; role: string; station: { name: string } } | null;
+  attendance?: { id: string; checkInAt: string; checkOutAt: string | null; autoCheckedOut: boolean } | null;
+}
+
+export interface ApiAttendanceCalendar {
+  month: string;
+  today: string;
+  volunteer: ApiAttendancePerson & { status: string | null };
+  rows: ApiAttendanceRow[];
+  summary: ApiAttendanceSummary;
+  totalHours: number;
+  requests: ApiAttendanceRequest[];
+}
+
+export interface ApiAttendanceQuery {
+  from?: string;
+  to?: string;
+  stationId?: string;
+  volunteerId?: string;
+  status?: ApiAttendanceFilter;
+  q?: string;
+  view?: "records" | "volunteers";
+  page?: number;
+}
+
+export type ApiBadgeCheck =
+  | { valid: false; reason: string }
+  | {
+      valid: true;
+      approved: boolean;
+      volunteer: { id: string; fullName: string; phone: string | null; role: string | null; status: string | null; dutyStatus: string; avatarKey: string | null };
+      shift: { id: string; station: string; role: string; startsAt: string; endsAt: string } | null;
+      nextShift: { id: string; station: string; role: string; startsAt: string; endsAt: string } | null;
+      openAttendance: { id: string; checkInAt: string; station: string | null } | null;
+    };
+
+export interface ApiVolunteerTaskAssignee {
+  volunteerId: string;
+  fullName: string;
+  phone: string | null;
+  done: boolean;
+  completedAt: string | null;
+  completedByRole: string | null;
+  note: string | null;
 }
 
 export interface ApiSession {
@@ -1029,7 +1291,6 @@ export const api = {
       request<ApiTourismPartnerDetails>(`tourism/partner/documents/${docId}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
     requestVerification: (ctx: CallContext) => post<ApiTourismPartnerDetails>("tourism/partner/verification/request", {}, ctx),
     partnerReviews: (ctx: CallContext) => get<{ average: number | null; count: number; reviews: ApiTourismManagedReview[] }>("tourism/partner/reviews", ctx),
-    replyToReview: (id: string, reply: string, ctx: CallContext) => post<ApiTourismOwnReview>(`tourism/partner/reviews/${id}/reply`, { reply }, ctx),
     cancelMyBooking: (id: string, note: string | undefined, ctx: CallContext) =>
       post<{ success: boolean; refundDue: boolean }>(`tourism/bookings/${id}/cancel`, note ? { note } : {}, ctx),
 
@@ -1087,16 +1348,17 @@ export const api = {
     deleteReply: (replyId: string, ctx: CallContext) =>
       request<{ success: boolean }>(`tourism/replies/${replyId}`, { method: "DELETE", headers: contextHeaders(ctx) }),
     reportReview: (reviewId: string, reason: string, ctx: CallContext) =>
-      post<{ success: boolean }>(`tourism/reviews/${reviewId}/report`, { reason }, ctx),
+      post<ApiTourismReportResult>(`tourism/reviews/${reviewId}/report`, { reason }, ctx),
     reportReply: (replyId: string, reason: string, ctx: CallContext) =>
-      post<{ success: boolean }>(`tourism/replies/${replyId}/report`, { reason }, ctx),
+      post<ApiTourismReportResult>(`tourism/replies/${replyId}/report`, { reason }, ctx),
     adminDeleteReview: (reviewId: string, ctx: CallContext) =>
       request<{ success: boolean }>(`admin/tourism/reviews/${reviewId}`, { method: "DELETE", headers: contextHeaders(ctx) }),
     adminDeleteReply: (replyId: string, ctx: CallContext) =>
       request<{ success: boolean }>(`admin/tourism/replies/${replyId}`, { method: "DELETE", headers: contextHeaders(ctx) }),
-    adminReports: (ctx: CallContext) => get<ApiTourismReviewReport[]>("admin/tourism/reports", ctx),
-    adminResolveReport: (id: string, status: "RESOLVED" | "DISMISSED", ctx: CallContext) =>
-      post<{ success: boolean }>(`admin/tourism/reports/${id}/resolve`, { status }, ctx),
+    adminReports: (ctx: CallContext, status?: "OPEN" | "RESOLVED" | "DISMISSED") =>
+      get<ApiTourismReviewReport[]>(`admin/tourism/reports${status ? `?status=${status}` : ""}`, ctx),
+    adminResolveReport: (id: string, payload: { status: "RESOLVED" | "DISMISSED"; action?: ApiTourismReportAction; note?: string }, ctx: CallContext) =>
+      post<{ success: boolean; action: string; closed: number }>(`admin/tourism/reports/${id}/resolve`, payload, ctx),
     adminCancelBooking: (id: string, reason: string, ctx: CallContext) =>
       post<{ success: boolean; refundDue: boolean }>(`admin/tourism/bookings/${id}/cancel`, { reason }, ctx),
     markRefunded: (id: string, payload: { reference: string; note?: string }, ctx: CallContext) =>
@@ -1183,8 +1445,17 @@ export const api = {
       post<{ success: boolean; id: string; fullName: string; status: string }>("volunteers/register", payload, ctx),
 
     me: (ctx: CallContext) => get<ApiVolunteerDashboard>("volunteers/me", ctx),
-    checkIn: (geo: { latitude?: number; longitude?: number }, ctx: CallContext) =>
+    checkIn: (geo: { latitude?: number; longitude?: number; accuracyM?: number }, ctx: CallContext) =>
       post<ApiAttendance>("volunteers/me/check-in", geo, ctx),
+    myTasks: (ctx: CallContext) => get<ApiVolunteerTask[]>("volunteers/me/tasks", ctx),
+    setMyTaskDone: (taskId: string, done: boolean, ctx: CallContext, note?: string) =>
+      send<ApiVolunteerTask>("PATCH", `volunteers/me/tasks/${taskId}`, { done, note }, ctx),
+    myAttendance: (month: string | undefined, ctx: CallContext) =>
+      get<ApiAttendanceCalendar>(`volunteers/me/attendance${month ? `?month=${encodeURIComponent(month)}` : ""}`, ctx),
+    requestAttendanceFix: (
+      payload: { shiftId?: string; attendanceId?: string; checkInAt: string; checkOutAt: string; reason: string },
+      ctx: CallContext,
+    ) => post<ApiAttendanceRequest>("volunteers/me/attendance/requests", payload, ctx),
     checkOut: (ctx: CallContext) => post<ApiAttendance>("volunteers/me/check-out", {}, ctx),
     setStatus: (status: "ON_DUTY" | "ON_BREAK", ctx: CallContext) =>
       send<ApiVolunteer>("PATCH", "volunteers/me/status", { status }, ctx),
@@ -1455,13 +1726,64 @@ export const api = {
       for (const [k, v] of Object.entries(query)) if (v) qs.set(k, v);
       return get<ApiVolunteerRoster>(`admin/volunteers/roster${qs.size ? `?${qs}` : ""}`, ctx);
     },
-    volunteerStations: (ctx: CallContext) => get<{ stations: ApiVolunteerStation[]; races: ApiRaceOption[] }>("admin/volunteers/stations", ctx),
+    volunteerStations: (ctx: CallContext) =>
+      get<{ stations: ApiVolunteerStation[]; races: ApiRaceOption[]; supervisors?: ApiVolunteerSupervisor[]; shiftTemplates?: ApiVolunteerShiftTemplate[] }>("admin/volunteers/stations", ctx),
     createVolunteerStation: (payload: ApiVolunteerStationInput, ctx: CallContext) =>
       post<ApiVolunteerStation>("admin/volunteers/stations", payload, ctx),
     updateVolunteerStation: (stationId: string, payload: Partial<ApiVolunteerStationInput> & { version?: string }, ctx: CallContext) =>
       send<ApiVolunteerStation>("PATCH", `admin/volunteers/stations/${stationId}`, payload, ctx),
     deleteVolunteerStation: (stationId: string, ctx: CallContext) =>
-      request<{ deleted: boolean }>(`admin/volunteers/stations/${stationId}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+      request<{ deleted: boolean; cancelledShifts?: number }>(`admin/volunteers/stations/${stationId}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    volunteerSupervisors: (ctx: CallContext) => get<ApiVolunteerSupervisor[]>("admin/volunteers/supervisors", ctx),
+    createVolunteerSupervisor: (payload: ApiVolunteerSupervisorInput, ctx: CallContext) =>
+      post<ApiVolunteerSupervisor>("admin/volunteers/supervisors", payload, ctx),
+    updateVolunteerSupervisor: (id: string, payload: Partial<ApiVolunteerSupervisorInput>, ctx: CallContext) =>
+      send<ApiVolunteerSupervisor>("PATCH", `admin/volunteers/supervisors/${id}`, payload, ctx),
+    deleteVolunteerSupervisor: (id: string, ctx: CallContext) =>
+      request<{ deleted: boolean }>(`admin/volunteers/supervisors/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    volunteerShiftTemplates: (ctx: CallContext) => get<ApiVolunteerShiftTemplate[]>("admin/volunteers/shift-templates", ctx),
+    createVolunteerShiftTemplate: (payload: ApiVolunteerShiftTemplateInput, ctx: CallContext) =>
+      post<ApiVolunteerShiftTemplate>("admin/volunteers/shift-templates", payload, ctx),
+    updateVolunteerShiftTemplate: (id: string, payload: Partial<ApiVolunteerShiftTemplateInput>, ctx: CallContext) =>
+      send<ApiVolunteerShiftTemplate>("PATCH", `admin/volunteers/shift-templates/${id}`, payload, ctx),
+    deleteVolunteerShiftTemplate: (id: string, ctx: CallContext) =>
+      request<{ deleted: boolean }>(`admin/volunteers/shift-templates/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    volunteerTasks: (query: { status?: string; stationId?: string; volunteerId?: string }, ctx: CallContext) => {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(query)) if (v) qs.set(k, v);
+      return get<ApiVolunteerTask[]>(`admin/volunteers/tasks${qs.size ? `?${qs}` : ""}`, ctx);
+    },
+    createVolunteerTask: (payload: ApiVolunteerTaskInput, ctx: CallContext) =>
+      post<ApiVolunteerTask>("admin/volunteers/tasks", payload, ctx),
+    updateVolunteerTask: (id: string, payload: Partial<ApiVolunteerTaskInput> & { status?: string; completionNote?: string | null }, ctx: CallContext) =>
+      send<ApiVolunteerTask>("PATCH", `admin/volunteers/tasks/${id}`, payload, ctx),
+    setVolunteerTaskDone: (id: string, done: boolean, ctx: CallContext, note?: string, volunteerId?: string) =>
+      send<ApiVolunteerTask>("PATCH", `admin/volunteers/tasks/${id}/status`, { done, note, ...(volunteerId ? { volunteerId } : {}) }, ctx),
+    deleteVolunteerShift: (shiftId: string, ctx: CallContext) =>
+      request<{ deleted: boolean }>(`admin/volunteers/shifts/${shiftId}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    volunteerAttendance: (query: ApiAttendanceQuery, ctx: CallContext) => {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "" && v !== null) qs.set(k, String(v));
+      return get<ApiAttendanceRegister>(`admin/volunteer-attendance${qs.size ? `?${qs}` : ""}`, ctx);
+    },
+    volunteerAttendanceExport: (query: ApiAttendanceQuery, ctx: CallContext) => {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "" && v !== null && k !== "page") qs.set(k, String(v));
+      return get<ApiAttendanceExport>(`admin/volunteer-attendance/export${qs.size ? `?${qs}` : ""}`, ctx);
+    },
+    volunteerAttendanceCalendar: (volunteerId: string, month: string | undefined, ctx: CallContext) =>
+      get<ApiAttendanceCalendar>(`admin/volunteer-attendance/volunteers/${volunteerId}${month ? `?month=${encodeURIComponent(month)}` : ""}`, ctx),
+    volunteerAttendanceRequests: (status: string | undefined, ctx: CallContext) =>
+      get<ApiAttendanceRequest[]>(`admin/volunteer-attendance/requests${status ? `?status=${encodeURIComponent(status)}` : ""}`, ctx),
+    approveVolunteerAttendanceRequest: (id: string, payload: { checkInAt?: string; checkOutAt?: string; note?: string }, ctx: CallContext) =>
+      post<{ approved: boolean }>(`admin/volunteer-attendance/requests/${id}/approve`, payload, ctx),
+    rejectVolunteerAttendanceRequest: (id: string, note: string, ctx: CallContext) =>
+      post<{ rejected: boolean }>(`admin/volunteer-attendance/requests/${id}/reject`, { note }, ctx),
+    recordVolunteerAttendance: (payload: { volunteerId: string; shiftId?: string; checkInAt: string; checkOutAt?: string; note?: string }, ctx: CallContext) =>
+      post<{ id: string }>("admin/volunteer-attendance/record", payload, ctx),
+    verifyVolunteerBadge: (code: string, ctx: CallContext) => post<ApiBadgeCheck>("admin/volunteer-attendance/badge/verify", { code }, ctx),
+    deleteVolunteerTask: (id: string, ctx: CallContext) =>
+      request<{ deleted: boolean }>(`admin/volunteers/tasks/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
     announceVolunteers: (payload: { title: string; body: string; stationId?: string; raceCategoryId?: string; role?: string }, ctx: CallContext) =>
       post<{ sent: number; audience: string }>("admin/volunteers/announce", payload, ctx),
     volunteerAppeals: (ctx: CallContext) => get<ApiAdminVolunteerAppeal[]>("admin/volunteer-appeals", ctx),
@@ -2978,40 +3300,57 @@ export interface ApiTourismMeta {
   documentTypes: string[];
 }
 
+/** One message in the conversation under a review. The badge (Host / Admin) is decided by the server. */
 export interface ApiTourismReviewReply {
   id: string;
+  reviewId: string;
   userId: string | null;
   authorName: string;
   authorRole: "USER" | "OWNER" | "ADMIN" | string;
   body: string;
   createdAt: string;
+  /** Set when the author changed the text. */
+  editedAt: string | null;
 }
 
+export type ApiTourismReportAction = "NONE" | "HIDE_REVIEW" | "DELETE_REVIEW" | "DELETE_REPLY";
+export type ApiTourismReportResult = { success: boolean; alreadyReported: boolean };
+
+/** A report on a review or reply, with a copy of what was reported (kept even if the content is removed). */
 export interface ApiTourismReviewReport {
   id: string;
+  kind: "REVIEW" | "REPLY";
   reviewId: string | null;
   replyId: string | null;
   reason: string;
-  status: string;
+  status: "OPEN" | "RESOLVED" | "DISMISSED" | string;
   createdAt: string;
   reporterName: string;
-  reviewComment: string | null;
-  reviewAuthor: string | null;
-  replyBody: string | null;
-  replyAuthor: string | null;
+  snapshot: string;
+  snapshotAuthor: string | null;
+  currentText: string | null;
+  contentRemoved: boolean;
+  reviewHidden: boolean;
   packageId: string | null;
+  partnerId: string | null;
+  packageTitle: string | null;
+  partnerName: string | null;
+  action: string | null;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  resolutionNote: string | null;
 }
 
 export interface ApiTourismReview {
   id: string;
   userId?: string | null;
+  packageId?: string | null;
   authorName: string;
   rating: number;
   comment: string | null;
-  partnerReply: string | null;
-  partnerRepliedAt: string | null;
   createdAt: string;
-  replies?: ApiTourismReviewReply[];
+  /** The conversation under the review, oldest first. */
+  replies: ApiTourismReviewReply[];
 }
 
 export interface ApiTourismOwnReview extends ApiTourismReview {
@@ -3021,6 +3360,8 @@ export interface ApiTourismOwnReview extends ApiTourismReview {
 }
 
 export interface ApiTourismManagedReview extends ApiTourismOwnReview {
+  /** Open reports on this review (staff list only). */
+  openReports?: number;
   packageId: string | null;
   partnerId: string | null;
   bookingReference: string | null;
@@ -3109,6 +3450,8 @@ export interface ApiTourismPackageDetail extends ApiTourismPackage {
 
 export interface ApiTourismPartnerPage {
   partner: ApiTourismPartnerPublic;
+  /** The partner's account (so the host sees "Reply as the host"). */
+  ownerUserId?: string;
   startLine: ApiTourismStartLine;
   packages: ApiTourismPackage[];
   reviews: ApiTourismReview[];

@@ -274,8 +274,14 @@ describe("partner: get verified, location, amenities, review replies", () => {
     assert.match(text(page.html), /Spotless room/);
     assert.match(text((await partner.visit("/dashboard/tourism")).html), /Guest reviews/, "sidebar has Guest reviews");
     const id = tourismStore().reviews[0].id;
-    ok(await partner.action("/dashboard/tourism/reviews", "tourism.ts", "replyToTourismReviewAction", [id, "Thank you, see you next year!"]));
-    assert.match(text((await new Browser().visit(`/tourism/${STAY_ID}`)).html), /Reply from the partner: Thank you, see you next year!/);
+    ok(await partner.action("/dashboard/tourism/reviews", "tourism.ts", "addReviewReplyAction", [id, "Thank you, see you next year!"]));
+    assert.equal(tourismStore().reviews[0].replies[0].authorRole, "OWNER");
+    // The same reply shows on the offer page, the hotel page and the partner's own Reviews page, with the Host badge.
+    const offer = text((await new Browser().visit(`/tourism/${STAY_ID}`)).html);
+    assert.match(offer, /Thank you, see you next year!/);
+    assert.match(offer, /Host/);
+    assert.match(text((await new Browser().visit(`/tourism/hotel/${PARTNER_ID}`)).html), /Thank you, see you next year!/);
+    assert.match(text((await partner.visit("/dashboard/tourism/reviews")).html), /Thank you, see you next year!/);
   });
 });
 

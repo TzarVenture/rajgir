@@ -3,8 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { LuLogIn, LuLogOut, LuMegaphone, LuPhone } from "react-icons/lu";
-import { announceToVolunteersAction, noShowVolunteerShiftAction, staffVolunteerCheckInAction, staffVolunteerCheckOutAction } from "@/app/actions/volunteerOps";
+import { LuArrowRightLeft, LuLogIn, LuLogOut, LuMegaphone, LuPhone } from "react-icons/lu";
+import { announceToVolunteersAction, noShowVolunteerShiftAction, staffVolunteerCheckInAction, staffVolunteerCheckOutAction, updateVolunteerShiftAction } from "@/app/actions/volunteerOps";
 import { Badge, Button, Field, Modal, Notice, Select, StatCard, TextInput, Textarea } from "@/components/ui";
 import type { ApiVolunteerRoster } from "@/lib/api";
 import { AutoRefresh } from "./AutoRefresh";
@@ -23,6 +23,23 @@ export function AdminRoster({ data, now }: { data: ApiVolunteerRoster; now: numb
   const [announce, setAnnounce] = useState(false);
   const [msg, setMsg] = useState({ title: "", body: "", stationId: params.get("stationId") ?? "", raceCategoryId: params.get("raceCategoryId") ?? "", role: "" });
   const [stateFilter, setStateFilter] = useState("");
+  const [moving, setMoving] = useState<ApiVolunteerRoster["rows"][number] | null>(null);
+  const [moveStationId, setMoveStationId] = useState("");
+
+  const submitMove = async () => {
+    if (!moving || !moveStationId) return;
+    setBusy(`move-${moving.shift.id}`);
+    const res = await updateVolunteerShiftAction(moving.shift.id, {
+      stationId: moveStationId,
+      version: moving.shift.updatedAt,
+    });
+    setBusy(null);
+    if (!res.success) return setFlash({ tone: "error", text: res.error ?? "Could not move volunteer." });
+    const targetName = data.options.stations.find((st) => st.id === moveStationId)?.name ?? "new station";
+    setFlash({ tone: "success", text: `Moved ${moving.volunteer.fullName} to ${targetName}.` });
+    setMoving(null);
+    router.refresh();
+  };
 
   const go = (k: string, v: string) => {
     const next = new URLSearchParams(params.toString());
@@ -171,6 +188,22 @@ export function AdminRoster({ data, now }: { data: ApiVolunteerRoster; now: numb
                     No-show
                   </Button>
                 ) : null}
+                {["LATE", "UNCONFIRMED", "NOT_STARTED"].includes(state) && data.options.stations.length > 1 ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    icon={LuArrowRightLeft}
+                    disabled={Boolean(busy)}
+                    onClick={() => {
+                      const other = data.options.stations.find((st) => st.id !== shift.stationId);
+                      setMoveStationId(other?.id ?? shift.stationId);
+                      setMoving({ shift, volunteer, attendance, state });
+                    }}
+                  >
+                    Move
+                  </Button>
+                ) : null}
               </div>
             </li>
           ))}
@@ -242,6 +275,46 @@ export function AdminRoster({ data, now }: { data: ApiVolunteerRoster; now: numb
             </Button>
           </div>
         </form>
+      </Modal>
+      <Modal
+        open={Boolean(moving)}
+        onClose={() => !busy && setMoving(null)}
+        title={moving ? `Move ${moving.volunteer.fullName} to another station` : "Move volunteer"}
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" disabled={Boolean(busy)} onClick={() => setMoving(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              icon={LuArrowRightLeft}
+              loading={Boolean(moving && busy === `move-${moving.shift.id}`)}
+              disabled={!moveStationId || (moving ? moveStationId === moving.shift.stationId : true) || Boolean(busy)}
+              onClick={submitMove}
+            >
+              Move volunteer
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          {moving ? (
+            <p className="text-sm text-charcoal-700">
+              Currently at <strong>{moving.shift.station.name}</strong> ({shiftWhen(moving.shift)}). Pick the new station below.
+            </p>
+          ) : null}
+          <Field htmlFor="move-station" label="New station" required>
+            <Select id="move-station" value={moveStationId} onChange={(e) => setMoveStationId(e.target.value)}>
+              {data.options.stations.map((st) => (
+                <option key={st.id} value={st.id} disabled={moving ? st.id === moving.shift.stationId : false}>
+                  {st.name}
+                  {moving && st.id === moving.shift.stationId ? " (current)" : ""}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
       </Modal>
     </div>
   );
