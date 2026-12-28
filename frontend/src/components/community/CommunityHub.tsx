@@ -109,7 +109,11 @@ export default function CommunityHub({ communities, mine, canCreate, error, quer
                       Manage
                       {c.pendingRequests > 0 ? <span className="rounded-full bg-[var(--rd-accent)] px-1.5 text-[12px] leading-5 text-white">{c.pendingRequests}</span> : null}
                     </Link>
-                  ) : null}
+                  ) : (
+                    <Link href={`/community/${c.id}`} className={`${secondary} relative z-10`}>
+                      <LuUsers className="h-4 w-4" aria-hidden /> View community
+                    </Link>
+                  )}
                 </CommunityRow>
               </li>
             ))}

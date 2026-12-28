@@ -15,6 +15,7 @@ import {
   updateCommunityAction,
 } from "@/app/actions/community";
 import ConfirmDialog from "@/components/chat/ConfirmDialog";
+import AttendancePanel from "@/components/community/AttendancePanel";
 import { InfoFields, infoError, type InfoValues } from "@/components/community/CommunityForm";
 import { CommunityHeader, CommunityTabs, MAX_LIMIT, accountRole, manageHref, plural, profileHref } from "@/components/community/CommunityParts";
 import { GroundFields, fromDraft, groundError, sameGround, toDraft, type GroundDraft } from "@/components/community/Grounds";
@@ -38,9 +39,9 @@ import {
   secondary,
   textarea,
 } from "@/components/community/ui";
-import type { ApiCommunityDetail, ApiCommunityMember, ApiCommunityVisibility, ApiEligibleCommunityRunner, ApiJoinRequest } from "@/lib/api";
+import type { ApiCommunityDetail, ApiCommunityMember, ApiCommunityVisibility, ApiEligibleCommunityRunner, ApiJoinRequest, ApiTrainingReport } from "@/lib/api";
 
-export type ManageTab = "members" | "requests" | "settings";
+export type ManageTab = "members" | "requests" | "attendance" | "settings";
 
 interface Props {
   community: ApiCommunityDetail;
@@ -51,19 +52,22 @@ interface Props {
   justCreated: boolean;
   /** Runners added when it was created (from ?added=). */
   added: number;
+  /** Loaded only for the attendance tab. */
+  training: { report: ApiTrainingReport | null; error: string | null; days: number } | null;
 }
 
 /**
  * Running one community, in the user panel: members, join requests and settings. Owners and admins only.
  * Taking part (the chat, the member-facing profile) stays on /community and /chat.
  */
-export default function CommunityManage({ community: c, members, requests, loadError, tab, justCreated, added }: Props) {
+export default function CommunityManage({ community: c, members, requests, loadError, tab, justCreated, added, training }: Props) {
   const router = useRouter();
   // Requests, answers, removals, role changes and edits arrive live: re-read the page when one does.
   useCommunityLive(() => router.refresh());
 
   const seatsLeft = Math.max(c.maxMembers - c.memberCount, 0);
   const tabs: Array<{ id: ManageTab; label: string; badge?: number; urgent?: boolean }> = [
+    { id: "attendance", label: "Attendance" },
     { id: "members", label: "Members", badge: c.memberCount },
     { id: "requests", label: "Join requests", badge: c.pendingRequests, urgent: true },
     { id: "settings", label: "Settings" },
@@ -78,6 +82,15 @@ export default function CommunityManage({ community: c, members, requests, loadE
       ) : null}
       {loadError ? <Alert tone="bad">{loadError}</Alert> : null}
 
+      {/* On attendance the day's session comes first, so the community card shrinks to its name. */}
+      {tab === "attendance" ? (
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="min-w-0 truncate text-[18px] font-semibold">{c.name}</h1>
+          <Link href={profileHref(c.id)} className="shrink-0 text-[13px] font-medium text-[var(--rd-accent)] hover:underline">
+            View page
+          </Link>
+        </div>
+      ) : (
       <CommunityHeader
         community={c}
         actions={
@@ -93,11 +106,14 @@ export default function CommunityManage({ community: c, members, requests, loadE
           </>
         }
       />
+      )}
 
-      <CommunityTabs label="Manage community" tabs={tabs} active={tab} href={(id) => manageHref(c.id, id === "members" ? undefined : id)} />
+      <CommunityTabs label="Manage community" tabs={tabs} active={tab} href={(id) => manageHref(c.id, id)} />
 
       {tab === "members" ? <MembersPanel community={c} members={members} /> : null}
       {tab === "requests" ? <RequestsPanel community={c} requests={requests} seatsLeft={seatsLeft} /> : null}
+      {tab === "attendance" && training?.report ? <AttendancePanel community={c} report={training.report} days={training.days} /> : null}
+      {tab === "attendance" && !training?.report ? <Alert tone="bad">{training?.error ?? "Attendance could not be loaded."}</Alert> : null}
       {tab === "settings" ? <SettingsPanel community={c} /> : null}
     </div>
   );

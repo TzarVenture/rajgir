@@ -58,6 +58,7 @@ export default async function CommunityPage({
   const isMember = community.myRole !== null;
   const members = isMember ? await api.community.members(id, ctx) : null;
   const tab: ProfileTab = query.tab === "members" && isMember ? "members" : "about";
+  const training = isMember && tab === "about" ? await api.training.mine(id, ctx) : null;
 
   return (
     <Shell>
@@ -66,6 +67,7 @@ export default async function CommunityPage({
         members={members?.data ?? null}
         loadError={members && !members.success ? (members.error ?? "Members could not be loaded.") : null}
         tab={tab}
+        training={training?.data ?? null}
       />
     </Shell>
   );

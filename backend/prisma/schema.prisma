@@ -102,6 +102,8 @@ model User {
   communityJoinRequests CommunityJoinRequest[]
   runnerCheckouts       RunnerCheckout[]
 
+  trainingAttendance TrainingAttendance[]
+
   @@index([email])
   @@index([phone])
   @@index([registeredByUserId])
@@ -276,12 +278,12 @@ model Volunteer {
 
 /// One check-in / check-out pair for a volunteer shift.
 model VolunteerAttendance {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  volunteerId String    @map("volunteer_id") @db.Uuid
-  volunteer   Volunteer @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
-  checkInAt   DateTime  @default(now()) @map("check_in_at") @db.Timestamptz(6)
-  checkOutAt  DateTime? @map("check_out_at") @db.Timestamptz(6)
-  station     String?   @db.VarChar(64)
+  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  volunteerId String          @map("volunteer_id") @db.Uuid
+  volunteer   Volunteer       @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
+  checkInAt   DateTime        @default(now()) @map("check_in_at") @db.Timestamptz(6)
+  checkOutAt  DateTime?       @map("check_out_at") @db.Timestamptz(6)
+  station     String?         @db.VarChar(64)
   latitude    Float?
   longitude   Float?
   /// The shift this check-in belongs to (null for check-ins made before shifts existed).
@@ -1198,18 +1200,18 @@ model EventCategoryConfig {
   resultRelease        ResultRelease?
   mediaAlbums          MediaAlbum[]
   volunteerShifts      VolunteerShift[]
-  checkouts     RunnerCheckout[]
+  checkouts            RunnerCheckout[]
   /// Race location (start point): runners get Google Maps directions to it and check in there on race day.
   /// Staff paste a Google Maps link; the coordinates are read from it. Null = not set yet.
-  locationName       String?              @map("location_name") @db.VarChar(120)
+  locationName         String?              @map("location_name") @db.VarChar(120)
   /// Gate, landmark, parking: shown to runners with the map.
-  locationDirections String?              @map("location_directions") @db.VarChar(500)
+  locationDirections   String?              @map("location_directions") @db.VarChar(500)
   /// The Google Maps link staff pasted (kept for reference; directions are built from the coordinates).
-  mapsLink           String?              @map("maps_link") @db.VarChar(2000)
-  latitude           Float?
-  longitude          Float?
+  mapsLink             String?              @map("maps_link") @db.VarChar(2000)
+  latitude             Float?
+  longitude            Float?
   /// A runner of this race within this many metres of the point counts as arrived.
-  checkInRadiusM     Int                  @default(300) @map("check_in_radius_m")
+  checkInRadiusM       Int                  @default(300) @map("check_in_radius_m")
 
   @@map("race_categories")
 }
@@ -1654,6 +1656,9 @@ model Community {
   /// Where the group runs: one ground, shown on the community page and in Discover.
   ground       CommunityGround?
 
+  trainingSchedules TrainingSchedule[]
+  trainingSessions  TrainingSession[]
+
   @@index([ownerId])
   @@index([limitAppealStatus])
   @@map("communities")
@@ -1694,10 +1699,75 @@ model CommunityGround {
   schedule    String?   @db.VarChar(80)
   /// Where exactly to meet, e.g. "Main gate, near the parking".
   meetingNote String?   @map("meeting_note") @db.VarChar(200)
+  /// Where members must stand to mark attendance. Both set, or neither.
+  latitude    Float?
+  longitude   Float?
+  radiusM     Int       @default(150) @map("radius_m")
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("community_grounds")
+}
+
+/// A weekly training slot (India time). Sessions are created from these when first needed.
+model TrainingSchedule {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  communityId        String    @map("community_id") @db.Uuid
+  community          Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  /// 0 = Sunday ... 6 = Saturday.
+  weekday            Int       @db.SmallInt
+  startTime          String    @map("start_time") @db.VarChar(5)
+  endTime            String    @map("end_time") @db.VarChar(5)
+  /// Attendance opens this many minutes before the start.
+  opensBeforeMin     Int       @default(30) @map("opens_before_min")
+  /// Attendance closes this many minutes before the end (0 = at the end).
+  closesBeforeEndMin Int       @default(0) @map("closes_before_end_min")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([communityId, weekday, startTime])
+  @@map("training_schedules")
+}
+
+/// One training on one date. From the weekly schedule, or added by hand (extra).
+model TrainingSession {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  communityId        String               @map("community_id") @db.Uuid
+  community          Community            @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  startsAt           DateTime             @map("starts_at") @db.Timestamptz(6)
+  endsAt             DateTime             @map("ends_at") @db.Timestamptz(6)
+  /// The attendance time frame, as on TrainingSchedule.
+  opensBeforeMin     Int                  @default(30) @map("opens_before_min")
+  closesBeforeEndMin Int                  @default(0) @map("closes_before_end_min")
+  extra              Boolean              @default(false)
+  cancelledAt        DateTime?            @map("cancelled_at") @db.Timestamptz(6)
+  /// A weekly date a manager deleted. The row stays so the schedule does not create it again.
+  deletedAt          DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  attendance         TrainingAttendance[]
+
+  @@unique([communityId, startsAt])
+  @@map("training_sessions")
+}
+
+/// A member's presence at one session. The member's coordinates are never stored.
+model TrainingAttendance {
+  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId    String          @map("session_id") @db.Uuid
+  session      TrainingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId       String          @map("user_id") @db.Uuid
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  markedAt     DateTime        @default(now()) @map("marked_at") @db.Timestamptz(6)
+  distanceM    Int?            @map("distance_m")
+  accuracyM    Int?            @map("accuracy_m")
+  /// Set when a manager added or removed this by hand.
+  recordedById String?         @map("recorded_by_id") @db.Uuid
+  note         String?         @db.VarChar(200)
+  /// A manager removed it: the member counts as absent.
+  removedAt    DateTime?       @map("removed_at") @db.Timestamptz(6)
+
+  @@unique([sessionId, userId])
+  @@index([userId])
+  @@map("training_attendance")
 }
 
 model CommunityMember {
