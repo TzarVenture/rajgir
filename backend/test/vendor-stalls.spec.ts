@@ -491,7 +491,7 @@ describe('Vendor products, review, reservations and messages', () => {
     const storageStub = { privateConfigured: false } as unknown as StorageService;
     admin = new AdminVendorsService(prisma, auditStub, storageStub, notes.asService());
     portal = new VendorPortalService(prisma, storageStub, notes.asService());
-    ops = new VendorOpsService(prisma, notes.asService());
+    ops = new VendorOpsService(prisma, { privateConfigured: false } as any, notes.asService());
   });
 
   const chai = { name: 'Masala chai', description: 'Ginger tea in kulhads', kind: 'DRINK', priceMin: 20, priceMax: 30 };

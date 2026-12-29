@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Rajgir Marathon test data" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>Rajgir 5K Dream Run</name><desc>TEST DATA: road-following route generated from OpenStreetMap roads. Not the certified course.</desc></metadata>
+  <wpt lat="25.027799" lon="85.424522"><name>Water station 2.5 km</name><type>WATER</type></wpt>
+  <wpt lat="25.026293" lon="85.421007"><name>Medical & ambulance (start/finish)</name><type>MEDICAL</type></wpt>
+  <wpt lat="25.026161" lon="85.420639"><name>Toilets (start/finish)</name><type>TOILET</type></wpt>
+  <wpt lat="25.028136" lon="85.417236"><name>Brahmakund hot springs</name><type>LANDMARK</type></wpt>
+  <trk><name>Rajgir 5K Dream Run</name><trkseg>
+    <trkpt lat="25.026608" lon="85.421055"/>
+    <trkpt lat="25.026311" lon="85.421073"/>
+    <trkpt lat="25.026246" lon="85.420839"/>
+    <trkpt lat="25.02615" lon="85.420612"/>
+    <trkpt lat="25.026026" lon="85.419921"/>
+    <trkpt lat="25.025902" lon="85.419411"/>
+    <trkpt lat="25.025867" lon="85.419266"/>
+    <trkpt lat="25.025817" lon="85.419061"/>
+    <trkpt lat="25.025813" lon="85.418669"/>
+    <trkpt lat="25.025848" lon="85.418259"/>
+    <trkpt lat="25.025922" lon="85.417929"/>
+    <trkpt lat="25.025934" lon="85.417872"/>
+    <trkpt lat="25.026216" lon="85.417357"/>
+    <trkpt lat="25.026933" lon="85.417309"/>
+    <trkpt lat="25.027269" lon="85.417286"/>
+    <trkpt lat="25.027848" lon="85.417247"/>
+    <trkpt lat="25.028136" lon="85.417236"/>
+    <trkpt lat="25.029113" lon="85.417193"/>
+    <trkpt lat="25.029262" lon="85.417183"/>
+    <trkpt lat="25.029337" lon="85.417143"/>
+    <trkpt lat="25.030224" lon="85.417173"/>
+    <trkpt lat="25.030578" lon="85.417203"/>
+    <trkpt lat="25.030943" lon="85.417275"/>
+    <trkpt lat="25.031659" lon="85.417468"/>
+    <trkpt lat="25.031987" lon="85.417559"/>
+    <trkpt lat="25.03208" lon="85.417585"/>
+    <trkpt lat="25.032709" lon="85.417761"/>
+    <trkpt lat="25.033474" lon="85.417968"/>
+    <trkpt lat="25.03411" lon="85.418143"/>
+    <trkpt lat="25.034166" lon="85.418157"/>
+    <trkpt lat="25.034166" lon="85.418266"/>
+    <trkpt lat="25.034173" lon="85.418438"/>
+    <trkpt lat="25.034274" lon="85.419763"/>
+    <trkpt lat="25.034549" lon="85.421103"/>
+    <trkpt lat="25.034512" lon="85.421252"/>
+    <trkpt lat="25.033265" lon="85.421826"/>
+    <trkpt lat="25.03299" lon="85.421874"/>
+    <trkpt lat="25.03265" lon="85.421882"/>
+    <trkpt lat="25.032351" lon="85.421922"/>
+    <trkpt lat="25.032125" lon="85.422014"/>
+    <trkpt lat="25.031911" lon="85.422188"/>
+    <trkpt lat="25.031318" lon="85.422824"/>
+    <trkpt lat="25.031114" lon="85.423014"/>
+    <trkpt lat="25.030533" lon="85.423315"/>
+    <trkpt lat="25.030008" lon="85.42361"/>
+    <trkpt lat="25.029489" lon="85.423895"/>
+    <trkpt lat="25.029045" lon="85.424096"/>
+    <trkpt lat="25.028157" lon="85.424567"/>
+    <trkpt lat="25.027782" lon="85.424735"/>
+    <trkpt lat="25.027845" lon="85.423929"/>
+    <trkpt lat="25.027844" lon="85.423873"/>
+    <trkpt lat="25.027842" lon="85.423819"/>
+    <trkpt lat="25.027816" lon="85.423785"/>
+    <trkpt lat="25.02778" lon="85.423765"/>
+    <trkpt lat="25.027184" lon="85.423669"/>
+    <trkpt lat="25.025911" lon="85.423501"/>
+    <trkpt lat="25.025129" lon="85.423397"/>
+    <trkpt lat="25.02392" lon="85.423185"/>
+    <trkpt lat="25.023641" lon="85.423077"/>
+    <trkpt lat="25.023259" lon="85.42293"/>
+    <trkpt lat="25.022597" lon="85.422618"/>
+    <trkpt lat="25.022208" lon="85.422451"/>
+    <trkpt lat="25.021805" lon="85.422432"/>
+    <trkpt lat="25.021295" lon="85.422428"/>
+    <trkpt lat="25.020521" lon="85.422031"/>
+    <trkpt lat="25.0199" lon="85.421713"/>
+    <trkpt lat="25.018001" lon="85.420687"/>
+    <trkpt lat="25.017629" lon="85.420522"/>
+    <trkpt lat="25.017065" lon="85.420399"/>
+    <trkpt lat="25.017469" lon="85.420372"/>
+    <trkpt lat="25.019859" lon="85.419885"/>
+    <trkpt lat="25.021092" lon="85.41957"/>
+    <trkpt lat="25.021845" lon="85.419332"/>
+    <trkpt lat="25.022949" lon="85.418984"/>
+    <trkpt lat="25.023347" lon="85.418789"/>
+    <trkpt lat="25.023877" lon="85.418424"/>
+    <trkpt lat="25.024725" lon="85.41775"/>
+    <trkpt lat="25.024786" lon="85.417702"/>
+    <trkpt lat="25.025154" lon="85.417527"/>
+    <trkpt lat="25.025624" lon="85.417425"/>
+    <trkpt lat="25.025758" lon="85.417409"/>
+    <trkpt lat="25.025922" lon="85.417929"/>
+    <trkpt lat="25.025848" lon="85.418259"/>
+    <trkpt lat="25.025813" lon="85.418669"/>
+    <trkpt lat="25.025817" lon="85.419061"/>
+    <trkpt lat="25.025867" lon="85.419266"/>
+    <trkpt lat="25.025902" lon="85.419411"/>
+    <trkpt lat="25.026026" lon="85.419921"/>
+    <trkpt lat="25.02615" lon="85.420612"/>
+    <trkpt lat="25.026246" lon="85.420839"/>
+    <trkpt lat="25.026311" lon="85.421073"/>
+    <trkpt lat="25.026608" lon="85.421055"/>
+  </trkseg></trk>
+</gpx>

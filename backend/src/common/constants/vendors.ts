@@ -90,4 +90,41 @@ export const STALL_HOLD_KIND = { CHECKOUT: 'CHECKOUT', REVIEW: 'REVIEW', PAY: 'P
 /** A stall picked with the product list stays reserved this long while the organisers review it. */
 export const STALL_REVIEW_HOLD_HOURS = 72;
 /** After the list is approved, the reserved stall is kept this long for the vendor to pay. */
-export const STALL_PAY_HOLD_HOURS = 48;
+export const STALL_PAY_HOLD_HOURS = 12;
+
+/** Default cap on active stall interests + confirmed stalls per vendor (increased via approved appeal). */
+export const DEFAULT_MAX_STALL_LIMIT = 2;
+
+export const STALL_INTEREST_STATUS = {
+  PENDING: 'PENDING',
+  APPROVED: 'APPROVED',
+  CONFIRMED: 'CONFIRMED',
+  REJECTED: 'REJECTED',
+  WITHDRAWN: 'WITHDRAWN',
+  SOLD_TO_OTHER: 'SOLD_TO_OTHER',
+  EXPIRED: 'EXPIRED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export const ACTIVE_INTEREST_STATUSES: readonly string[] = [
+  STALL_INTEREST_STATUS.PENDING,
+  STALL_INTEREST_STATUS.APPROVED,
+];
+
+/** Products are locked only once payment is done and the stall is booked (CONFIRMED). */
+export const LOCKING_PRODUCT_INTEREST_STATUSES: readonly string[] = [
+  STALL_INTEREST_STATUS.CONFIRMED,
+];
+
+export const STALL_APPEAL_STATUS = {
+  PENDING: 'PENDING',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+} as const;
+
+export const DOC_REQUEST_STATUS = {
+  REQUESTED: 'REQUESTED',
+  UPLOADED: 'UPLOADED',
+  VERIFIED: 'VERIFIED',
+  REJECTED: 'REJECTED',
+} as const;

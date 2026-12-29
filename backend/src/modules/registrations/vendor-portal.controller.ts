@@ -7,7 +7,15 @@ import { AuthContext, CurrentUser } from '../../common/decorators/current-user.d
 import { Roles } from '../../common/guards/roles.guard';
 import { MAX_VENDOR_DOC_BYTES, VendorPortalService } from './vendor-portal.service';
 import { VendorOpsService } from './vendor-ops.service';
-import { SubmitVendorProductsDto, UpdateVendorProductDto, VendorMessageDto, VendorProductDto } from './dto/vendor-ops.dto';
+import {
+  CancelStallBookingDto,
+  CreateStallAppealDto,
+  CreateStallInterestDto,
+  SubmitVendorProductsDto,
+  UpdateVendorProductDto,
+  VendorMessageDto,
+  VendorProductDto,
+} from './dto/vendor-ops.dto';
 
 const uuid = new ParseUUIDPipe();
 
@@ -35,11 +43,13 @@ export class VendorPortalController {
   }
 
   @Post('products/submit')
-  @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Send my product list for review, optionally reserving a stall meanwhile' })
-  submitProducts(@CurrentUser() auth: AuthContext, @Body() body: SubmitVendorProductsDto) {
-    return this.ops.submitProducts(auth.dbUser.id, body);
+  @HttpCode(HttpStatus.GONE)
+  @ApiOperation({ summary: 'Retired: select products directly when expressing interest in a stall' })
+  submitProducts() {
+    return {
+      retired: true,
+      message: 'Global product list submission has been retired. Add products in My products, then select them when clicking "I\'m interested" on any stall.',
+    };
   }
 
   @Patch('products/:id')
@@ -94,5 +104,50 @@ export class VendorPortalController {
   @ApiOperation({ summary: 'Remove my FSSAI certificate' })
   removeFssai(@CurrentUser() auth: AuthContext) {
     return this.vendors.removeFssaiDocument(auth.dbUser.id);
+  }
+
+  @Get('interests')
+  @ApiOperation({ summary: 'My stall interest requests, extra-stall appeals, and document requests' })
+  myInterests(@CurrentUser() auth: AuthContext) {
+    return this.ops.myInterests(auth.dbUser.id);
+  }
+
+  @Post('stalls/:stallId/interest')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Express interest in a stall with selected products from my catalog' })
+  expressInterest(@CurrentUser() auth: AuthContext, @Param('stallId', uuid) stallId: string, @Body() body: CreateStallInterestDto) {
+    return this.ops.expressInterest(auth.dbUser.id, stallId, body);
+  }
+
+  @Post('interests/:id/withdraw')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Withdraw a pending or approved stall interest request' })
+  withdrawInterest(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.ops.withdrawInterest(auth.dbUser.id, id);
+  }
+
+  @Post('stalls/:stallId/cancel')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cancel my confirmed stall booking (no refund policy)' })
+  cancelStall(@CurrentUser() auth: AuthContext, @Param('stallId', uuid) stallId: string, @Body() body: CancelStallBookingDto) {
+    return this.ops.cancelConfirmedStall(auth.dbUser.id, stallId, body);
+  }
+
+  @Post('appeals')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Request permission to hold/apply for more than 2 stalls' })
+  createAppeal(@CurrentUser() auth: AuthContext, @Body() body: CreateStallAppealDto) {
+    return this.ops.createAppeal(auth.dbUser.id, body);
+  }
+
+  @Post('document-requests/:id/upload')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_VENDOR_DOC_BYTES, files: 1, fields: 0 } }))
+  @ApiOperation({ summary: 'Upload a document requested by admin (PDF, JPEG or PNG, up to 5 MB)' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
+  uploadRequestedDoc(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @UploadedFile() file?: { buffer?: Buffer; originalname?: string }) {
+    return this.ops.uploadRequestedDocument(auth.dbUser.id, id, file);
   }
 }

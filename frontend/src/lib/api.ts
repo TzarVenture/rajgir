@@ -1,4 +1,5 @@
 import type { PublishedEventInfo } from "@/lib/event";
+import type { ApiRaceRoute, LatLng } from "@/lib/raceRoute";
 /**
  * Rajgir Marathon - Frontend API Client for NestJS Backend Service
  */
@@ -155,15 +156,117 @@ export interface ApiStallVendorSummary {
   user?: { firstName: string; lastName: string; email: string; phone: string | null };
 }
 
+export interface ApiRaceCategorySummary {
+  id: string;
+  distance: string;
+  title: string;
+}
+
+export interface ApiStallInterestProductSnapshot {
+  id: string;
+  name: string;
+  kind: string;
+  priceMin: number | null;
+  priceMax: number | null;
+}
+
+export interface ApiStallInterest {
+  id: string;
+  stallId: string;
+  vendorId: string;
+  status: "PENDING" | "APPROVED" | "CONFIRMED" | "REJECTED" | "WITHDRAWN" | "SOLD_TO_OTHER" | "EXPIRED" | "CANCELLED" | string;
+  productIds: string[];
+  productSnapshot: ApiStallInterestProductSnapshot[];
+  vendorNote: string | null;
+  adminNote: string | null;
+  approvedAt: string | null;
+  approvedBy: string | null;
+  paymentExpiresAt: string | null;
+  decidedAt: string | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  createdAt: string;
+  totalFee?: number;
+  gstAmount?: number;
+  stall?: {
+    id: string;
+    stallNumber: string;
+    expoZone: string;
+    stallSize: string;
+    fee: number;
+    powerFee: number | null;
+    gstNote?: string | null;
+    moveInSlot?: string | null;
+    status: string;
+    vendorId?: string | null;
+    raceCategory?: ApiRaceCategorySummary | null;
+  };
+  vendor?: {
+    id: string;
+    businessName: string;
+    stallCategory: string;
+    categoryOther: string | null;
+    status: string;
+    fssaiNumber: string | null;
+    complianceVerifiedAt: string | null;
+    electricPowerRequired: boolean;
+    maxStallLimit: number;
+    user: { firstName: string; lastName: string; email: string; phone: string | null };
+    documentRequests?: Array<{ id: string; title: string; status: string }>;
+  };
+  otherAppliedStalls?: Array<{ stallId: string; stallNumber: string; status: string }>;
+  ownedStallNumbers?: string[];
+}
+
+export interface ApiVendorStallAppeal {
+  id: string;
+  vendorId: string;
+  requestedLimit: number;
+  reason: string;
+  status: "PENDING" | "APPROVED" | "REJECTED" | string;
+  adminNote: string | null;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+  createdAt: string;
+  vendor?: {
+    id: string;
+    businessName: string;
+    stallCategory: string;
+    maxStallLimit: number;
+    user: { firstName: string; lastName: string; email: string; phone: string | null };
+  };
+}
+
+export interface ApiVendorDocumentRequest {
+  id: string;
+  vendorId?: string;
+  title: string;
+  description: string | null;
+  status: "REQUESTED" | "UPLOADED" | "VERIFIED" | "REJECTED" | string;
+  docType: string | null;
+  docFilename: string | null;
+  uploadedAt: string | null;
+  adminNote: string | null;
+  verifiedAt: string | null;
+  createdAt: string;
+}
+
 export interface ApiExpoStall {
   id: string;
   stallNumber: string;
   expoZone: string;
   stallSize: string;
   allowedCategory: string | null;
+  raceCategoryId?: string | null;
+  raceCategory?: ApiRaceCategorySummary | null;
   fee: number;
+  gstNote?: string | null;
   moveInSlot: string | null;
   notes: string | null;
+  mapsLink?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   status: "AVAILABLE" | "ALLOCATED" | "DISABLED" | string;
   vendorId: string | null;
   allocatedAt: string | null;
@@ -179,13 +282,26 @@ export interface ApiExpoStall {
   /** Admin list: why the stall is held right now, and by whom. */
   holdState?: string | null;
   heldBy?: { id: string; businessName: string; productsStatus: string } | null;
+  pendingInterestCount?: number;
+  hasApprovedInterest?: boolean;
   /** Vendor marketplace: whether the stall has a power point, and what this vendor would pay in total. */
   powerAvailable?: boolean;
   total?: number;
+  gstAmount?: number;
   /** Vendor marketplace: this vendor's category may buy it. */
   eligible?: boolean;
   matchesRequestedSize?: boolean;
   heldByMe?: boolean;
+  ownedByMe?: boolean;
+  myInterest?: {
+    id: string;
+    status: string;
+    paymentExpiresAt: string | null;
+    adminNote: string | null;
+    vendorNote: string | null;
+    productSnapshot: ApiStallInterestProductSnapshot[];
+    createdAt: string;
+  } | null;
   vendor?: ApiStallVendorSummary | null;
 }
 
@@ -203,8 +319,14 @@ export interface ApiVendorStallsResponse {
     complianceVerifiedAt: string | null;
     electricPowerRequired?: boolean;
     productsStatus?: string;
+    maxStallLimit?: number;
+    usedSlots?: number;
+    ownedStalls?: number;
+    activeInterestCount?: number;
   };
   allocatedStall: ApiExpoStall | null;
+  allocatedStalls?: ApiExpoStall[];
+  products?: Array<{ id: string; name: string; kind: string; priceMin: number | null; priceMax: number | null; status: string }>;
   availableStalls: ApiExpoStall[];
 }
 
@@ -242,6 +364,8 @@ export interface ApiVendorProduct {
   priceMax: number | null;
   status: "PENDING" | "APPROVED" | "REJECTED" | string;
   reviewNote: string | null;
+  isLocked?: boolean;
+  lockedStallNumbers?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -314,9 +438,14 @@ export interface ApiAdminVendorDetail {
     productsVersion: string;
     submittedAt: string;
     user: { firstName: string; lastName: string; email: string; phone: string | null; status: string };
+    maxStallLimit?: number;
     expoStall: ApiExpoStall | null;
+    expoStalls?: ApiExpoStall[];
     products: ApiVendorProduct[];
     messages: ApiVendorMessage[];
+    stallInterests?: ApiStallInterest[];
+    stallAppeals?: ApiVendorStallAppeal[];
+    documentRequests?: ApiVendorDocumentRequest[];
   };
   heldStall: ApiExpoStall | null;
   orders: Array<ApiAdminStallOrder & { powerFee: number }>;
@@ -1565,6 +1694,25 @@ export const api = {
       post<{ status: string; reserved: { stallNumber: string; expoZone: string; heldUntil: string } | null }>("partners/vendor/products/submit", stallId ? { stallId } : {}, ctx),
     vendorMessages: (ctx: CallContext) => get<{ vendorId: string; businessName: string; messages: ApiVendorMessage[] }>("partners/vendor/messages", ctx),
     postVendorMessage: (body: string, ctx: CallContext) => post<ApiVendorMessage>("partners/vendor/messages", { body }, ctx),
+    vendorInterests: (ctx: CallContext) =>
+      get<{
+        vendorStatus: string;
+        maxStallLimit: number;
+        usedSlots: number;
+        activeInterestCount: number;
+        ownedStalls: number;
+        interests: ApiStallInterest[];
+        appeals: ApiVendorStallAppeal[];
+        documentRequests: ApiVendorDocumentRequest[];
+      }>("partners/vendor/interests", ctx),
+    expressStallInterest: (stallId: string, payload: { productIds: string[]; note?: string }, ctx: CallContext) =>
+      post<ApiStallInterest>(`partners/vendor/stalls/${stallId}/interest`, payload, ctx),
+    withdrawStallInterest: (interestId: string, ctx: CallContext) =>
+      post<ApiStallInterest>(`partners/vendor/interests/${interestId}/withdraw`, {}, ctx),
+    cancelConfirmedStall: (stallId: string, payload: { reason?: string }, ctx: CallContext) =>
+      post<{ success: boolean; stallNumber: string }>(`partners/vendor/stalls/${stallId}/cancel`, payload, ctx),
+    createVendorAppeal: (payload: { requestedLimit: number; reason: string }, ctx: CallContext) =>
+      post<ApiVendorStallAppeal>("partners/vendor/appeals", payload, ctx),
     sponsorSubmissions: (ctx: CallContext) =>
       get<{ sponsorStatus: string; offers: ApiSponsorOffer[]; giveaways: ApiSponsorGiveaway[] }>("partners/sponsor/submissions", ctx),
     createSponsorOffer: (
@@ -1897,6 +2045,21 @@ export const api = {
     ) => post<{ status: string; approved: number; rejected: number }>(`admin/vendors/${id}/products/review`, payload, ctx),
     vendorMessage: (id: string, payload: { body: string; internal?: boolean }, ctx: CallContext) =>
       post<ApiVendorMessage>(`admin/vendors/${id}/messages`, payload, ctx),
+    stallInterests: (ctx: CallContext, stallId?: string) =>
+      get<ApiStallInterest[]>(stallId ? `admin/stall-interests?stallId=${encodeURIComponent(stallId)}` : "admin/stall-interests", ctx),
+    reviewStallInterest: (id: string, payload: { decision: "APPROVE" | "CHANGES" | "REJECT"; note?: string }, ctx: CallContext) =>
+      post<ApiStallInterest>(`admin/stall-interests/${id}/review`, payload, ctx),
+    vendorAppeals: (ctx: CallContext) => get<ApiVendorStallAppeal[]>("admin/vendor-appeals", ctx),
+    reviewVendorAppeal: (id: string, payload: { decision: "APPROVE" | "REJECT"; approvedLimit?: number; note?: string }, ctx: CallContext) =>
+      post<ApiVendorStallAppeal>(`admin/vendor-appeals/${id}/review`, payload, ctx),
+    requestVendorDocument: (vendorId: string, payload: { title: string; description?: string }, ctx: CallContext) =>
+      post<ApiVendorDocumentRequest>(`admin/vendors/${vendorId}/document-requests`, payload, ctx),
+    reviewVendorDocument: (requestId: string, payload: { decision: "VERIFY" | "REJECT"; note?: string }, ctx: CallContext) =>
+      post<ApiVendorDocumentRequest>(`admin/document-requests/${requestId}/review`, payload, ctx),
+    moveVendorStall: (vendorId: string, fromStallId: string, payload: { targetStallId: string; reason?: string }, ctx: CallContext) =>
+      post<{ success: boolean; fromStallNumber: string; toStallNumber: string }>(`admin/vendors/${vendorId}/stalls/${fromStallId}/move`, payload, ctx),
+    setVendorStallLimit: (vendorId: string, payload: { maxStallLimit: number; note?: string }, ctx: CallContext) =>
+      send<{ success: boolean; maxStallLimit: number }>("PATCH", `admin/vendors/${vendorId}/stall-limit`, payload, ctx),
     updateStall: (
       id: string,
       payload: {
@@ -1904,10 +2067,15 @@ export const api = {
         expoZone?: string;
         stallSize?: string;
         allowedCategory?: string | null;
+        raceCategoryId?: string | null;
         fee?: number;
+        gstNote?: string | null;
         powerFee?: number | null;
         moveInSlot?: string | null;
         notes?: string | null;
+        mapsLink?: string | null;
+        latitude?: number | null;
+        longitude?: number | null;
         version?: string;
       },
       ctx: CallContext
@@ -1918,10 +2086,15 @@ export const api = {
         expoZone: string;
         stallSize: string;
         allowedCategory?: string | null;
+        raceCategoryId?: string | null;
         fee: number;
+        gstNote?: string | null;
         powerFee?: number | null;
         moveInSlot?: string | null;
         notes?: string | null;
+        mapsLink?: string | null;
+        latitude?: number | null;
+        longitude?: number | null;
       },
       ctx: CallContext
     ) => post<{ success: boolean; createdCount: number; createdNumbers: string[]; skippedNumbers: string[] }>("admin/stalls/release", payload, ctx),
@@ -1934,6 +2107,16 @@ export const api = {
       post<ApiEventCategoryConfig>("admin/events", payload, ctx),
     deleteEvent: (id: string, ctx: CallContext) =>
       request<{ success: boolean; id: string; distance: string }>(`admin/events/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    /** A race category's course map (route + points) for the route editor. */
+    eventRoute: (id: string, ctx: CallContext) => get<ApiRaceRoute>(`admin/events/${id}/route`, ctx),
+    /** Upload a route (simplified GPX track) and/or replace its points. `version` = routeUpdatedAt the editor loaded. */
+    saveEventRoute: (
+      id: string,
+      payload: { path?: LatLng[]; fileName?: string; points?: Array<{ id?: string; type: string; name: string; lat: number; lng: number }>; version?: string | null },
+      ctx: CallContext,
+    ) => send<ApiRaceRoute>("PUT", `admin/events/${id}/route`, payload, ctx),
+    deleteEventRoute: (id: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`admin/events/${id}/route`, { method: "DELETE", headers: contextHeaders(ctx) }),
     payments: (ctx: CallContext, limit = 100) => get<ApiPaymentTransaction[]>(`admin/payments?limit=${limit}`, ctx),
     /** Aggregated payment analytics for a preset range or a from/to pair (see lib/admin/analyticsRange). */
     paymentAnalytics: (ctx: CallContext, query: AnalyticsRangeQuery = {}) => {
@@ -2071,6 +2254,8 @@ export const api = {
      * when an admin saves or deletes a category (revalidateTag in app/actions/adminOps.ts).
      */
     listCached: (tag: string) => request<ApiEventCategoryConfig[]>("events", { next: { revalidate: 60, tags: [tag] } }),
+    /** Course maps of the open races (home page Route Map), cached like listCached and refreshed when staff save a route. */
+    routesCached: (tag: string) => request<ApiRaceRoute[]>("events/routes", { next: { revalidate: 60, tags: [tag] } }),
   },
 };
 
@@ -2105,6 +2290,12 @@ export interface ApiEventCategoryConfig {
   checkInRadiusM?: number;
   /** Public list: where the race starts, with a Google Maps directions link (null until set). */
   location?: ApiRaceLocation | null;
+  /** Admin list: whether the race has a course map (otherwise the website shows imageUrl, the fallback). */
+  hasRoute?: boolean;
+  routePointCount?: number;
+  routeDistanceM?: number | null;
+  routeKind?: string | null;
+  routeUpdatedAt?: string | null;
 }
 
 /** The race category a runner is registered in (as sent with the runner's registration). */

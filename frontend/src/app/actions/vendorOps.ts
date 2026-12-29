@@ -1,7 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { api, type ApiExpoStall, type ApiVendorMessage, type ApiVendorProduct, type ApiVendorProductInput, type CallContext } from "@/lib/api";
+import {
+  api,
+  type ApiExpoStall,
+  type ApiStallInterest,
+  type ApiVendorDocumentRequest,
+  type ApiVendorMessage,
+  type ApiVendorProduct,
+  type ApiVendorProductInput,
+  type ApiVendorStallAppeal,
+  type CallContext,
+} from "@/lib/api";
 import { authContext } from "@/lib/auth/session";
 import type { ActionResult } from "@/app/actions/dashboard";
 import { VENDOR_PRODUCT_KIND_OPTIONS } from "@/lib/vendors";
@@ -136,10 +146,15 @@ export async function updateExpoStallAction(
     expoZone?: string;
     stallSize?: string;
     allowedCategory?: string | null;
+    raceCategoryId?: string | null;
     fee?: number;
+    gstNote?: string | null;
     powerFee?: number | null;
     moveInSlot?: string | null;
     notes?: string | null;
+    mapsLink?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
     version?: string;
   },
 ): Promise<ActionResult<ApiExpoStall>> {
@@ -147,4 +162,123 @@ export async function updateExpoStallAction(
   if (payload.fee !== undefined && (!Number.isInteger(payload.fee) || payload.fee < 1)) return bad("The stall fee must be at least ₹1.");
   if (payload.powerFee != null && (!Number.isInteger(payload.powerFee) || payload.powerFee < 0)) return bad("The power charge must be ₹0 or more.");
   return call((ctx) => api.admin.updateStall(stallId, payload, ctx), "Could not save the stall.");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Stall Interests, Appeals, Document Requests, Stall Cancellation & Move
+// ---------------------------------------------------------------------------------------------
+
+export async function expressStallInterestAction(
+  stallId: string,
+  productIds: string[],
+  note?: string,
+): Promise<ActionResult<ApiStallInterest>> {
+  if (!id(stallId)) return bad("Unknown stall.");
+  const validProducts = productIds.filter((pid) => id(pid));
+  if (validProducts.length === 0) return bad("Select at least one product from your catalog.");
+  return call((ctx) => api.partners.expressStallInterest(stallId, { productIds: validProducts, note: text(note, 400) || undefined }, ctx), "Could not submit interest.");
+}
+
+export async function withdrawStallInterestAction(interestId: string): Promise<ActionResult<ApiStallInterest>> {
+  if (!id(interestId)) return bad("Unknown interest request.");
+  return call((ctx) => api.partners.withdrawStallInterest(interestId, ctx), "Could not withdraw interest.");
+}
+
+export async function cancelConfirmedStallAction(stallId: string, reason?: string): Promise<ActionResult<{ success: boolean; stallNumber: string }>> {
+  if (!id(stallId)) return bad("Unknown stall.");
+  return call((ctx) => api.partners.cancelConfirmedStall(stallId, { reason: text(reason, 300) || undefined }, ctx), "Could not cancel the stall.");
+}
+
+export async function createVendorAppealAction(requestedLimit: number, reason: string): Promise<ActionResult<ApiVendorStallAppeal>> {
+  if (!Number.isInteger(requestedLimit) || requestedLimit < 3 || requestedLimit > 20) return bad("Enter a limit between 3 and 20 stalls.");
+  const r = text(reason, 500);
+  if (r.length < 10) return bad("Explain briefly why you need extra stalls.");
+  return call((ctx) => api.partners.createVendorAppeal({ requestedLimit, reason: r }, ctx), "Could not submit appeal.");
+}
+
+export async function reviewStallInterestAction(
+  interestId: string,
+  decision: "APPROVE" | "CHANGES" | "REJECT",
+  note?: string,
+): Promise<ActionResult<ApiStallInterest>> {
+  if (!id(interestId)) return bad("Unknown interest request.");
+  const n = text(note, 400) || undefined;
+  if (decision === "CHANGES" && !n) return bad("Tell the vendor what changes you need.");
+  return call((ctx) => api.admin.reviewStallInterest(interestId, { decision, note: n }, ctx), "Could not update interest.");
+}
+
+export async function reviewVendorAppealAction(
+  appealId: string,
+  decision: "APPROVE" | "REJECT",
+  approvedLimit?: number,
+  note?: string,
+): Promise<ActionResult<ApiVendorStallAppeal>> {
+  if (!id(appealId)) return bad("Unknown appeal.");
+  return call(
+    (ctx) => api.admin.reviewVendorAppeal(appealId, { decision, approvedLimit, note: text(note, 400) || undefined }, ctx),
+    "Could not review appeal.",
+  );
+}
+
+export async function requestVendorDocumentAction(
+  vendorId: string,
+  title: string,
+  description?: string,
+): Promise<ActionResult<ApiVendorDocumentRequest>> {
+  if (!id(vendorId)) return bad("Unknown vendor.");
+  const t = text(title, 120);
+  if (t.length < 2) return bad("Enter a document title.");
+  return call((ctx) => api.admin.requestVendorDocument(vendorId, { title: t, description: text(description, 400) || undefined }, ctx), "Could not request document.");
+}
+
+export async function reviewVendorDocumentAction(
+  requestId: string,
+  decision: "VERIFY" | "REJECT",
+  note?: string,
+): Promise<ActionResult<ApiVendorDocumentRequest>> {
+  if (!id(requestId)) return bad("Unknown document request.");
+  return call((ctx) => api.admin.reviewVendorDocument(requestId, { decision, note: text(note, 400) || undefined }, ctx), "Could not review document.");
+}
+
+export async function moveVendorStallAction(
+  vendorId: string,
+  fromStallId: string,
+  targetStallId: string,
+  reason?: string,
+): Promise<ActionResult<{ success: boolean; fromStallNumber: string; toStallNumber: string }>> {
+  if (!id(vendorId) || !id(fromStallId) || !id(targetStallId)) return bad("Choose valid stalls.");
+  return call((ctx) => api.admin.moveVendorStall(vendorId, fromStallId, { targetStallId, reason: text(reason, 300) || undefined }, ctx), "Could not move stall.");
+}
+
+export async function setVendorStallLimitAction(
+  vendorId: string,
+  maxStallLimit: number,
+  note?: string,
+): Promise<ActionResult<{ success: boolean; maxStallLimit: number }>> {
+  if (!id(vendorId)) return bad("Unknown vendor.");
+  if (!Number.isInteger(maxStallLimit) || maxStallLimit < 1 || maxStallLimit > 50) return bad("Enter a stall limit between 1 and 50.");
+  return call((ctx) => api.admin.setVendorStallLimit(vendorId, { maxStallLimit, note: text(note, 300) || undefined }, ctx), "Could not update stall limit.");
+}
+
+export async function uploadRequestedVendorDocumentAction(requestId: string, formData: FormData): Promise<ActionResult<{ success: boolean }>> {
+  if (!id(requestId)) return bad("Unknown document request.");
+  const ctx = await authContext();
+  if (!ctx) return { success: false, error: SIGNED_OUT };
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) return bad("Choose a file to upload.");
+  const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+  const res = await fetch(`${base}/partners/vendor/document-requests/${requestId}/upload`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ctx.token}` },
+    body: formData,
+    cache: "no-store",
+  });
+  const json = (await res.json().catch(() => null)) as { message?: string | string[] } | null;
+  if (!res.ok) {
+    const msg = Array.isArray(json?.message) ? json.message.join(" ") : json?.message ?? "Could not upload document.";
+    return { success: false, error: msg };
+  }
+  revalidatePath("/dashboard/vendor", "layout");
+  revalidatePath("/admin", "layout");
+  return { success: true, data: { success: true } };
 }

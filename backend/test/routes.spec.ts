@@ -28,6 +28,8 @@ const EXPECTED_PUBLIC = [
   'POST /payments/webhook',
   // Public race categories for the home page, races page and registration forms (read-only).
   'GET /events',
+  // Course maps of the open races for the home page Route Map (read-only; route, points and a Google Maps link).
+  'GET /events/routes',
   // Bootstrap of the first Super Admin; guarded by ADMIN_SETUP_KEY, a 5/min rate limit and (in production) only while none exists.
   'POST /auth/admin-setup',
   // Staged sign-up (commit 594d0e5): the account and the role registration are created together, so

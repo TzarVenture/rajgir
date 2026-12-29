@@ -3,8 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LuPencil, LuPlus, LuSend, LuTrash2 } from "react-icons/lu";
-import { createVendorProductAction, deleteVendorProductAction, submitVendorProductsAction, updateVendorProductAction } from "@/app/actions/vendorOps";
+import { LuLock, LuPencil, LuPlus, LuSend, LuTrash2 } from "react-icons/lu";
+import { createVendorProductAction, deleteVendorProductAction, updateVendorProductAction } from "@/app/actions/vendorOps";
 import type { ApiExpoStall, ApiVendorProduct, ApiVendorProducts } from "@/lib/api";
 import {
   PRODUCT_LIST_STATUS_LABEL,
@@ -37,6 +37,7 @@ const toDraft = (p: ApiVendorProduct): Draft => ({
 export function VendorProductsManager({ data, stalls, electricPowerRequired }: { data: ApiVendorProducts; stalls: ApiExpoStall[]; electricPowerRequired: boolean }) {
   const router = useRouter();
   const [editing, setEditing] = useState<ApiVendorProduct | "new" | null>(null);
+  const [deleting, setDeleting] = useState<ApiVendorProduct | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,12 +84,11 @@ export function VendorProductsManager({ data, stalls, electricPowerRequired }: {
     );
   };
 
-  const remove = (p: ApiVendorProduct) => {
-    if (!window.confirm(`Remove "${p.name}" from your list?`)) return;
-    return run(() => deleteVendorProductAction(p.id), "Product removed.");
+  const confirmRemove = () => {
+    if (!deleting) return;
+    const target = deleting;
+    return run(() => deleteVendorProductAction(target.id), "Product removed.", () => setDeleting(null));
   };
-
-  const submit = () => run(() => submitVendorProductsAction(stallId || undefined), stallId ? "Sent for review. The stall is reserved for you meanwhile." : "Sent for review.", () => setStallId(""));
 
   return (
     <div className="space-y-5">
@@ -109,36 +109,9 @@ export function VendorProductsManager({ data, stalls, electricPowerRequired }: {
         </Notice>
       ) : null}
 
-      {status === "APPROVED" ? (
-        <Notice tone="success" title="Your product list is approved">
-          {data.allocatedStall
-            ? `Your stall ${data.allocatedStall.stallNumber} is booked. If you change the list, it goes back to the organisers for review.`
-            : "You can now pay for a stall. If you change the list, it goes back to the organisers for review before you can pay."}
-          {data.reviewNote ? <span className="mt-1 block">Note from the organisers: {data.reviewNote}</span> : null}
-          {!data.allocatedStall ? (
-            <Link href="/dashboard/vendor/stalls" className={`${buttonClasses({ variant: "primary", size: "sm" })} mt-3`}>
-              Book and pay for a stall
-            </Link>
-          ) : null}
-        </Notice>
-      ) : status === "CHANGES_REQUESTED" ? (
-        <Notice tone="warning" title="The organisers asked for changes">
-          {data.reviewNote}
-          <span className="mt-1 block">Edit the list below, then send it again.</span>
-        </Notice>
-      ) : status === "REJECTED" ? (
-        <Notice tone="error" title="Your product list was not approved">
-          {data.reviewNote} You can change the list and send it again, or write to the expo desk under Messages.
-        </Notice>
-      ) : status === "SUBMITTED" ? (
-        <Notice tone="info" title="Waiting for the organisers">
-          You will be notified when they have reviewed your list. You can still edit it; they always review the latest version.
-        </Notice>
-      ) : (
-        <Notice tone="info" title="Tell the organisers what you will sell">
-          List every product or service you plan to sell, then send the list for review. You can pay for a stall once it is approved.
-        </Notice>
-      )}
+      <Notice tone="info" title="Your product catalog">
+        Add, edit or remove the products you plan to sell. You can pick these products when clicking <strong>I&apos;m interested</strong> on any stall — no separate approval is needed. Products are locked only after payment is done and a stall is booked.
+      </Notice>
 
       {data.needsFssai ? (
         <Notice tone="warning" title="FSSAI number needed">
@@ -181,11 +154,35 @@ export function VendorProductsManager({ data, stalls, electricPowerRequired }: {
                   {p.reviewNote ? <p className="mt-1 text-xs font-medium text-amber-800">Organisers: {p.reviewNote}</p> : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
+                  {p.isLocked ? (
+                    <Badge tone="warning">
+                      <LuLock className="mr-1 inline h-3 w-3" aria-hidden />
+                      Locked ({p.lockedStallNumbers?.join(", ")})
+                    </Badge>
+                  ) : null}
                   <Badge tone={p.status === "APPROVED" ? "success" : p.status === "REJECTED" ? "error" : "neutral"}>{PRODUCT_STATUS_LABEL[p.status] ?? p.status}</Badge>
-                  <Button type="button" size="sm" variant="secondary" icon={LuPencil} onClick={() => open(p)} disabled={busy} aria-label={`Edit ${p.name}`}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    icon={LuPencil}
+                    onClick={() => open(p)}
+                    disabled={busy || Boolean(p.isLocked)}
+                    title={p.isLocked ? "Attached to an active or booked stall; cannot be edited." : undefined}
+                    aria-label={`Edit ${p.name}`}
+                  >
                     Edit
                   </Button>
-                  <Button type="button" size="sm" variant="tertiary" icon={LuTrash2} onClick={() => remove(p)} disabled={busy} aria-label={`Remove ${p.name}`}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="tertiary"
+                    icon={LuTrash2}
+                    onClick={() => setDeleting(p)}
+                    disabled={busy || Boolean(p.isLocked)}
+                    title={p.isLocked ? "Attached to an active or booked stall; cannot be deleted." : undefined}
+                    aria-label={`Remove ${p.name}`}
+                  >
                     Remove
                   </Button>
                 </div>
@@ -194,35 +191,6 @@ export function VendorProductsManager({ data, stalls, electricPowerRequired }: {
           ))}
         </ul>
       )}
-
-      {status !== "APPROVED" && products.length > 0 && data.vendorStatus !== "rejected" ? (
-        <div className="space-y-3 rounded-xl border border-charcoal-200 bg-surface-soft p-4">
-          <h3 className="text-sm font-bold text-charcoal-900">{status === "SUBMITTED" ? "Reserve a stall while you wait" : "Send your list for review"}</h3>
-          {canReserve ? (
-            <Field
-              label="Reserve a stall while the list is reviewed (optional)"
-              htmlFor="reserve-stall"
-              hint="Nobody else can book it while the organisers review your list (up to 3 days). After approval it is kept for you for 2 more days to pay."
-            >
-              <Select id="reserve-stall" value={stallId} onChange={(e) => setStallId(e.target.value)}>
-                <option value="">{data.heldStall ? `Keep stall ${data.heldStall.stallNumber}` : "No stall for now"}</option>
-                {choices
-                  .filter((s) => s.id !== data.heldStall?.id)
-                  .map((s) => (
-                    <option key={s.id} value={s.id}>
-                      Stall {s.stallNumber} · {s.expoZone} · {s.stallSize} · {inr(s.total ?? s.fee)}
-                    </option>
-                  ))}
-              </Select>
-            </Field>
-          ) : data.vendorStatus === "pending" ? (
-            <p className="text-xs text-charcoal-600">You can reserve a stall once your application is approved.</p>
-          ) : null}
-          <Button type="button" icon={LuSend} onClick={submit} loading={busy} disabled={busy || (status === "SUBMITTED" && !stallId)}>
-            {status === "SUBMITTED" ? "Reserve this stall" : "Send for review"}
-          </Button>
-        </div>
-      ) : null}
 
       <Modal
         open={editing !== null}
@@ -275,6 +243,26 @@ export function VendorProductsManager({ data, stalls, electricPowerRequired }: {
             </Field>
           </div>
         </div>
+      </Modal>
+
+      <Modal
+        open={deleting !== null}
+        onClose={() => setDeleting(null)}
+        title="Remove product?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setDeleting(null)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="primary" onClick={confirmRemove} loading={busy} disabled={busy}>
+              Remove product
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-charcoal-700">
+          Are you sure you want to remove <strong>{deleting?.name}</strong> from your product catalog?
+        </p>
       </Modal>
     </div>
   );

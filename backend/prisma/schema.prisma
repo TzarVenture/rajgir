@@ -918,42 +918,57 @@ model VendorProfile {
   productsUpdatedAt     DateTime  @default(now()) @map("products_updated_at") @db.Timestamptz(6)
   staffLastReadAt       DateTime? @map("staff_last_read_at") @db.Timestamptz(6)
   vendorLastReadAt      DateTime? @map("vendor_last_read_at") @db.Timestamptz(6)
+  /// Max active stall interests + confirmed stalls allowed for this vendor (default 2; increased by approved appeal).
+  maxStallLimit         Int       @default(2) @map("max_stall_limit")
 
-  expoStall   ExpoStall?
-  stallOrders VendorStallOrder[]
-  products    VendorProduct[]
-  messages    VendorMessage[]
+  expoStalls       ExpoStall[]
+  stallOrders      VendorStallOrder[]
+  products         VendorProduct[]
+  messages         VendorMessage[]
+  stallInterests   ExpoStallInterest[]
+  stallAppeals     VendorStallAppeal[]
+  documentRequests VendorDocumentRequest[]
 
   @@map("vendor_profiles")
 }
 
 model ExpoStall {
-  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  stallNumber     String         @unique @map("stall_number") @db.VarChar(32)
-  expoZone        String         @default("Main Expo Hall") @map("expo_zone") @db.VarChar(64)
-  stallSize       String         @default("Standard Expo Stall (3x3m)") @map("stall_size") @db.VarChar(32)
-  allowedCategory String?        @map("allowed_category") @db.VarChar(64)
-  fee             Int            @default(5000)
-  moveInSlot      String?        @map("move_in_slot") @db.VarChar(80)
-  notes           String?        @db.VarChar(300)
-  status          String         @default("AVAILABLE") @db.VarChar(24) // AVAILABLE, ALLOCATED, DISABLED
-  vendorId        String?        @unique @map("vendor_id") @db.Uuid
-  vendor          VendorProfile? @relation(fields: [vendorId], references: [id], onDelete: SetNull)
-  allocatedAt     DateTime?      @map("allocated_at") @db.Timestamptz(6)
+  id              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  stallNumber     String               @unique @map("stall_number") @db.VarChar(32)
+  expoZone        String               @default("Main Expo Hall") @map("expo_zone") @db.VarChar(64)
+  stallSize       String               @default("Standard Expo Stall (3x3m)") @map("stall_size") @db.VarChar(32)
+  allowedCategory String?              @map("allowed_category") @db.VarChar(64)
+  raceCategoryId  String?              @map("race_category_id") @db.Uuid
+  raceCategory    EventCategoryConfig? @relation(fields: [raceCategoryId], references: [id], onDelete: SetNull)
+  fee             Int                  @default(5000)
+  gstNote         String?              @map("gst_note") @db.VarChar(80)
+  moveInSlot      String?              @map("move_in_slot") @db.VarChar(80)
+  notes           String?              @db.VarChar(300)
+  /// Optional Google Maps link and resolved GPS coordinates so vendors can locate the stall directly.
+  mapsLink        String?              @map("maps_link") @db.VarChar(2000)
+  latitude        Float?
+  longitude       Float?
+  status          String               @default("AVAILABLE") @db.VarChar(24) // AVAILABLE, ALLOCATED, DISABLED
+  vendorId        String?              @map("vendor_id") @db.Uuid
+  vendor          VendorProfile?       @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  allocatedAt     DateTime?            @map("allocated_at") @db.Timestamptz(6)
   /// Short checkout hold so two vendors cannot pay for the same stall at once (not a foreign key: holds expire).
-  heldByVendorId  String?        @map("held_by_vendor_id") @db.Uuid
-  heldUntil       DateTime?      @map("held_until") @db.Timestamptz(6)
+  heldByVendorId  String?              @map("held_by_vendor_id") @db.Uuid
+  heldUntil       DateTime?            @map("held_until") @db.Timestamptz(6)
   /// Why it is held: CHECKOUT (paying now), REVIEW (reserved while the products are reviewed), PAY (products
   /// approved, waiting for payment).
-  holdKind        String?        @map("hold_kind") @db.VarChar(16)
+  holdKind        String?              @map("hold_kind") @db.VarChar(16)
   /// Electricity add-on (₹, incl. GST) charged at checkout to vendors who need power. Null: no power point here.
-  powerFee        Int?           @default(0) @map("power_fee")
-  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  powerFee        Int?                 @default(0) @map("power_fee")
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  orders VendorStallOrder[]
+  orders    VendorStallOrder[]
+  interests ExpoStallInterest[]
 
   @@index([status])
+  @@index([vendorId])
+  @@index([raceCategoryId])
   @@map("expo_stalls")
 }
 
@@ -1029,6 +1044,80 @@ model VendorMessage {
 
   @@index([vendorId, createdAt])
   @@map("vendor_messages")
+}
+
+/// A vendor's interest/application for a specific stall with the products they plan to sell there.
+/// Only one vendor per stall may be APPROVED at a time (12-hour payment window).
+model ExpoStallInterest {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  stallId          String        @map("stall_id") @db.Uuid
+  stall            ExpoStall     @relation(fields: [stallId], references: [id], onDelete: Cascade)
+  vendorId         String        @map("vendor_id") @db.Uuid
+  vendor           VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  /// PENDING, APPROVED, CONFIRMED, REJECTED, WITHDRAWN, SOLD_TO_OTHER, EXPIRED, CANCELLED
+  status           String        @default("PENDING") @db.VarChar(24)
+  productIds       String[]      @default([]) @map("product_ids")
+  productSnapshot  Json          @default("[]") @map("product_snapshot")
+  vendorNote       String?       @map("vendor_note") @db.VarChar(400)
+  adminNote        String?       @map("admin_note") @db.VarChar(400)
+  approvedAt       DateTime?     @map("approved_at") @db.Timestamptz(6)
+  approvedBy       String?       @map("approved_by") @db.VarChar(255)
+  paymentExpiresAt DateTime?     @map("payment_expires_at") @db.Timestamptz(6)
+  decidedAt        DateTime?     @map("decided_at") @db.Timestamptz(6)
+  confirmedAt      DateTime?     @map("confirmed_at") @db.Timestamptz(6)
+  cancelledAt      DateTime?     @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason     String?       @map("cancel_reason") @db.VarChar(300)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([stallId, status])
+  @@index([vendorId, status])
+  @@index([paymentExpiresAt])
+  @@map("expo_stall_interests")
+}
+
+/// Appeal by a vendor requesting permission to hold/apply for more than the default 2 stalls.
+model VendorStallAppeal {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vendorId       String        @map("vendor_id") @db.Uuid
+  vendor         VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  requestedLimit Int           @map("requested_limit")
+  reason         String        @db.VarChar(500)
+  /// PENDING, APPROVED, REJECTED
+  status         String        @default("PENDING") @db.VarChar(16)
+  adminNote      String?       @map("admin_note") @db.VarChar(400)
+  reviewedAt     DateTime?     @map("reviewed_at") @db.Timestamptz(6)
+  reviewedBy     String?       @map("reviewed_by") @db.VarChar(255)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([vendorId, status])
+  @@index([status])
+  @@map("vendor_stall_appeals")
+}
+
+/// Document requested by admin from a vendor at any stage (before profile approval, before stall approval, or after).
+model VendorDocumentRequest {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vendorId    String        @map("vendor_id") @db.Uuid
+  vendor      VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  title       String        @db.VarChar(120)
+  description String?       @db.VarChar(400)
+  /// REQUESTED, UPLOADED, VERIFIED, REJECTED
+  status      String        @default("REQUESTED") @db.VarChar(16)
+  docKey      String?       @map("doc_key") @db.VarChar(200)
+  docType     String?       @map("doc_type") @db.VarChar(40)
+  docFilename String?       @map("doc_filename") @db.VarChar(120)
+  uploadedAt  DateTime?     @map("uploaded_at") @db.Timestamptz(6)
+  adminNote   String?       @map("admin_note") @db.VarChar(400)
+  requestedBy String?       @map("requested_by") @db.VarChar(255)
+  verifiedAt  DateTime?     @map("verified_at") @db.Timestamptz(6)
+  verifiedBy  String?       @map("verified_by") @db.VarChar(255)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([vendorId, status])
+  @@map("vendor_document_requests")
 }
 
 model TourismProfile {
@@ -1376,6 +1465,7 @@ model EventCategoryConfig {
   mediaAlbums          MediaAlbum[]
   volunteerShifts      VolunteerShift[]
   volunteerStations    VolunteerStation[]
+  expoStalls           ExpoStall[]
   checkouts            RunnerCheckout[]
   /// Race location (start point): runners get Google Maps directions to it and check in there on race day.
   /// Staff paste a Google Maps link; the coordinates are read from it. Null = not set yet.
@@ -1388,6 +1478,17 @@ model EventCategoryConfig {
   longitude            Float?
   /// A runner of this race within this many metres of the point counts as arrived.
   checkInRadiusM       Int                  @default(300) @map("check_in_radius_m")
+  /// Course route shown on the website map: [[lat, lng], ...] in running order (simplified from the uploaded GPX).
+  /// Null = no route yet; the website then shows imageUrl (the fallback image).
+  routePath            Json?                @map("route_path")
+  /// Measured length of routePath in metres (the "mapped distance").
+  routeDistanceM       Int?                 @map("route_distance_m")
+  /// LOOP, OUT_AND_BACK or POINT_TO_POINT, worked out from the route.
+  routeKind            String?              @map("route_kind") @db.VarChar(16)
+  /// Points along the course: [{ id, type, name, lat, lng, km }]. Types: WATER, MEDICAL, TOILET, CHEER, LANDMARK, TURNAROUND, INFO.
+  routePoints          Json                 @default("[]") @map("route_points")
+  routeFileName        String?              @map("route_file_name") @db.VarChar(160)
+  routeUpdatedAt       DateTime?            @map("route_updated_at") @db.Timestamptz(6)
 
   @@map("race_categories")
 }

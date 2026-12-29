@@ -5,7 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { StorageService } from '../storage/storage.service';
 import { gstShareOfInclusive } from '../../common/constants/payments';
-import { categoryAllowed, isFoodVendor } from '../../common/constants/vendors';
+import { categoryAllowed, isFoodVendor, ACTIVE_INTEREST_STATUSES, DEFAULT_MAX_STALL_LIMIT } from '../../common/constants/vendors';
 import { detectDocument } from './vendor-stalls.util';
 
 export const MAX_VENDOR_DOC_BYTES = 5 * 1024 * 1024;
@@ -24,7 +24,18 @@ export class VendorPortalService {
   private async vendorFor(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { role: true, status: true, vendorProfile: { include: { expoStall: true } } },
+      select: {
+        role: true,
+        status: true,
+        vendorProfile: {
+          include: {
+            expoStalls: {
+              orderBy: { stallNumber: 'asc' },
+              include: { raceCategory: { select: { id: true, distance: true, title: true } } },
+            },
+          },
+        },
+      },
     });
     if (!user || user.role !== Role.VENDOR || !user.vendorProfile) {
       throw new ForbiddenException('Only vendor accounts can use the expo vendor portal.');
@@ -32,19 +43,30 @@ export class VendorPortalService {
     return { accountStatus: user.status, vendor: user.vendorProfile };
   }
 
-  /** Released stalls this vendor may buy (stalls held by another vendor's checkout are hidden) + their own stall. */
+  /** Released stalls with interest status, race category, GST breakdown, and vendor's allocated stalls. */
   async listStalls(userId: string) {
     const { accountStatus, vendor } = await this.vendorFor(userId);
     const now = new Date();
-    const available = await this.prisma.expoStall.findMany({
-      where: {
-        status: 'AVAILABLE',
-        vendorId: null,
-        OR: [{ heldUntil: null }, { heldUntil: { lt: now } }, { heldByVendorId: vendor.id }],
-      },
-      orderBy: { stallNumber: 'asc' },
-    });
+    const [available, myInterests, myProducts] = await Promise.all([
+      this.prisma.expoStall.findMany({
+        where: { status: { in: ['AVAILABLE', 'ALLOCATED'] } },
+        orderBy: [{ status: 'asc' }, { stallNumber: 'asc' }],
+        include: { raceCategory: { select: { id: true, distance: true, title: true } } },
+      }),
+      this.prisma.expoStallInterest.findMany({
+        where: { vendorId: vendor.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.vendorProduct.findMany({
+        where: { vendorId: vendor.id },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true, name: true, kind: true, priceMin: true, priceMax: true, status: true },
+      }),
+    ]);
     const food = isFoodVendor(vendor.stallCategory, vendor.stallSize);
+    const activeInterestCount = myInterests.filter((i) => ACTIVE_INTEREST_STATUSES.includes(i.status)).length;
+    const ownedStalls = vendor.expoStalls.length;
+    const maxStallLimit = vendor.maxStallLimit ?? DEFAULT_MAX_STALL_LIMIT;
 
     return {
       vendorStatus: vendor.status,
@@ -60,17 +82,41 @@ export class VendorPortalService {
         complianceVerifiedAt: vendor.complianceVerifiedAt,
         electricPowerRequired: vendor.electricPowerRequired,
         productsStatus: vendor.productsStatus,
+        maxStallLimit,
+        usedSlots: activeInterestCount + ownedStalls,
+        ownedStalls,
+        activeInterestCount,
       },
-      allocatedStall: vendor.expoStall,
-      availableStalls: available.map((s) => ({
-        ...s,
-        eligible: categoryAllowed(s.allowedCategory, vendor.stallCategory),
-        matchesRequestedSize: s.stallSize === vendor.stallSize,
-        heldByMe: s.heldByVendorId === vendor.id && !!s.heldUntil && s.heldUntil > now,
-        // What this vendor would pay: the stall fee, plus the power charge if they need electricity.
-        powerAvailable: s.powerFee != null,
-        total: s.fee + (vendor.electricPowerRequired ? s.powerFee ?? 0 : 0),
-      })),
+      allocatedStall: vendor.expoStalls[0] ?? null,
+      allocatedStalls: vendor.expoStalls,
+      products: myProducts,
+      availableStalls: available
+        .filter((s) => s.status === 'AVAILABLE' || s.vendorId === vendor.id || myInterests.some((i) => i.stallId === s.id))
+        .map((s) => {
+          const myInterest = myInterests.find((i) => i.stallId === s.id) ?? null;
+          const total = s.fee + (vendor.electricPowerRequired ? s.powerFee ?? 0 : 0);
+          return {
+            ...s,
+            eligible: categoryAllowed(s.allowedCategory, vendor.stallCategory),
+            matchesRequestedSize: s.stallSize === vendor.stallSize,
+            heldByMe: s.heldByVendorId === vendor.id && !!s.heldUntil && s.heldUntil > now,
+            ownedByMe: s.vendorId === vendor.id,
+            powerAvailable: s.powerFee != null,
+            total,
+            gstAmount: gstShareOfInclusive(total),
+            myInterest: myInterest
+              ? {
+                  id: myInterest.id,
+                  status: myInterest.status,
+                  paymentExpiresAt: myInterest.paymentExpiresAt,
+                  adminNote: myInterest.adminNote,
+                  vendorNote: myInterest.vendorNote,
+                  productSnapshot: myInterest.productSnapshot,
+                  createdAt: myInterest.createdAt,
+                }
+              : null,
+          };
+        }),
     };
   }
 

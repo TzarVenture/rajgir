@@ -3,9 +3,9 @@ import { LuCircleCheck, LuCircleDashed, LuCircleAlert, LuReceipt, LuShieldCheck,
 import type { IconType } from "react-icons";
 import { loadVendorPortal } from "@/lib/vendorPortal";
 import { EVENT } from "@/lib/event";
-import { PRODUCT_LIST_STATUS_LABEL, VENDOR_STATUS_LABEL, defaultMoveInLabel, isFoodVendor, vendorCategoryLabel } from "@/lib/vendors";
+import { VENDOR_STATUS_LABEL, defaultMoveInLabel, isFoodVendor, vendorCategoryLabel } from "@/lib/vendors";
 import { DashboardHeading, DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
-import { ProgressBarCard, QuickActionsCard } from "@/components/dashboard/overview/OverviewWidgets";
+import { ProgressBarCard } from "@/components/dashboard/overview/OverviewWidgets";
 import { Badge, StatCard, buttonClasses } from "@/components/ui";
 
 export const metadata = {
@@ -66,32 +66,15 @@ export default async function VendorOverviewPage() {
       cta: "Open compliance",
     },
     {
-      title: "Product list approved",
-      detail: listApproved
-        ? `${products?.products.filter((x) => x.status === "APPROVED").length ?? ""} product(s) approved by the organisers.`.trim()
-        : listStatus === "SUBMITTED"
-          ? "Sent. The organisers are reviewing what you will sell."
-          : listStatus === "CHANGES_REQUESTED"
-            ? `The organisers asked for changes${products?.reviewNote ? `: ${products.reviewNote}` : "."}`
-            : listStatus === "REJECTED"
-              ? "Not approved. Change the list and send it again, or message the expo desk."
-              : "List what you will sell and send it for review.",
-      state: listApproved ? "done" : listStatus === "REJECTED" ? "blocked" : "todo",
-      href: listApproved ? undefined : "/dashboard/vendor/products",
-      cta: "Open My products",
-    },
-    {
       title: "Stall booked",
       detail: stall
         ? `Stall ${stall.stallNumber} in ${stall.expoZone}.`
-        : status === "approved" && listApproved
-          ? "Pick a released stall and pay online to lock it."
-          : status === "approved"
-            ? "Opens once your product list is approved."
-            : "Opens once you are approved.",
-      state: stall ? "done" : status === "approved" && listApproved ? "todo" : "skip",
-      href: stall ? "/dashboard/vendor/stall" : status === "approved" && listApproved ? "/dashboard/vendor/stalls" : undefined,
-      cta: stall ? "View my stall" : "Book a stall",
+        : status === "approved"
+          ? "Pick a released stall, select your products, and submit interest."
+          : "Opens once you are approved.",
+      state: stall ? "done" : status === "approved" ? "todo" : "skip",
+      href: stall ? "/dashboard/vendor/stall" : status === "approved" ? "/dashboard/vendor/stalls" : undefined,
+      cta: stall ? "View my stall" : "Browse stalls",
     },
     {
       title: "Move-in & setup",
@@ -136,11 +119,6 @@ export default async function VendorOverviewPage() {
           Open Messages to read and reply.
         </Link>
       ) : null}
-      {!listApproved && listStatus !== "SUBMITTED" ? (
-        <Link href="/dashboard/vendor/products" className="block rounded-card border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 hover:bg-amber-100">
-          <strong>Product list: {PRODUCT_LIST_STATUS_LABEL[listStatus] ?? listStatus}.</strong> The organisers approve what you will sell before you can pay for a stall.
-        </Link>
-      ) : null}
 
       {refundDue > 0 ? (
         <Link href="/dashboard/vendor/payments" className="block rounded-card border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 hover:bg-amber-100">
@@ -169,20 +147,10 @@ export default async function VendorOverviewPage() {
         value={steps.filter((s) => s.state === "done" || s.state === "skip").length}
         max={Math.max(1, steps.length)}
         color="#137a45"
-        subtitle="Complete approval, compliance, your product list & stall booking before move-in"
+        subtitle="Complete approval, compliance & stall booking before move-in"
       />
 
-      <QuickActionsCard
-        actions={[
-          { label: "My Products", description: "List what you will sell & send it for review", href: "/dashboard/vendor/products" },
-          { label: "Book a Stall", description: "Browse released stalls & pay online", href: "/dashboard/vendor/stalls" },
-          { label: "My Stall & Move-In", description: "View assigned booth & schedule", href: "/dashboard/vendor/stall" },
-          { label: "Food-Safety Compliance", description: "Manage FSSAI details & document", href: "/dashboard/vendor/compliance" },
-          { label: "Payments & Receipts", description: "Track stall payments & refunds", href: "/dashboard/vendor/payments" },
-        ]}
-      />
-
-      <SectionCard title="Your expo checklist" description="Each step opens its own page from the sidebar.">
+      <SectionCard title="Your expo checklist" description="Each step opens its own dedicated page from the sidebar.">
         <ol className="space-y-3">
           {steps.map((s, i) => {
             const Icon = STEP_ICON[s.state];

@@ -19,9 +19,11 @@ import { Newsletter } from "@/components/home/Newsletter";
 import { Partners } from "@/components/home/Partners";
 import { RaceCategories } from "@/components/home/RaceCategories";
 import { WhyRajgir } from "@/components/home/WhyRajgir";
+import { RouteMapSection } from "@/components/raceRoute/RouteMapSection";
 import { PackageCard } from "@/components/tourism/PackageCard";
 import type { ApiTourismPackage } from "@/lib/api";
 import type { RaceCategoryView } from "@/lib/raceCategory";
+import type { ApiRaceRoute } from "@/lib/raceRoute";
 
 /**
  * Real-site homepage (client part). app/(site)/page.tsx loads the race categories on the server and
@@ -34,10 +36,13 @@ export function HomePage({
   categories,
   categoriesAvailable,
   tourismPackages = [],
+  routes = [],
 }: {
   categories: RaceCategoryView[];
   categoriesAvailable: boolean;
   tourismPackages?: ApiTourismPackage[];
+  /** Course maps of the open races (GET /events/routes); races without one show their fallback image. */
+  routes?: ApiRaceRoute[];
 }) {
   const isPreview = usePreviewMode();
 
@@ -55,7 +60,8 @@ export function HomePage({
         <HeroBento categories={categories} />
         <FactsMarquee />
 
-        <RaceCategories categories={categories} available={categoriesAvailable} />
+        <RaceCategories categories={categories} available={categoriesAvailable} routes={routes} />
+        <RouteMapSection categories={categories} routes={routes} />
         <RolesHub categories={categories} />
         <HowItWorks />
         <PlatformFeatures />
