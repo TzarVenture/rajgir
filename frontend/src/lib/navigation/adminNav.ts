@@ -20,13 +20,16 @@ const group =
 export const ADMIN_NAV: DashNavItem[] = [
   ...group("Overview")([
     ["dashboard", "Dashboard", "overview", "Key figures, quick actions, charts and everything needing attention."],
-    ["revenue", "Revenue", "banknote", "Captured revenue, refunds and trends by month, week or day; by source, method and race category."],
-    ["analytics", "Analytics", "chart", "Payment statistics (mean, median, mode, spread), volume trends and the registration mix."],
     ["live-race", "Live Race", "radio", "Live race control: timing, incidents and alerts."],
     // Retired from sidebar (kept accessible so existing links/bookmarks never 404).
     ["approvals", "Approvals", "check", "Combined applications and appeals inbox.", true],
     ["todays-registrations", "Today's Registrations", "registration", "Registrations received today with category and payment status.", true],
     ["check-ins", "Check-ins", "check", "Kit collection and race-day check-ins.", true],
+  ]),
+  ...group("Finance")([
+    ["payments", "Payments", "payment", "Payments ledger: every transaction, manual entries and refund status."],
+    ["revenue", "Revenue", "banknote", "Captured revenue, refunds and trends by month, week or day; by source, method and race category."],
+    ["analytics", "Analytics", "chart", "Payment statistics (mean, median, mode, spread), volume trends and the registration mix."],
   ]),
   // One inbox for every request that waits on the organisers, each labelled with the portal it came from.
   ...group("Appeals")([
@@ -76,9 +79,8 @@ export const ADMIN_NAV: DashNavItem[] = [
     ["sponsor-deals", "Deals & Messages", "messages", "One page per sponsor: messages, versioned terms, payment requests and the deliverables checklist."],
     ["sponsor-payments", "Sponsor Payments", "wallet", "Every amount released to sponsors: paid, waiting, overdue and refunds due."],
   ]),
-  ...group("Partners & Commerce")([
-    ["vendors", "Vendors", "store", "Approve vendors, check FSSAI compliance and allocate stalls."],
-    ["payments", "Payments", "payment", "Payments ledger: every transaction, manual entries and refund status."],
+  ...group("Vendors")([
+    ["vendors", "Vendors", "store", "Approve vendors, review stall interests, check compliance and manage stalls."],
     // Retired from sidebar (kept accessible so existing links never 404).
     ["partners", "Partners & Groups", "handshake", "All sponsor, vendor, hotel, tourism, school and corporate applications.", true],
     ["expo-stalls", "Expo Stalls", "boxes", "Release stall numbers, set prices and categories, and see who booked each stall.", true],

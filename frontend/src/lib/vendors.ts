@@ -116,3 +116,66 @@ export function priceRangeLabel(min: number | null | undefined, max: number | nu
   if (min == null || max == null || min === max) return `₹${(min ?? max)!.toLocaleString("en-IN")}`;
   return `₹${min.toLocaleString("en-IN")}–${max.toLocaleString("en-IN")}`;
 }
+
+export const STALL_PAYMENT_WINDOW_HOURS = 12;
+export const DEFAULT_MAX_STALL_LIMIT = 2;
+
+export const STALL_INTEREST_STATUS_LABEL: Record<string, string> = {
+  PENDING: "Interest sent — pending review",
+  APPROVED: "Approved — pay within 12 hrs",
+  CONFIRMED: "Confirmed",
+  REJECTED: "Not approved",
+  WITHDRAWN: "Withdrawn",
+  SOLD_TO_OTHER: "Sold to another vendor",
+  EXPIRED: "Payment window expired",
+  CANCELLED: "Cancelled (no refund)",
+};
+
+export const STALL_INTEREST_STATUS_TONE: Record<string, "neutral" | "info" | "success" | "warning" | "error"> = {
+  PENDING: "info",
+  APPROVED: "warning",
+  CONFIRMED: "success",
+  REJECTED: "error",
+  WITHDRAWN: "neutral",
+  SOLD_TO_OTHER: "neutral",
+  EXPIRED: "error",
+  CANCELLED: "error",
+};
+
+export const DOC_REQUEST_STATUS_LABEL: Record<string, string> = {
+  REQUESTED: "Upload requested",
+  UPLOADED: "Uploaded — pending review",
+  VERIFIED: "Verified",
+  REJECTED: "Needs re-upload",
+};
+
+export const DOC_REQUEST_STATUS_TONE: Record<string, "neutral" | "info" | "success" | "warning" | "error"> = {
+  REQUESTED: "warning",
+  UPLOADED: "info",
+  VERIFIED: "success",
+  REJECTED: "error",
+};
+
+export const APPEAL_STATUS_LABEL: Record<string, string> = {
+  PENDING: "Pending review",
+  APPROVED: "Approved",
+  REJECTED: "Not approved",
+};
+
+export const APPEAL_STATUS_TONE: Record<string, "neutral" | "info" | "success" | "warning" | "error"> = {
+  PENDING: "warning",
+  APPROVED: "success",
+  REJECTED: "error",
+};
+
+export function formatCountdown(isoExpiresAt: string | null | undefined, nowMs: number): string {
+  if (!isoExpiresAt) return "";
+  const diff = new Date(isoExpiresAt).getTime() - nowMs;
+  if (diff <= 0) return "Expired";
+  const totalSec = Math.floor(diff / 1000);
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(hrs)}h ${pad(mins)}m ${pad(secs)}s`;
+}

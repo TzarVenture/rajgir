@@ -999,9 +999,24 @@ export class AdminService {
         orderBy: { submittedAt: 'desc' },
         include: {
           user: { select: { ...IDENTITY_SELECT, status: true } },
-          expoStall: { select: { id: true, stallNumber: true, expoZone: true, stallSize: true, fee: true, moveInSlot: true } },
+          expoStalls: {
+            select: {
+              id: true,
+              stallNumber: true,
+              expoZone: true,
+              stallSize: true,
+              fee: true,
+              powerFee: true,
+              moveInSlot: true,
+              raceCategoryId: true,
+              raceCategory: { select: { id: true, distance: true, title: true } },
+            },
+          },
           stallOrders: { where: { status: { in: ['PAID', 'REFUND_DUE'] } }, select: { id: true, status: true, amountPaise: true } },
           products: { select: { status: true } },
+          stallInterests: { where: { status: { in: ['PENDING', 'APPROVED'] } }, select: { id: true, stallId: true, status: true } },
+          stallAppeals: { where: { status: 'PENDING' }, select: { id: true } },
+          documentRequests: { where: { status: { in: ['REQUESTED', 'UPLOADED'] } }, select: { id: true, status: true } },
         },
       }),
       this.prisma.tourismProfile.findMany({ orderBy: { submittedAt: 'desc' }, include: { user: { select: IDENTITY_SELECT }, _count: { select: { documents: true } } } }),
@@ -1014,10 +1029,15 @@ export class AdminService {
       schools: schools.map((s) => ({ ...s, contact: identityOf(s.user) })),
       sponsors: sponsors.map((s) => ({ ...s, contact: identityOf(s.user) })),
       // The private document key never leaves the API; admins download the certificate through admin/vendors/:id/fssai-document.
-      vendors: vendors.map(({ fssaiDocKey, stallOrders, products, ...v }) => ({
+      vendors: vendors.map(({ fssaiDocKey, stallOrders, products, expoStalls, stallInterests, stallAppeals, documentRequests, ...v }) => ({
         ...v,
+        expoStall: expoStalls[0] ?? null,
+        expoStalls,
         productCount: products?.length ?? 0,
         productsApproved: products?.filter((p) => p.status === 'APPROVED').length ?? 0,
+        activeInterests: stallInterests?.length ?? 0,
+        pendingAppeals: stallAppeals?.length ?? 0,
+        pendingDocs: documentRequests?.length ?? 0,
         unreadMessages: vendorUnread.get(v.id) ?? 0,
         hasFssaiDocument: Boolean(fssaiDocKey),
         accountStatus: v.user.status,
@@ -1082,7 +1102,7 @@ export class AdminService {
         const rec = await tx.sponsorProfile.update({ where: { id }, data: { status: profileStatus, decisionNote: text } });
         userId = rec.userId;
       } else if (type === 'vendor') {
-        const before = await tx.vendorProfile.findUnique({ where: { id }, select: { status: true, expoStall: { select: { id: true } } } });
+        const before = await tx.vendorProfile.findUnique({ where: { id }, select: { status: true, expoStalls: { select: { id: true } } } });
         wasRejected = before?.status === 'rejected';
         if (decision === 'reject') {
           // A rejected vendor cannot keep a stall: it goes back on sale and any payment is flagged for refund.
@@ -1090,7 +1110,7 @@ export class AdminService {
           vendorRelease = released;
         }
         // Approving a vendor who still holds a stall keeps them "stall_allocated", not plain "approved".
-        const nextStatus = decision === 'approve' && before?.expoStall ? 'stall_allocated' : profileStatus;
+        const nextStatus = decision === 'approve' && (before?.expoStalls.length ?? 0) > 0 ? 'stall_allocated' : profileStatus;
         const rec = await tx.vendorProfile.update({ where: { id }, data: { status: nextStatus } });
         userId = rec.userId;
       } else if (type === 'tourism') {
@@ -1190,7 +1210,14 @@ export class AdminService {
       include: { _count: { select: { registrations: true } } },
     });
     // Staff see how many registrations use each category (a category in use cannot be deleted).
-    return rows.map(({ _count, ...c }) => ({ ...c, registrationsCount: _count.registrations }));
+    // The route path itself is heavy and only the route editor needs it (GET admin/events/:id/route); the list says
+    // whether a route exists so staff can see which races still show the fallback image.
+    return rows.map(({ _count, routePath, routePoints, ...c }) => ({
+      ...c,
+      registrationsCount: _count.registrations,
+      hasRoute: Array.isArray(routePath) && routePath.length >= 2,
+      routePointCount: Array.isArray(routePoints) ? routePoints.length : 0,
+    }));
   }
 
   /**
@@ -1204,7 +1231,7 @@ export class AdminService {
     return all
       .filter((ev) => ev.isActive)
       .sort((a, b) => parseFloat(b.distance) - parseFloat(a.distance) || b.fee - a.fee)
-      .map(({ registrationsCount, createdAt: _c, updatedAt: _u, mapsLink: _m, checkInRadiusM: _r, ...c }) => ({
+      .map(({ registrationsCount, createdAt: _c, updatedAt: _u, mapsLink: _m, checkInRadiusM: _r, routeFileName: _rf, routePointCount: _rp, ...c }) => ({
         ...c,
         // Where the race starts, with a Google Maps directions link (null until staff set it).
         location: publicLocation(c),

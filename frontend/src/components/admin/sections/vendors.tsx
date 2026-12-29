@@ -553,6 +553,7 @@ function EditStallModal({ stall, onClose }: { stall: ApiExpoStall; onClose: () =
   const [powerFee, setPowerFee] = useState(String(stall.powerFee ?? 0));
   const [moveIn, setMoveIn] = useState(stall.moveInSlot ?? "");
   const [notes, setNotes] = useState(stall.notes ?? "");
+  const [mapsLink, setMapsLink] = useState(stall.mapsLink ?? "");
   const [error, setError] = useState("");
 
   const submit = (e: React.FormEvent) => {
@@ -563,7 +564,7 @@ function EditStallModal({ stall, onClose }: { stall: ApiExpoStall; onClose: () =
     if (!booked && hasPower && (!Number.isFinite(powerNum) || powerNum < 0)) return setError("Enter a power charge of ₹0 or more.");
     setError("");
     const payload = booked
-      ? { moveInSlot: moveIn.trim() || null, notes: notes.trim() || null, version: stall.updatedAt }
+      ? { moveInSlot: moveIn.trim() || null, notes: notes.trim() || null, mapsLink: mapsLink.trim() || null, version: stall.updatedAt }
       : {
           stallNumber: num.trim(),
           expoZone: zone.trim(),
@@ -573,6 +574,7 @@ function EditStallModal({ stall, onClose }: { stall: ApiExpoStall; onClose: () =
           powerFee: hasPower ? powerNum : null,
           moveInSlot: moveIn.trim() || null,
           notes: notes.trim() || null,
+          mapsLink: mapsLink.trim() || null,
           version: stall.updatedAt,
         };
     run(() => updateExpoStallAction(stall.id, payload), `Stall ${stall.stallNumber} saved.`, onClose);
@@ -633,6 +635,9 @@ function EditStallModal({ stall, onClose }: { stall: ApiExpoStall; onClose: () =
         <Field htmlFor="es-notes" label="What the stall includes">
           <Textarea id="es-notes" rows={2} maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
+        <Field htmlFor="es-maps" label="GPS / Google Maps link (optional)" hint="Paste a Google Maps link or lat, lng coordinates so vendors can navigate to this stall.">
+          <TextInput id="es-maps" value={mapsLink} maxLength={2000} onChange={(e) => setMapsLink(e.target.value)} placeholder="https://maps.app.goo.gl/... or 25.0258, 85.4211" />
+        </Field>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" size="sm" onClick={onClose}>
             Cancel
@@ -657,6 +662,7 @@ function ReleaseStallsModal({ onClose }: { onClose: () => void }) {
   const [powerFee, setPowerFee] = useState("0");
   const [moveIn, setMoveIn] = useState(defaultMoveInLabel());
   const [notes, setNotes] = useState("");
+  const [mapsLink, setMapsLink] = useState("");
   const [error, setError] = useState("");
 
   const parsed = numbers.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
@@ -679,6 +685,7 @@ function ReleaseStallsModal({ onClose }: { onClose: () => void }) {
           powerFee: hasPower ? Math.max(0, Math.round(Number(powerFee)) || 0) : null,
           moveInSlot: moveIn.trim() || null,
           notes: notes.trim() || null,
+          mapsLink: mapsLink.trim() || null,
         }),
       `Released ${parsed.length} stall number(s). Approved vendors without a stall have been notified.`,
       onClose,
@@ -732,6 +739,9 @@ function ReleaseStallsModal({ onClose }: { onClose: () => void }) {
         </Field>
         <Field htmlFor="rs-notes" label="What the stall includes (optional)">
           <Textarea id="rs-notes" rows={2} maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="1 table, 2 chairs, fascia board, 220V socket." />
+        </Field>
+        <Field htmlFor="rs-maps" label="GPS / Google Maps link (optional)" hint="Paste a Google Maps link or lat, lng coordinates so vendors can locate these stalls.">
+          <TextInput id="rs-maps" value={mapsLink} maxLength={2000} onChange={(e) => setMapsLink(e.target.value)} placeholder="https://maps.app.goo.gl/... or 25.0258, 85.4211" />
         </Field>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" size="sm" onClick={onClose}>

@@ -16,36 +16,51 @@ export function stallMirror(stall: { stallNumber: string; expoZone: string; move
 export const CLEARED_STALL_MIRROR = { stallNumber: null, expoZone: null, moveInSlot: null, allocatedAt: null } as const;
 
 /**
- * Takes a vendor's stall back (reject, account delete, admin "unassign"): the stall becomes AVAILABLE again and,
+ * Takes a vendor's stall(s) back (reject, account delete, admin "unassign"): the stalls become AVAILABLE again and,
  * when refundReason is given, every PAID order of that vendor is flagged REFUND_DUE so finance sees it.
  * Must run inside the caller's transaction.
  */
 export async function releaseVendorStall(
   tx: Prisma.TransactionClient,
   vendorId: string,
-  options: { refundReason?: string; nextVendorStatus?: string } = {},
+  options: { refundReason?: string; nextVendorStatus?: string; stallId?: string } = {},
 ): Promise<{ stallNumber: string | null; refundsFlagged: number }> {
-  const stall = await tx.expoStall.findUnique({ where: { vendorId }, select: { id: true, stallNumber: true } });
-  if (stall) {
+  const stalls = await tx.expoStall.findMany({
+    where: { vendorId, ...(options.stallId ? { id: options.stallId } : {}) },
+    select: { id: true, stallNumber: true },
+  });
+  for (const s of stalls) {
     await tx.expoStall.update({
-      where: { id: stall.id },
-      data: { status: 'AVAILABLE', vendorId: null, allocatedAt: null, heldByVendorId: null, heldUntil: null },
+      where: { id: s.id },
+      data: { status: 'AVAILABLE', vendorId: null, allocatedAt: null, heldByVendorId: null, heldUntil: null, holdKind: null },
     });
   }
-  await tx.vendorProfile.updateMany({
-    where: { id: vendorId },
-    data: { ...CLEARED_STALL_MIRROR, ...(options.nextVendorStatus ? { status: options.nextVendorStatus } : {}) },
-  });
+  const remaining = await tx.expoStall.findFirst({ where: { vendorId }, orderBy: { allocatedAt: 'desc' } });
+  if (remaining) {
+    await tx.vendorProfile.updateMany({
+      where: { id: vendorId },
+      data: stallMirror(remaining, remaining.allocatedAt ?? new Date()),
+    });
+  } else {
+    await tx.vendorProfile.updateMany({
+      where: { id: vendorId },
+      data: { ...CLEARED_STALL_MIRROR, ...(options.nextVendorStatus ? { status: options.nextVendorStatus } : {}) },
+    });
+  }
 
   let refundsFlagged = 0;
   if (options.refundReason) {
     const res = await tx.vendorStallOrder.updateMany({
-      where: { vendorId, status: STALL_ORDER_STATUS.PAID },
+      where: {
+        vendorId,
+        status: STALL_ORDER_STATUS.PAID,
+        ...(options.stallId ? { stallId: options.stallId } : {}),
+      },
       data: { status: STALL_ORDER_STATUS.REFUND_DUE, failureReason: options.refundReason.slice(0, 300) },
     });
     refundsFlagged = res.count;
   }
-  return { stallNumber: stall?.stallNumber ?? null, refundsFlagged };
+  return { stallNumber: stalls.map((s) => s.stallNumber).join(', ') || null, refundsFlagged };
 }
 
 /** Detects the certificate's real type from its bytes (PDF, JPEG or PNG only). */

@@ -1,43 +1,56 @@
 import type { Metadata } from "next";
 import { LuCreditCard } from "react-icons/lu";
 import { DashboardHeading } from "@/components/dashboard/DashboardParts";
-import { PortalMyPayments } from "@/components/tourism/PortalMyPayments";
+import { AllPortalPayments } from "@/components/payments/AllPortalPayments";
 import { EmptyState, LinkButton, Notice } from "@/components/ui";
 import { api } from "@/lib/api";
 import { authContext, requireUser } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
-  title: "My Payments | Rajgir Marathon 2027",
-  description: "Pending payments, completed payments, refunds and cancelled tourism bookings.",
+  title: "Payments | Rajgir Marathon 2027",
+  description: "All pending payments, completed payments, refunds, and cancelled transactions.",
 };
 
-/** Pure payment ledger for any signed-in user's tourism bookings. */
+/** Unified payment ledger for the signed-in user: tourism bookings, expo stall payments, and sponsorship payments. */
 export default async function DashboardPaymentsPage() {
-  await requireUser("/dashboard/payments");
+  const user = await requireUser("/dashboard/payments");
   const ctx = await authContext();
-  const res = ctx ? await api.tourism.myBookings(ctx) : null;
-  const bookings = res?.success && res.data ? res.data : [];
+
+  const [tourismRes, vendorRes, sponsorRes] = await Promise.all([
+    ctx ? api.tourism.myBookings(ctx) : Promise.resolve(null),
+    ctx && user.role === "VENDOR" ? api.partners.vendorOrders(ctx) : Promise.resolve(null),
+    ctx && user.role === "SPONSOR" ? api.partners.sponsorPayments(ctx) : Promise.resolve(null),
+  ]);
+
+  const tourismBookings = tourismRes?.success && tourismRes.data ? tourismRes.data : [];
+  const vendorOrders = vendorRes?.success && vendorRes.data ? vendorRes.data : [];
+  const sponsorPayments = sponsorRes?.success && sponsorRes.data ? sponsorRes.data : null;
+  const hasAny = tourismBookings.length > 0 || vendorOrders.length > 0 || (sponsorPayments?.payments?.length ?? 0) > 0;
 
   return (
     <div className="space-y-6">
       <DashboardHeading
         title="Payments"
-        subtitle="All tourism payments that need to be paid, completed payments, refunds, and cancelled unpaid bookings."
+        subtitle="All your payments in one place — tourism bookings, expo stalls, and sponsorships, with status and type filters."
       />
 
-      {!res?.success ? (
+      {!tourismRes?.success && !hasAny ? (
         <Notice tone="warning" title="Your payments could not be loaded">
-          {res?.error ?? "Please refresh the page in a moment."}
+          {tourismRes?.error ?? "Please refresh the page in a moment."}
         </Notice>
-      ) : bookings.length === 0 ? (
+      ) : !hasAny ? (
         <EmptyState
           icon={LuCreditCard}
           title="No payments yet"
-          description="Once a tourism partner accepts your booking request, it appears here ready to pay."
+          description="Any pending or completed payments for bookings, stalls, or sponsorships will appear here."
           action={<LinkButton href="/tourism">Browse Tourism</LinkButton>}
         />
       ) : (
-        <PortalMyPayments bookings={bookings} />
+        <AllPortalPayments
+          tourismBookings={tourismBookings}
+          vendorOrders={vendorOrders}
+          sponsorPayments={sponsorPayments}
+        />
       )}
     </div>
   );

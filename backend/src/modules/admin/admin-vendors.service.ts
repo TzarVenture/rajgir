@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
+import { Role } from '@prisma/client';
 import { Prisma } from '@prisma/client';
+import { ChatGateway } from '../chat/chat.gateway';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { StorageService } from '../storage/storage.service';
@@ -18,6 +20,7 @@ import {
   VendorComplianceDto,
 } from './dto/admin-vendors.dto';
 import { logVendorEvent } from '../registrations/vendor-ops.service';
+import { resolveMapsLink } from '../race-day/maps-link';
 
 const VENDOR_SUMMARY = { id: true, businessName: true, stallCategory: true, categoryOther: true, user: { select: IDENTITY_SELECT } } as const;
 
@@ -32,10 +35,36 @@ export class AdminVendorsService {
     private readonly admin: AdminService,
     private readonly storage: StorageService,
     @Optional() private readonly notifications?: NotificationsService,
+    @Optional() private readonly chatGateway?: ChatGateway,
   ) {}
+
+  private async emitVendorLive(vendorIds: string[], userIds: string[] = []) {
+    try {
+      for (const uid of new Set(userIds)) this.chatGateway?.notifyUser(uid, 'vendor:update', { vendorId: vendorIds[0] });
+      const admins = await this.prisma.user.findMany({ where: { role: Role.SUPER_ADMIN }, select: { id: true } });
+      for (const a of admins) this.chatGateway?.notifyUser(a.id, 'vendor:update', { vendorId: vendorIds[0] });
+    } catch {
+      /* best-effort live socket emit */
+    }
+  }
 
   private activeHold(stall: { heldUntil: Date | null }) {
     return !!stall.heldUntil && stall.heldUntil > new Date();
+  }
+
+  private async resolveStallCoords(dto: { mapsLink?: string | null; latitude?: number | null; longitude?: number | null }) {
+    const link = dto.mapsLink === undefined ? undefined : dto.mapsLink?.trim() || null;
+    if (dto.latitude != null && dto.longitude != null) {
+      return { mapsLink: link, latitude: dto.latitude, longitude: dto.longitude };
+    }
+    if (!link) return { mapsLink: link, latitude: link === null ? null : undefined, longitude: link === null ? null : undefined };
+    try {
+      const point = await resolveMapsLink(link);
+      return { mapsLink: link, latitude: point.latitude, longitude: point.longitude };
+    } catch {
+      // Keep the raw link even if coordinate resolution fails (e.g., short link offline) so vendors can still click it.
+      return { mapsLink: link, latitude: null, longitude: null };
+    }
   }
 
   // ---------------------------------------------------------------- allocation
@@ -51,9 +80,10 @@ export class AdminVendorsService {
     const adminNotes = dto.adminNotes?.trim() || null;
 
     const result = await this.prisma.$transaction(async (tx) => {
-      const vendor = await tx.vendorProfile.findUnique({ where: { id: vendorId }, include: { expoStall: true } });
+      const vendor = await tx.vendorProfile.findUnique({ where: { id: vendorId }, include: { expoStalls: true } });
       if (!vendor) throw new NotFoundException('Vendor not found');
       if (vendor.status === 'rejected') throw new BadRequestException('Re-approve this vendor before allocating a stall.');
+      if (vendor.status === 'pending') throw new BadRequestException('Approve this vendor profile before allocating a stall.');
 
       let stall = await tx.expoStall.findUnique({ where: { stallNumber } });
       if (stall && stall.vendorId && stall.vendorId !== vendor.id) {
@@ -95,7 +125,7 @@ export class AdminVendorsService {
         });
       }
 
-      const previous = vendor.expoStall && vendor.expoStall.id !== stall.id ? vendor.expoStall : null;
+      const previous = vendor.expoStalls.length === 1 && vendor.expoStalls[0].id !== stall.id ? vendor.expoStalls[0] : null;
       if (previous) {
         await tx.expoStall.update({
           where: { id: previous.id },
@@ -112,9 +142,30 @@ export class AdminVendorsService {
         where: { id: vendor.id },
         data: { ...stallMirror(stall, now), adminNotes: adminNotes ?? vendor.adminNotes, moveInSlot: moveInSlot ?? stall.moveInSlot },
       });
-      // Allocating also approves a pending account (rejected vendors were refused above).
-      await tx.user.updateMany({ where: { id: vendor.userId, status: 'PENDING_APPROVAL' }, data: { status: 'ACTIVE' } });
-      return { vendor: updated, stall, previous: previous?.stallNumber ?? null };
+
+      // Mark this vendor's active interest on this stall as CONFIRMED (if any).
+      await tx.expoStallInterest.updateMany({
+        where: { stallId: stall.id, vendorId: vendor.id, status: { in: ['PENDING', 'APPROVED'] } },
+        data: { status: 'CONFIRMED', confirmedAt: now },
+      });
+
+      // Close all other vendors' open/approved interests on this stall as SOLD_TO_OTHER and log history.
+      const others = await tx.expoStallInterest.findMany({
+        where: { stallId: stall.id, vendorId: { not: vendor.id }, status: { in: ['PENDING', 'APPROVED'] } },
+        include: { vendor: { select: { id: true, userId: true } } },
+      });
+      if (others.length > 0) {
+        await tx.expoStallInterest.updateMany({
+          where: { id: { in: others.map((o) => o.id) } },
+          data: { status: 'SOLD_TO_OTHER', decidedAt: now },
+        });
+        for (const o of others) {
+          await logVendorEvent(tx, o.vendorId, `Stall ${stall.stallNumber} was assigned to another vendor. You can apply for another available stall.`);
+        }
+      }
+      await logVendorEvent(tx, vendor.id, `Stall ${stall.stallNumber} (${stall.expoZone}) allocated by the organisers.`);
+
+      return { vendor: updated, stall, previous: previous?.stallNumber ?? null, soldOutUserIds: Array.from(new Set(others.map((o) => o.vendor.userId))) };
     });
 
     await this.admin.recordAuditLog(
@@ -131,6 +182,16 @@ export class AdminVendorsService {
       message: `${result.vendor.businessName} has stall ${result.stall.stallNumber} in ${result.stall.expoZone}${result.vendor.moveInSlot ? ` — move-in: ${result.vendor.moveInSlot}` : ''}.`,
       href: '/dashboard/vendor/stall',
     });
+    if (result.soldOutUserIds.length > 0) {
+      await this.notifications?.notifyUsers({
+        userIds: result.soldOutUserIds,
+        category: 'APPROVAL',
+        title: `Stall ${result.stall.stallNumber} has been sold`,
+        message: `Stall ${result.stall.stallNumber} is no longer available. Please apply for another stall.`,
+        href: '/dashboard/vendor/stalls',
+      });
+    }
+    void this.emitVendorLive([vendorId], [result.vendor.userId, ...result.soldOutUserIds]);
     return { success: true, vendor: result.vendor, stall: result.stall };
   }
 
@@ -142,12 +203,25 @@ export class AdminVendorsService {
     const vendor = stall.vendor;
     const reason = dto.reason?.trim();
 
-    const released = await this.prisma.$transaction((tx) =>
-      releaseVendorStall(tx, vendor.id, {
+    const now = new Date();
+    const released = await this.prisma.$transaction(async (tx) => {
+      const r = await releaseVendorStall(tx, vendor.id, {
+        stallId,
         refundReason: dto.refund ? `Stall ${stall.stallNumber} cancelled by the organisers${reason ? `: ${reason}` : ''}.` : undefined,
         nextVendorStatus: vendor.status === 'rejected' ? undefined : 'approved',
-      }),
-    );
+      });
+      // Unlock products tied to this unassigned stall by closing the CONFIRMED interest.
+      await tx.expoStallInterest.updateMany({
+        where: { stallId, vendorId: vendor.id, status: 'CONFIRMED' },
+        data: { status: 'CANCELLED', cancelledAt: now, cancelReason: reason ?? 'Unassigned by the organisers.' },
+      });
+      await logVendorEvent(
+        tx,
+        vendor.id,
+        `Stall ${stall.stallNumber} was unassigned by the organisers${reason ? `: ${reason}` : '.'} Products attached to it are now unlocked.`,
+      );
+      return r;
+    });
 
     await this.admin.recordAuditLog(
       actor,
@@ -163,6 +237,7 @@ export class AdminVendorsService {
       message: `The organisers withdrew stall ${stall.stallNumber}${reason ? `: ${reason}` : '.'}${released.refundsFlagged ? ' Your stall fee will be refunded.' : ' You can book another released stall.'}`,
       href: released.refundsFlagged ? '/dashboard/vendor/payments' : '/dashboard/vendor/stalls',
     });
+    void this.emitVendorLive([vendor.id], [vendor.userId]);
     return { success: true, ...released };
   }
 
@@ -171,7 +246,11 @@ export class AdminVendorsService {
   async listExpoStalls() {
     const stalls = await this.prisma.expoStall.findMany({
       orderBy: [{ status: 'asc' }, { stallNumber: 'asc' }],
-      include: { vendor: { select: VENDOR_SUMMARY } },
+      include: {
+        vendor: { select: VENDOR_SUMMARY },
+        raceCategory: { select: { id: true, distance: true, title: true } },
+        interests: { where: { status: { in: ['PENDING', 'APPROVED'] } }, select: { id: true, status: true, vendorId: true } },
+      },
     });
     const now = new Date();
     const live = (s: { vendorId: string | null; heldUntil: Date | null }) => !s.vendorId && !!s.heldUntil && s.heldUntil > now;
@@ -188,6 +267,8 @@ export class AdminVendorsService {
         inCheckout: held && kind === STALL_HOLD_KIND.CHECKOUT,
         holdState: kind,
         heldBy: held ? holders.find((h) => h.id === s.heldByVendorId) ?? null : null,
+        pendingInterestCount: s.interests.filter((i) => i.status === 'PENDING').length,
+        hasApprovedInterest: s.interests.some((i) => i.status === 'APPROVED'),
       };
     });
   }
@@ -205,19 +286,25 @@ export class AdminVendorsService {
       throw new ConflictException('This stall was changed by someone else after you opened it. Reload to see the latest version.');
     }
 
+    const coords = await this.resolveStallCoords(dto);
     const next = {
       stallNumber: dto.stallNumber !== undefined ? dto.stallNumber.trim() : stall.stallNumber,
       expoZone: dto.expoZone !== undefined ? dto.expoZone.trim() : stall.expoZone,
       stallSize: dto.stallSize ?? stall.stallSize,
       allowedCategory: dto.allowedCategory !== undefined ? dto.allowedCategory?.trim() || null : stall.allowedCategory,
+      raceCategoryId: dto.raceCategoryId !== undefined ? dto.raceCategoryId || null : stall.raceCategoryId,
       fee: dto.fee ?? stall.fee,
+      gstNote: dto.gstNote !== undefined ? dto.gstNote?.trim() || null : stall.gstNote,
       powerFee: dto.powerFee !== undefined ? dto.powerFee : stall.powerFee,
       moveInSlot: dto.moveInSlot !== undefined ? dto.moveInSlot?.trim() || null : stall.moveInSlot,
       notes: dto.notes !== undefined ? dto.notes?.trim() || null : stall.notes,
+      mapsLink: coords.mapsLink !== undefined ? coords.mapsLink : stall.mapsLink,
+      latitude: coords.latitude !== undefined ? coords.latitude : stall.latitude,
+      longitude: coords.longitude !== undefined ? coords.longitude : stall.longitude,
     };
     const changed = (Object.keys(next) as Array<keyof typeof next>).filter((k) => next[k] !== stall[k]);
     if (changed.length === 0) return stall;
-    const locked = changed.filter((k) => k !== 'moveInSlot' && k !== 'notes');
+    const locked = changed.filter((k) => k !== 'moveInSlot' && k !== 'notes' && k !== 'mapsLink' && k !== 'latitude' && k !== 'longitude');
     if (stall.vendorId && locked.length) {
       throw new ConflictException(`Stall ${stall.stallNumber} belongs to ${stall.vendor?.businessName ?? 'a vendor'}. Only the move-in time and notes can change; unassign it first to change the rest.`);
     }
@@ -281,15 +368,21 @@ export class AdminVendorsService {
     const skippedNumbers = uniqueNumbers.filter((n) => existingSet.has(n));
 
     if (toCreate.length > 0) {
+      const coords = await this.resolveStallCoords(dto);
       await this.prisma.expoStall.createMany({
         data: toCreate.map((stallNumber) => ({
           stallNumber,
           expoZone: dto.expoZone.trim(),
           stallSize: dto.stallSize,
           allowedCategory: dto.allowedCategory?.trim() || null,
+          raceCategoryId: dto.raceCategoryId || null,
           fee: dto.fee,
+          gstNote: dto.gstNote?.trim() || null,
           moveInSlot: dto.moveInSlot?.trim() || null,
           notes: dto.notes?.trim() || null,
+          mapsLink: coords.mapsLink ?? null,
+          latitude: coords.latitude ?? null,
+          longitude: coords.longitude ?? null,
           powerFee: dto.powerFee === undefined ? 0 : dto.powerFee,
           status: 'AVAILABLE',
         })),
@@ -301,8 +394,8 @@ export class AdminVendorsService {
         'EXPO_STALL',
         `Released ${toCreate.length} stall(s): ${toCreate.join(', ')} (₹${dto.fee}, ${dto.expoZone}, ${dto.stallSize}${dto.allowedCategory ? `, ${dto.allowedCategory} only` : ''})`,
       );
-      // Tell approved vendors without a stall that new stalls are on sale.
-      const waiting = await this.prisma.vendorProfile.findMany({ where: { status: 'approved', expoStall: null }, select: { userId: true } });
+      // Tell approved vendors about newly released stalls.
+      const waiting = await this.prisma.vendorProfile.findMany({ where: { status: { in: ['approved', 'stall_allocated'] } }, select: { userId: true } });
       if (waiting.length > 0) {
         await this.notifications?.notifyUsers({
           userIds: waiting.map((w) => w.userId),
@@ -325,12 +418,46 @@ export class AdminVendorsService {
     if (dto.status === 'DISABLED' && this.activeHold(stall)) {
       throw new ConflictException(`A vendor is paying for stall ${stall.stallNumber} right now. Try again in a few minutes.`);
     }
-    const updated = await this.prisma.expoStall.update({ where: { id }, data: { status: dto.status } });
+    const now = new Date();
+    let affectedUserIds: string[] = [];
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.expoStall.update({
+        where: { id },
+        data: { status: dto.status, ...(dto.status === 'DISABLED' ? { heldByVendorId: null, heldUntil: null, holdKind: null } : {}) },
+      });
+      if (dto.status === 'DISABLED') {
+        const open = await tx.expoStallInterest.findMany({
+          where: { stallId: id, status: { in: ['PENDING', 'APPROVED'] } },
+          include: { vendor: { select: { id: true, userId: true } } },
+        });
+        if (open.length > 0) {
+          await tx.expoStallInterest.updateMany({
+            where: { id: { in: open.map((o) => o.id) } },
+            data: { status: 'CANCELLED', cancelledAt: now, cancelReason: 'Stall disabled by the organisers.' },
+          });
+          for (const o of open) {
+            await logVendorEvent(tx, o.vendorId, `Stall ${stall.stallNumber} was disabled by the organisers. Your request was closed — please apply for another stall.`);
+          }
+          affectedUserIds = Array.from(new Set(open.map((o) => o.vendor.userId)));
+        }
+      }
+      return row;
+    });
     await this.admin.recordAuditLog(actor, 'UPDATE_EXPO_STALL_STATUS', 'EXPO_STALL', `Stall ${updated.stallNumber} marked ${dto.status}`, id);
+    if (affectedUserIds.length > 0) {
+      await this.notifications?.notifyUsers({
+        userIds: affectedUserIds,
+        category: 'APPROVAL',
+        title: `Stall ${updated.stallNumber} is no longer available`,
+        message: `Stall ${updated.stallNumber} was disabled by the organisers. Your open request has been closed — please apply for another stall.`,
+        href: '/dashboard/vendor/stalls',
+      });
+      void this.emitVendorLive([], affectedUserIds);
+    }
     return updated;
   }
 
-  /** Deletes a stall nobody owns or is paying for. Its past orders are kept (stall link set to null). */
+  /** Deletes a stall nobody owns or is paying for. Notifies affected vendors and preserves thread history before cascade. */
   async deleteExpoStall(id: string, actor: AdminActor) {
     const stall = await this.prisma.expoStall.findUnique({ where: { id } });
     if (!stall) throw new NotFoundException('Expo stall not found');
@@ -340,9 +467,51 @@ export class AdminVendorsService {
     if (this.activeHold(stall)) {
       throw new ConflictException(`A vendor is paying for stall ${stall.stallNumber} right now. Disable it later instead.`);
     }
-    await this.prisma.expoStall.delete({ where: { id } });
+    let affectedUserIds: string[] = [];
+    await this.prisma.$transaction(async (tx) => {
+      const open = await tx.expoStallInterest.findMany({
+        where: { stallId: id, status: { in: ['PENDING', 'APPROVED'] } },
+        include: { vendor: { select: { id: true, userId: true } } },
+      });
+      for (const o of open) {
+        await logVendorEvent(tx, o.vendorId, `Stall ${stall.stallNumber} was removed by the organisers. Your interest request has been closed.`);
+      }
+      affectedUserIds = Array.from(new Set(open.map((o) => o.vendor.userId)));
+      await tx.expoStall.delete({ where: { id } });
+    });
     await this.admin.recordAuditLog(actor, 'DELETE_EXPO_STALL', 'EXPO_STALL', `Deleted stall ${stall.stallNumber}`, id);
+    if (affectedUserIds.length > 0) {
+      await this.notifications?.notifyUsers({
+        userIds: affectedUserIds,
+        category: 'APPROVAL',
+        title: `Stall ${stall.stallNumber} removed`,
+        message: `Stall ${stall.stallNumber} was removed by the organisers. Your interest request was closed — please apply for another stall.`,
+        href: '/dashboard/vendor/stalls',
+      });
+      void this.emitVendorLive([], affectedUserIds);
+    }
     return { success: true };
+  }
+
+  /** Admin directly sets a vendor's maximum stall limit (e.g., 2 → 4 → 10) and notifies the vendor. */
+  async setVendorStallLimit(vendorId: string, maxStallLimit: number, note: string | null | undefined, actor: AdminActor) {
+    const vendor = await this.prisma.vendorProfile.findUnique({ where: { id: vendorId } });
+    if (!vendor) throw new NotFoundException('Vendor not found.');
+    const previous = vendor.maxStallLimit ?? 2;
+    const cleanNote = note?.trim() || null;
+    await this.prisma.vendorProfile.update({ where: { id: vendorId }, data: { maxStallLimit } });
+    const line = `Stall limit updated by the organisers: ${previous} → ${maxStallLimit} stalls.${cleanNote ? ` Note: ${cleanNote}` : ''}`;
+    await logVendorEvent(this.prisma, vendorId, line);
+    await this.admin.recordAuditLog(actor, 'SET_VENDOR_STALL_LIMIT', 'VENDOR', `${vendor.businessName}: ${line}`, vendorId);
+    await this.notifications?.notifyUser({
+      userId: vendor.userId,
+      category: 'APPROVAL',
+      title: `Your stall limit is now ${maxStallLimit}`,
+      message: line,
+      href: '/dashboard/vendor/stalls',
+    });
+    void this.emitVendorLive([vendorId], [vendor.userId]);
+    return { success: true, maxStallLimit };
   }
 
   // ---------------------------------------------------------------- payments & refunds

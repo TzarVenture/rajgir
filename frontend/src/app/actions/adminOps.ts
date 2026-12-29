@@ -155,6 +155,9 @@ export async function adminReleaseExpoStallsAction(payload: {
   powerFee?: number | null;
   moveInSlot?: string | null;
   notes?: string | null;
+  mapsLink?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 }): Promise<ActionResult> {
   return adminAction((ctx) => api.admin.releaseStalls(payload, ctx), "Could not release expo stalls.");
 }
