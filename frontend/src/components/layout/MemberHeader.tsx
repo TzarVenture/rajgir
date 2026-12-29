@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NAV_ICONS } from "@/lib/navigation/icons";
-import { MEMBER_HOME, MEMBER_ROUTES, PHONE_MORE_ROUTES, PHONE_PRIMARY_ROUTES, isMemberRouteActive, type MemberRoute } from "@/lib/navigation/memberNav";
+import { MEMBER_HOME, PHONE_PRIMARY_ROUTES, isMemberRouteActive, memberRoutes, phoneMoreRoutes, type MemberRoute } from "@/lib/navigation/memberNav";
 import type { HeaderUser } from "./HeaderAuth";
 import { NotificationBell } from "./NotificationBell";
 import { ProfileMenu } from "./ProfileMenu";
@@ -53,7 +53,9 @@ export default function MemberHeader({ user, hasPreviewBanner = false }: { user:
   // "More" is open only on the page where it was opened, so following one of its links closes it.
   const [moreOpenOn, setMoreOpenOn] = useState<string | null>(null);
   const moreOpen = moreOpenOn === pathname;
-  const moreActive = PHONE_MORE_ROUTES.some((r) => isMemberRouteActive(r.href, pathname));
+  const routes = memberRoutes(user.role);
+  const moreRoutes = phoneMoreRoutes(user.role);
+  const moreActive = moreRoutes.some((r) => isMemberRouteActive(r.href, pathname));
 
   useEffect(() => {
     if (!moreOpen) return;
@@ -76,7 +78,7 @@ export default function MemberHeader({ user, hasPreviewBanner = false }: { user:
 
             {/* md and up: routes inline, in the same row as the logo and profile */}
             <nav aria-label="Member" className="hidden items-center gap-0.5 md:flex lg:gap-1">
-              {MEMBER_ROUTES.map((r) => {
+              {routes.map((r) => {
                 const Icon = NAV_ICONS[r.icon];
                 const active = isMemberRouteActive(r.href, pathname);
                 return (
@@ -113,7 +115,7 @@ export default function MemberHeader({ user, hasPreviewBanner = false }: { user:
       >
         {moreOpen ? (
           <ul id="member-more" className="mx-auto grid max-w-xl grid-cols-4 gap-y-2 border-b border-[#EFE6D2] px-1 py-3">
-            {PHONE_MORE_ROUTES.map((r) => {
+            {moreRoutes.map((r) => {
               const active = isMemberRouteActive(r.href, pathname);
               return (
                 <li key={r.href} className="min-w-0">

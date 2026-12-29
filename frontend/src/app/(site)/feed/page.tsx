@@ -4,6 +4,7 @@ import FeedView from "@/components/feed/FeedView";
 import SiteFooter from "@/components/layout/SiteFooter";
 import SiteHeader from "@/components/layout/SiteHeader";
 import { Avatar } from "@/components/profile/Avatar";
+import StatusStrip from "@/components/status/StatusStrip";
 import { api, type ApiFeedFilter } from "@/lib/api";
 import { authContext, requireUser } from "@/lib/auth/session";
 import { roleLabel } from "@/lib/auth/roles";
@@ -22,7 +23,9 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
   const canPost = user.role === "INFLUENCER";
   const filter: ApiFeedFilter | undefined = tab === "saved" ? "saved" : tab === "mine" && canPost ? "mine" : undefined;
 
-  const feed = ctx ? await api.feed.list({ filter }, ctx) : null;
+  const isRunner = user.role === "RUNNER";
+  // The strip is an extra: when it cannot be loaded the feed is shown without it.
+  const [feed, statuses] = ctx ? await Promise.all([api.feed.list({ filter }, ctx), isRunner ? api.statuses.list(ctx) : null]) : [null, null];
   const error = feed?.success ? null : feedError(feed ?? {}, FEED_ERRORS.feed);
 
   const tabs = [
@@ -59,6 +62,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
             </aside>
 
             <div className="mx-auto w-full max-w-[600px]">
+              {statuses?.success && statuses.data ? <StatusStrip me={{ name: user.name, avatarUrl: user.avatarUrl }} initial={statuses.data} /> : null}
               {/* A new tab starts a new list. */}
               <FeedView
                 key={filter ?? "all"}

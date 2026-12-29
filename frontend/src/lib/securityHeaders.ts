@@ -65,8 +65,8 @@ export function contentSecurityPolicy(opts: HeaderOptions = {}): string {
       "https://*.cloudflarestream.com",
       "https://iframe.videodelivery.net",
     ],
-    // Uploaded video clips are served from the public file storage (R2).
-    "media-src": ["'self'", "https:"],
+    // Uploaded video clips are served from the file storage (R2); blob: is the preview of a video before it is shared.
+    "media-src": ["'self'", "https:", "blob:"],
     "worker-src": ["'self'", "blob:"],
   };
   return Object.entries(directives)

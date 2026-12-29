@@ -24,6 +24,8 @@ import { TourismModule } from './modules/tourism/tourism.module';
 import { RaceDayModule } from './modules/race-day/race-day.module';
 import { SponsorsModule } from './modules/sponsors/sponsors.module';
 import { FeedModule } from './modules/feed/feed.module';
+import { ConnectionsModule } from './modules/connections/connections.module';
+import { StatusesModule } from './modules/statuses/statuses.module';
 
 @Module({
   imports: [
@@ -55,6 +57,8 @@ import { FeedModule } from './modules/feed/feed.module';
     RaceDayModule,
     SponsorsModule,
     FeedModule,
+    ConnectionsModule,
+    StatusesModule,
   ],
   // Rate limit -> authentication (unless @Public) -> roles, for every route.
   providers: [...GLOBAL_GUARDS],

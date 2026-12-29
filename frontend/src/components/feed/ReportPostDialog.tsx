@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { ActionResult } from "@/app/actions/dashboard";
 import { reportPostAction } from "@/app/actions/feed";
 import { Alert, Field, Modal, primary, secondary, textarea } from "@/components/community/ui";
 import type { ApiFeedReportReason } from "@/lib/api";
@@ -13,7 +14,19 @@ export const REPORT_REASON_LABELS: Record<ApiFeedReportReason, string> = {
   other: "Something else",
 };
 
-export default function ReportPostDialog({ postId, onClose, onReported }: { postId: string; onClose: () => void; onReported: () => void }) {
+interface FormProps {
+  /** What is being reported, as written in the dialog: "post", "status". */
+  noun: string;
+  send: (reason: ApiFeedReportReason, details?: string) => Promise<ActionResult<{ reported: boolean }>>;
+  onClose: () => void;
+  onReported: () => void;
+}
+
+export default function ReportPostDialog({ postId, ...rest }: { postId: string; onClose: () => void; onReported: () => void }) {
+  return <ReportDialog noun="post" send={(reason, details) => reportPostAction(postId, reason, details)} {...rest} />;
+}
+
+export function ReportDialog({ noun, send, onClose, onReported }: FormProps) {
   const [reason, setReason] = useState<ApiFeedReportReason | null>(null);
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
@@ -23,7 +36,7 @@ export default function ReportPostDialog({ postId, onClose, onReported }: { post
     if (!reason) return;
     setBusy(true);
     setError(null);
-    const res = await reportPostAction(postId, reason, details.trim() || undefined);
+    const res = await send(reason, details.trim() || undefined);
     setBusy(false);
     if (!res.success) return setError(res.error ?? "Your report could not be sent.");
     onReported();
@@ -31,8 +44,8 @@ export default function ReportPostDialog({ postId, onClose, onReported }: { post
 
   return (
     <Modal
-      title="Report post"
-      subtitle="The post is hidden from you while our team reviews it."
+      title={`Report ${noun}`}
+      subtitle={`The ${noun} is hidden from you while our team reviews it.`}
       onClose={onClose}
       footer={
         <>

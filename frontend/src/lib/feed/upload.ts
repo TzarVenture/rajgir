@@ -41,15 +41,17 @@ export async function prepareFile(file: File): Promise<PreparedFile> {
   }
 }
 
-type Outcome = { ok: true; data: ApiFeedMedia } | { ok: false; error: string };
+export type UploadOutcome<T> = { ok: true; data: T } | { ok: false; error: string };
 
-function send(form: FormData, onProgress: (fraction: number) => void): Promise<{ status: number; body: (ApiFeedMedia & { error?: string }) | null }> {
+type Sent<T> = { status: number; body: (T & { error?: string }) | null };
+
+function send<T>(url: string, form: FormData, onProgress: (fraction: number) => void): Promise<Sent<T>> {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/feed/upload");
+    xhr.open("POST", url);
     xhr.responseType = "json";
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-    xhr.onload = () => resolve({ status: xhr.status, body: xhr.response as (ApiFeedMedia & { error?: string }) | null });
+    xhr.onload = () => resolve({ status: xhr.status, body: xhr.response as Sent<T>["body"] });
     xhr.onerror = () => resolve({ status: 0, body: null });
     xhr.ontimeout = () => resolve({ status: 0, body: null });
     xhr.timeout = 300_000;
@@ -57,21 +59,29 @@ function send(form: FormData, onProgress: (fraction: number) => void): Promise<{
   });
 }
 
-/** Uploads one prepared file. A lapsed session is renewed once and the upload retried. */
-export async function uploadFeedFile({ file, width, height }: PreparedFile, onProgress: (fraction: number) => void): Promise<Outcome> {
+/** Sends one prepared file (and any extra fields) to an upload route. A lapsed session is renewed once and the upload retried. */
+export async function uploadTo<T>(
+  url: string,
+  { file, width, height }: PreparedFile,
+  onProgress: (fraction: number) => void,
+  fields: Record<string, string> = {},
+): Promise<UploadOutcome<T>> {
   const form = () => {
     const f = new FormData();
     f.set("file", file, file.name);
     if (width) f.set("width", String(width));
     if (height) f.set("height", String(height));
+    for (const [name, value] of Object.entries(fields)) f.set(name, value);
     return f;
   };
-  let res = await send(form(), onProgress);
+  let res = await send<T>(url, form(), onProgress);
   if (res.status === 401) {
     const renewed = await keepSessionAction().catch(() => null);
-    if (renewed?.success) res = await send(form(), onProgress);
+    if (renewed?.success) res = await send<T>(url, form(), onProgress);
   }
   if (res.status === 0) return { ok: false, error: "The upload did not finish. Check your connection and try again." };
   if (res.status >= 400 || !res.body) return { ok: false, error: res.body?.error ?? "Upload failed." };
   return { ok: true, data: res.body };
 }
+
+export const uploadFeedFile = (file: PreparedFile, onProgress: (fraction: number) => void) => uploadTo<ApiFeedMedia>("/api/feed/upload", file, onProgress);

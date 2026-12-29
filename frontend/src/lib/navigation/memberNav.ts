@@ -23,10 +23,17 @@ export const MEMBER_ROUTES: MemberRoute[] = [
   { href: "/media", label: "Media", icon: "camera" },
 ];
 
+const STATUS_ROUTE: MemberRoute = { href: "/status", label: "Status", icon: "status" };
+
+/** The header routes for this person: runners also get Status, right after Feed. */
+export function memberRoutes(role?: string | null): MemberRoute[] {
+  return role === "RUNNER" ? [MEMBER_ROUTES[0], STATUS_ROUTE, ...MEMBER_ROUTES.slice(1)] : MEMBER_ROUTES;
+}
+
 /** The routes with their own tab in the phone bottom bar, in order. The others sit under "More". */
 const PHONE_TABS = ["/feed", "/training", "/chat", "/community"];
 export const PHONE_PRIMARY_ROUTES: MemberRoute[] = PHONE_TABS.map((href) => MEMBER_ROUTES.find((r) => r.href === href)!);
-export const PHONE_MORE_ROUTES: MemberRoute[] = MEMBER_ROUTES.filter((r) => !PHONE_TABS.includes(r.href));
+export const phoneMoreRoutes = (role?: string | null): MemberRoute[] => memberRoutes(role).filter((r) => !PHONE_TABS.includes(r.href));
 
 /** Where signed-in users land by default (login, logo). */
 export const MEMBER_HOME = "/feed";

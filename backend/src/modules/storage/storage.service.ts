@@ -1,4 +1,5 @@
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Injectable, Logger } from '@nestjs/common';
 
 export type Visibility = 'public' | 'private';
@@ -9,6 +10,7 @@ export interface ObjectStore {
   remove(bucket: string, key: string): Promise<void>;
   /** Optional so simple test fakes need not implement it. */
   get?(bucket: string, key: string): Promise<{ body: Buffer; contentType?: string } | null>;
+  sign?(bucket: string, key: string, seconds: number): Promise<string>;
 }
 
 class R2Store implements ObjectStore {
@@ -36,6 +38,9 @@ class R2Store implements ObjectStore {
       if ((e as { name?: string }).name === 'NoSuchKey') return null;
       throw e;
     }
+  }
+  async sign(bucket: string, key: string, seconds: number): Promise<string> {
+    return getSignedUrl(this.client, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: seconds });
   }
 }
 
@@ -77,6 +82,12 @@ export class StorageService {
   async get(vis: Visibility, key: string): Promise<{ body: Buffer; contentType?: string } | null> {
     if (!this.store?.get) throw new Error('R2 storage is not configured');
     return this.store.get(this.bucket(vis), key);
+  }
+
+  /** A link that reads one private file for a short time, straight from storage (so videos can be streamed and skipped through). */
+  async signedUrl(key: string, seconds: number): Promise<string> {
+    if (!this.store?.sign || !this.privateConfigured) throw new Error('Private R2 storage is not configured');
+    return this.store.sign(this.bucket('private'), key, seconds);
   }
 
   private bucket(vis: Visibility): string {

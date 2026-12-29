@@ -113,6 +113,14 @@ model User {
   feedReportsMade     FeedReport[]  @relation("FeedReporter")
   feedReportsResolved FeedReport[]  @relation("FeedReportResolver")
 
+  /// Runners this person follows or has asked to follow, and the other way round.
+  runnerFollowing       RunnerFollow[]       @relation("RunnerFollower")
+  runnerFollowers       RunnerFollow[]       @relation("RunnerFollowed")
+  statuses              RunnerStatus[]
+  statusViews           RunnerStatusView[]
+  statusReportsMade     RunnerStatusReport[] @relation("StatusReporter")
+  statusReportsResolved RunnerStatusReport[] @relation("StatusReportResolver")
+
   @@index([email])
   @@index([phone])
   @@index([registeredByUserId])
@@ -2252,4 +2260,104 @@ model FeedReport {
   @@index([status, createdAt])
   @@index([reporterId])
   @@map("feed_reports")
+}
+
+// ==========================================
+// RUNNER CONNECT (follow requests) AND 24-HOUR STATUS
+// ==========================================
+// Blocking is shared with chat: see ChatBlock. A block removes the follows both ways (ChatService.block).
+
+enum RunnerFollowStatus {
+  /// Asked; the other runner has not answered. Gives no access to anything.
+  PENDING
+  ACCEPTED
+}
+
+/// follower sees the statuses of following once the request is ACCEPTED. One direction only.
+model RunnerFollow {
+  followerId  String             @map("follower_id") @db.Uuid
+  follower    User               @relation("RunnerFollower", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId String             @map("following_id") @db.Uuid
+  following   User               @relation("RunnerFollowed", fields: [followingId], references: [id], onDelete: Cascade)
+  status      RunnerFollowStatus @default(PENDING)
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  acceptedAt  DateTime?          @map("accepted_at") @db.Timestamptz(3)
+
+  @@id([followerId, followingId])
+  @@index([followingId, status, createdAt])
+  @@index([followerId, status, createdAt])
+  @@map("runner_follows")
+}
+
+enum RunnerStatusKind {
+  TEXT
+  IMAGE
+  VIDEO
+}
+
+enum RunnerStatusState {
+  VISIBLE
+  /// Deleted by its author while a report was waiting. Shown to nobody, kept until staff decide.
+  DELETED
+  /// Taken down by staff.
+  REMOVED
+}
+
+/// A post that followers see for 24 hours. Expired rows and their files are deleted by StatusCleanupService.
+model RunnerStatus {
+  id         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  authorId   String            @map("author_id") @db.Uuid
+  author     User              @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  kind       RunnerStatusKind
+  /// The text of a TEXT status, the caption of the others.
+  body       String            @default("") @db.VarChar(500)
+  /// Colour name of a TEXT status (see statuses.rules.ts).
+  background String?           @db.VarChar(16)
+  /// Object key in the PRIVATE R2 bucket; read through short-lived signed links only.
+  mediaKey   String?           @map("media_key") @db.VarChar(200)
+  width      Int?
+  height     Int?
+  state      RunnerStatusState @default(VISIBLE)
+  editedAt   DateTime?         @map("edited_at") @db.Timestamptz(3)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt  DateTime          @map("expires_at") @db.Timestamptz(3)
+
+  views   RunnerStatusView[]
+  reports RunnerStatusReport[]
+
+  @@index([authorId, state, expiresAt])
+  @@index([expiresAt])
+  @@map("runner_statuses")
+}
+
+model RunnerStatusView {
+  statusId  String       @map("status_id") @db.Uuid
+  status    RunnerStatus @relation(fields: [statusId], references: [id], onDelete: Cascade)
+  viewerId  String       @map("viewer_id") @db.Uuid
+  viewer    User         @relation(fields: [viewerId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([statusId, viewerId])
+  @@index([viewerId])
+  @@map("runner_status_views")
+}
+
+model RunnerStatusReport {
+  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  statusId     String           @map("status_id") @db.Uuid
+  statusPost   RunnerStatus     @relation(fields: [statusId], references: [id], onDelete: Cascade)
+  reporterId   String           @map("reporter_id") @db.Uuid
+  reporter     User             @relation("StatusReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reason       String           @db.VarChar(32)
+  details      String?          @db.VarChar(500)
+  status       FeedReportStatus @default(PENDING)
+  resolvedById String?          @map("resolved_by_id") @db.Uuid
+  resolvedBy   User?            @relation("StatusReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolvedAt   DateTime?        @map("resolved_at") @db.Timestamptz(6)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([statusId, reporterId])
+  @@index([status, createdAt])
+  @@index([reporterId])
+  @@map("runner_status_reports")
 }

@@ -2,15 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { LuMessageSquare, LuNewspaper, LuStar } from "react-icons/lu";
+import { LuCircleDashed, LuMessageSquare, LuNewspaper, LuStar } from "react-icons/lu";
 import { DashboardHeading } from "@/components/dashboard/DashboardParts";
 import { ChatReportsView } from "@/components/admin/ChatReportsView";
-import { FeedReportsPanel } from "@/components/admin/FeedReportsPanel";
+import { FeedReportsPanel, type ReportRows } from "@/components/admin/FeedReportsPanel";
 import { ReviewReportsPanel } from "@/components/admin/TourismAdminExtras";
 import { Badge, Notice } from "@/components/ui";
 import type { ApiChatReportList, ApiChatReportStatus, ApiFeedReportList, ApiFeedReportStatus, ApiTourismReviewReport } from "@/lib/api";
 
-type Tab = "reviews" | "chats" | "feed";
+type Tab = "reviews" | "chats" | "feed" | "status";
 
 /**
  * Clean, full-width tabbed Moderation Reports inbox:
@@ -26,8 +26,10 @@ export function AllReportsHub({
   reviewError,
   feedData,
   feedError,
+  statusData,
+  statusError,
   feedStatus,
-  feedSelected,
+  selected,
 }: {
   reviewReports: ApiTourismReviewReport[];
   chatData: ApiChatReportList | null;
@@ -36,17 +38,21 @@ export function AllReportsHub({
   reviewError: string | null;
   feedData: ApiFeedReportList | null;
   feedError: string | null;
+  statusData: ReportRows | null;
+  statusError: string | null;
+  /** Filter of the feed and status tabs. */
   feedStatus: ApiFeedReportStatus | "ALL";
-  /** The URL asked for the feed tab. */
-  feedSelected: boolean;
+  /** The tab the URL asked for. */
+  selected: "feed" | "status" | null;
 }) {
   const router = useRouter();
   // Default to the tab requested by URL query (?status=...) or Chat Reports first (left tab).
   const openReviews = reviewReports.filter((r) => r.status === "OPEN").length;
   const openChats = chatData?.reports?.filter((r) => r.status === "PENDING").length ?? 0;
   const openFeed = feedData?.pending ?? 0;
+  const openStatuses = statusData?.pending ?? 0;
   const [tab, setTab] = useState<Tab>(
-    feedSelected ? "feed" : chatStatus || openChats > 0 ? "chats" : openReviews > 0 ? "reviews" : openFeed > 0 ? "feed" : "chats",
+    selected ?? (chatStatus || openChats > 0 ? "chats" : openReviews > 0 ? "reviews" : openFeed > 0 ? "feed" : openStatuses > 0 ? "status" : "chats"),
   );
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
@@ -54,13 +60,14 @@ export function AllReportsHub({
     { key: "chats", label: "Chat Reports", icon: LuMessageSquare, count: openChats },
     { key: "reviews", label: "Review & Reply Reports", icon: LuStar, count: openReviews },
     { key: "feed", label: "Feed Reports", icon: LuNewspaper, count: openFeed },
+    { key: "status", label: "Status Reports", icon: LuCircleDashed, count: openStatuses },
   ];
 
   return (
     <div className="space-y-5">
       <DashboardHeading
         title="Moderation Reports"
-        subtitle="Review flagged tourism reviews, host replies, reported chats and feed posts."
+        subtitle="Review flagged tourism reviews, host replies, reported chats, feed posts and runner statuses."
       />
 
       {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
@@ -93,6 +100,8 @@ export function AllReportsHub({
 
       {tab === "feed" ? (
         <FeedReportsPanel data={feedData} error={feedError} status={feedStatus} />
+      ) : tab === "status" ? (
+        <FeedReportsPanel kind="status" data={statusData} error={statusError} status={feedStatus} />
       ) : tab === "reviews" ? (
         reviewReports.length > 0 ? (
           <ReviewReportsPanel

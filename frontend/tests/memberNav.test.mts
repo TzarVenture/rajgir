@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { MEMBER_HOME, MEMBER_ROUTES, PHONE_MORE_ROUTES, PHONE_PRIMARY_ROUTES, groupPortal, isMemberRouteActive, isStaffRole, portalItems, profileSettingsHref } from "@/lib/navigation/memberNav";
+import { MEMBER_HOME, MEMBER_ROUTES, PHONE_PRIMARY_ROUTES, groupPortal, isMemberRouteActive, isStaffRole, memberRoutes, phoneMoreRoutes, portalItems, profileSettingsHref } from "@/lib/navigation/memberNav";
 
 describe("member header routes", () => {
   it("has the routes in header order, Feed first and the default home", () => {
@@ -11,7 +11,15 @@ describe("member header routes", () => {
 
   it("splits the phone bar into four tabs and a More list that together hold every route", () => {
     assert.deepEqual(PHONE_PRIMARY_ROUTES.map((r) => r.label), ["Feed", "Training", "Chat", "Community"]);
-    assert.deepEqual([...PHONE_PRIMARY_ROUTES, ...PHONE_MORE_ROUTES].map((r) => r.href).sort(), MEMBER_ROUTES.map((r) => r.href).sort());
+    for (const role of ["RUNNER", "VENDOR"]) {
+      assert.deepEqual([...PHONE_PRIMARY_ROUTES, ...phoneMoreRoutes(role)].map((r) => r.href).sort(), memberRoutes(role).map((r) => r.href).sort());
+    }
+  });
+
+  it("adds Status after Feed for runners only, under More on phones", () => {
+    assert.deepEqual(memberRoutes("RUNNER").map((r) => r.label).slice(0, 3), ["Feed", "Status", "Training"]);
+    assert.ok(phoneMoreRoutes("RUNNER").some((r) => r.href === "/status"));
+    for (const role of ["INFLUENCER", "VENDOR", "SUPER_ADMIN", null]) assert.ok(!memberRoutes(role).some((r) => r.href === "/status"), String(role));
   });
 
   it("uses unique, absolute hrefs", () => {
