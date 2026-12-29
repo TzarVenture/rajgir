@@ -20,6 +20,7 @@ import { Role } from '@prisma/client';
 import { LoginLockout } from './login-lockout';
 import { StorageService } from '../storage/storage.service';
 import { feedFileKeys, removeFeedFiles } from '../feed/feed-files';
+import { removeStatusFiles, statusFileKeys } from '../statuses/status-files';
 import { NotificationsService } from '../notifications/notifications.service';
 import { cancelTourismBookingsForDeletedAccount } from '../tourism/tourism.util';
 import type { AdminSetupDto, ChangePasswordDto, CheckAvailabilityDto, LoginDto, ResetPasswordDto, SignupDto, VerifyEmailDto } from './dto/auth.dto';
@@ -327,6 +328,7 @@ export class AuthService {
 
   async deleteAccount(userId: string, supabaseAuthId: string | null) {
     const feedKeys = await feedFileKeys(this.prisma, userId);
+    const statusKeys = await statusFileKeys(this.prisma, userId);
     let tourismRefunds = 0;
     await this.prisma.$transaction(async (tx) => {
       // Open tourism bookings (as a guest or a partner) are cancelled; paid ones are flagged for refund.
@@ -361,6 +363,7 @@ export class AuthService {
     });
 
     await removeFeedFiles(this.storage, feedKeys);
+    await removeStatusFiles(this.storage, statusKeys);
 
     if (supabaseAuthId) {
       await this.supabase.admin.auth.admin.deleteUser(supabaseAuthId).catch((err) => {

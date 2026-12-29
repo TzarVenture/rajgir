@@ -1224,7 +1224,134 @@ export interface ApiFeedReportList {
 
 const cursorQuery = (cursor?: string) => (cursor ? `?cursor=${encodeURIComponent(cursor)}` : "");
 
+/** REQUESTED: I asked them. INCOMING: they asked me. CONNECTED: we see each other's statuses. */
+export type ApiConnectionState = "NONE" | "REQUESTED" | "INCOMING" | "CONNECTED";
+
+export interface ApiConnection {
+  connection: ApiConnectionState;
+}
+
+export interface ApiRunnerRef {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+}
+
+export interface ApiRunnerCard extends ApiRunnerRef, ApiConnection {
+  sharedCommunities: string[];
+}
+
+export type ApiConnectionList = "connections" | "requests" | "sent";
+
+export interface ApiConnectionPage {
+  people: ApiRunnerCard[];
+  nextCursor: string | null;
+}
+
+export interface ApiConnectionSummary {
+  connections: number;
+  requests: number;
+  sent: number;
+}
+
+export type ApiStatusBackground = "red" | "gold" | "green" | "blue" | "purple" | "ink";
+
+/** A runner's 24-hour status. */
+export interface ApiStatus {
+  id: string;
+  kind: "TEXT" | "IMAGE" | "VIDEO";
+  body: string;
+  background: ApiStatusBackground;
+  /** Short-lived signed link; null for text, or when the file cannot be reached. */
+  mediaUrl: string | null;
+  width: number | null;
+  height: number | null;
+  createdAt: string;
+  expiresAt: string;
+  editedAt: string | null;
+  seen: boolean;
+  /** Only on my own statuses. */
+  viewCount: number | null;
+}
+
+export interface ApiStatusPerson {
+  person: ApiRunnerRef;
+  hasUnseen: boolean;
+  latestAt: string;
+  /** Oldest first. */
+  statuses: ApiStatus[];
+}
+
+export interface ApiStatusFeed {
+  mine: ApiStatus[];
+  people: ApiStatusPerson[];
+}
+
+export interface ApiStatusViewers {
+  total: number;
+  viewers: Array<ApiRunnerRef & { seenAt: string }>;
+}
+
+export interface ApiStatusReport extends Omit<ApiFeedReport, "post"> {
+  post: {
+    id: string;
+    kind: ApiStatus["kind"];
+    body: string;
+    state: "VISIBLE" | "DELETED" | "REMOVED";
+    expiresAt: string;
+    author: { id: string; name: string };
+    mediaUrl: string | null;
+    reportCount: number;
+  };
+}
+
+export interface ApiStatusReportList extends Omit<ApiFeedReportList, "reports"> {
+  reports: ApiStatusReport[];
+}
+
+const remove = <T>(endpoint: string, ctx: CallContext) => request<T>(endpoint, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" });
+const put = <T>(endpoint: string, ctx: CallContext) => request<T>(endpoint, { method: "PUT", headers: contextHeaders(ctx), cache: "no-store" });
+
 export const api = {
+  // Runners connecting with each other (runner accounts only, checked by the API)
+  connections: {
+    summary: (ctx: CallContext) => get<ApiConnectionSummary>("connections/summary", ctx),
+    search: (q: string, ctx: CallContext) => get<{ people: ApiRunnerCard[] }>(`connections/search?q=${encodeURIComponent(q)}`, ctx),
+    suggestions: (ctx: CallContext) => get<{ people: ApiRunnerCard[] }>("connections/suggestions", ctx),
+    list: (list: ApiConnectionList, cursor: string | undefined, ctx: CallContext) => get<ApiConnectionPage>(`connections/${list}${cursorQuery(cursor)}`, ctx),
+    blocked: (ctx: CallContext) => get<{ people: ApiRunnerRef[] }>("connections/blocked", ctx),
+    connect: (userId: string, ctx: CallContext) => put<ApiConnection>(`connections/${userId}`, ctx),
+    disconnect: (userId: string, ctx: CallContext) => remove<ApiConnection>(`connections/${userId}`, ctx),
+    accept: (userId: string, ctx: CallContext) => put<ApiConnection>(`connections/requests/${userId}`, ctx),
+    decline: (userId: string, ctx: CallContext) => remove<ApiConnection>(`connections/requests/${userId}`, ctx),
+    block: (userId: string, ctx: CallContext) => put<ApiConnection>(`connections/${userId}/block`, ctx),
+    unblock: (userId: string, ctx: CallContext) => remove<ApiConnection>(`connections/${userId}/block`, ctx),
+  },
+
+  // 24-hour statuses (runner accounts only, checked by the API)
+  statuses: {
+    list: (ctx: CallContext) => get<ApiStatusFeed>("statuses", ctx),
+    /** One request: text, colour and the optional photo or video. */
+    create: (form: FormData, ctx: CallContext) =>
+      request<ApiStatus>("statuses", { method: "POST", headers: contextHeaders(ctx), body: form, cache: "no-store", signal: AbortSignal.timeout(180_000) }),
+    createText: (payload: { body: string; background: ApiStatusBackground }, ctx: CallContext) => post<ApiStatus>("statuses", payload, ctx),
+    update: (id: string, payload: { body: string; background?: ApiStatusBackground }, ctx: CallContext) => send<ApiStatus>("PATCH", `statuses/${id}`, payload, ctx),
+    remove: (id: string, ctx: CallContext) => remove<{ deleted: boolean }>(`statuses/${id}`, ctx),
+    view: (id: string, ctx: CallContext) => put<{ seen: boolean }>(`statuses/${id}/view`, ctx),
+    viewers: (id: string, ctx: CallContext) => get<ApiStatusViewers>(`statuses/${id}/viewers`, ctx),
+    report: (id: string, reason: ApiFeedReportReason, details: string | undefined, ctx: CallContext) =>
+      post<{ reported: boolean }>(`statuses/${id}/report`, { reason, ...(details ? { details } : {}) }, ctx),
+    adminReports: (query: { status?: ApiFeedReportStatus; page?: number }, ctx: CallContext) => {
+      const params = new URLSearchParams();
+      if (query.status) params.set("status", query.status);
+      if (query.page && query.page > 1) params.set("page", String(query.page));
+      const qs = params.toString();
+      return get<ApiStatusReportList>(`admin/status-reports${qs ? `?${qs}` : ""}`, ctx);
+    },
+    resolveReport: (id: string, action: "REMOVE" | "DISMISS", ctx: CallContext) =>
+      send<{ resolved: boolean }>("PATCH", `admin/status-reports/${id}/resolve`, { action }, ctx),
+  },
+
   // Member feed (signed-in members; publishing is for influencers, checked by the API)
   feed: {
     list: (query: { cursor?: string; filter?: ApiFeedFilter }, ctx: CallContext) => {

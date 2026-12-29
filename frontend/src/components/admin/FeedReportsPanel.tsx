@@ -6,9 +6,10 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { resolveFeedReportAction } from "@/app/actions/feed";
+import { resolveStatusReportAction } from "@/app/actions/statuses";
 import { REPORT_REASON_LABELS } from "@/components/feed/ReportPostDialog";
 import { Badge, Notice, buttonClasses } from "@/components/ui";
-import type { ApiFeedReportList, ApiFeedReportStatus } from "@/lib/api";
+import type { ApiFeedReport, ApiFeedReportList, ApiFeedReportStatus } from "@/lib/api";
 
 const FILTERS: Array<{ value: ApiFeedReportStatus | "ALL"; label: string }> = [
   { value: "PENDING", label: "Waiting" },
@@ -17,19 +18,29 @@ const FILTERS: Array<{ value: ApiFeedReportStatus | "ALL"; label: string }> = [
   { value: "ALL", label: "All" },
 ];
 
-const href = (status: string, page = 1) => `/admin/moderation-reports?tab=feed&feed=${status}${page > 1 ? `&page=${page}` : ""}`;
+const KINDS = {
+  feed: { tab: "feed", noun: "post", Noun: "Post", resolve: resolveFeedReportAction },
+  status: { tab: "status", noun: "status", Noun: "Status", resolve: resolveStatusReportAction },
+} as const;
 
-/** Reported feed posts: what was posted, why it was reported, and Remove or Keep. */
-export function FeedReportsPanel({ data, error, status }: { data: ApiFeedReportList | null; error: string | null; status: ApiFeedReportStatus | "ALL" }) {
+type ReportRow = Omit<ApiFeedReport, "post"> & {
+  post: Pick<ApiFeedReport["post"], "id" | "body" | "media" | "reportCount"> & { author: { name: string }; hasVideoLink?: boolean; note?: string };
+};
+export type ReportRows = Omit<ApiFeedReportList, "reports"> & { reports: ReportRow[] };
+
+/** Reported feed posts or runner statuses: what was posted, why it was reported, and Remove or Keep. */
+export function FeedReportsPanel({ kind = "feed", data, error, status }: { kind?: keyof typeof KINDS; data: ReportRows | null; error: string | null; status: ApiFeedReportStatus | "ALL" }) {
+  const { tab, noun, Noun, resolve: decide } = KINDS[kind];
+  const href = (value: string, page = 1) => `/admin/moderation-reports?tab=${tab}&feed=${value}${page > 1 ? `&page=${page}` : ""}`;
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [problem, setProblem] = useState<string | null>(null);
 
   function resolve(id: string, action: "REMOVE" | "DISMISS") {
-    if (action === "REMOVE" && !window.confirm("Remove this post for everyone?")) return;
+    if (action === "REMOVE" && !window.confirm(`Remove this ${noun} for everyone?`)) return;
     setProblem(null);
     startTransition(async () => {
-      const res = await resolveFeedReportAction(id, action);
+      const res = await decide(id, action);
       if (!res.success) return setProblem(res.error ?? "Could not save the decision.");
       router.refresh();
     });
@@ -37,7 +48,7 @@ export function FeedReportsPanel({ data, error, status }: { data: ApiFeedReportL
 
   return (
     <div className="space-y-4">
-      <nav aria-label="Feed report status" className="flex flex-wrap gap-2">
+      <nav aria-label="Report status" className="flex flex-wrap gap-2">
         {FILTERS.map((f) => (
           <Link key={f.value} href={href(f.value)} aria-current={status === f.value ? "page" : undefined} className={buttonClasses({ variant: status === f.value ? "primary" : "secondary", size: "sm" })}>
             {f.label}
@@ -47,7 +58,7 @@ export function FeedReportsPanel({ data, error, status }: { data: ApiFeedReportL
       {error ? <Notice tone="warning">{error}</Notice> : null}
       {problem ? <Notice tone="error">{problem}</Notice> : null}
       {data && data.reports.length === 0 ? (
-        <p className="rounded-card border border-dashed border-charcoal-300 bg-white px-4 py-10 text-center text-sm text-charcoal-500">No feed reports here.</p>
+        <p className="rounded-card border border-dashed border-charcoal-300 bg-white px-4 py-10 text-center text-sm text-charcoal-500">No {kind} reports here.</p>
       ) : null}
       <ul className="space-y-3">
         {data?.reports.map((r) => (
@@ -58,12 +69,12 @@ export function FeedReportsPanel({ data, error, status }: { data: ApiFeedReportL
             </div>
             <p className="text-xs text-charcoal-500">
               Reported by {r.reporter} on {new Date(r.createdAt).toLocaleDateString("en-IN")}
-              {r.post.reportCount > 1 ? ` · ${r.post.reportCount} reports on this post` : ""}
+              {r.post.reportCount > 1 ? ` · ${r.post.reportCount} reports on this ${noun}` : ""}
               {r.resolvedBy ? ` · Decided by ${r.resolvedBy}` : ""}
             </p>
             {r.details ? <p className="text-sm text-charcoal-700">“{r.details}”</p> : null}
             <div className="rounded-card bg-charcoal-50 p-3">
-              <p className="text-xs font-semibold text-charcoal-700">Post by {r.post.author.name}</p>
+              <p className="text-xs font-semibold text-charcoal-700">{Noun} by {r.post.author.name}</p>
               {r.post.body ? <p className="mt-1 whitespace-pre-wrap break-words text-sm text-charcoal-900">{r.post.body}</p> : null}
               {r.post.media.length ? (
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -74,15 +85,16 @@ export function FeedReportsPanel({ data, error, status }: { data: ApiFeedReportL
                   ))}
                 </div>
               ) : null}
+              {r.post.note ? <p className="mt-1 text-xs text-charcoal-500">{r.post.note}</p> : null}
               {r.post.hasVideoLink ? <p className="mt-1 text-xs text-charcoal-500">Includes a linked video.</p> : null}
             </div>
             {r.status === "PENDING" ? (
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={pending} onClick={() => resolve(r.id, "REMOVE")} className={buttonClasses({ variant: "primary", size: "sm" })}>
-                  Remove post
+                  Remove {noun}
                 </button>
                 <button type="button" disabled={pending} onClick={() => resolve(r.id, "DISMISS")} className={buttonClasses({ variant: "secondary", size: "sm" })}>
-                  Keep post
+                  Keep {noun}
                 </button>
               </div>
             ) : null}

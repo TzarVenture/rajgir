@@ -57,6 +57,7 @@ function runner(): DashNavItem[] {
     live("/dashboard/runner/invoice", "Certificates & Invoice", "invoice", "My Race", "partial"),
     live("/dashboard/runner/training", "Training Plan", "training", "Training & Health", "partial"),
     live("/dashboard/runner/medical", "Medical Profile", "medical", "Training & Health"),
+    live("/dashboard/runner/connect", "Connect with Runners", "users", "Community"),
     live("/dashboard/communities", "My Communities", "community", "Community"),
     live("/dashboard/notifications", "Notifications", "bell", "Account"),
     live("/dashboard/runner/profile", "My Running Profile", "profile", "Account"),

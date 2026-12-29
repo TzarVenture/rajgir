@@ -19,6 +19,7 @@ import { RegisterSponsorDto } from '../src/modules/registrations/dto/register-sp
 import { RegisterTeamDto } from '../src/modules/registrations/dto/register-team.dto';
 import { RegisterTourismDto } from '../src/modules/registrations/dto/register-tourism.dto';
 import { RegisterVendorDto } from '../src/modules/registrations/dto/register-vendor.dto';
+import * as statusDto from '../src/modules/statuses/dto/statuses.dto';
 import * as runnerDto from '../src/modules/runners/dto/create-runner.dto';
 import * as runnerOpsDto from '../src/modules/runners/dto/runner-ops.dto';
 import { CreateMyTicketDto } from '../src/modules/support/dto/support.dto';
@@ -76,6 +77,9 @@ const TARGETS: Target[] = [
   { dto: contentDto.ResultImportRowDto, models: ['RaceResult'] },
   { dto: contentDto.ResultEntryDto, models: ['RaceResult'] },
   { dto: contentDto.ResultReleaseDto, models: ['ResultRelease'] },
+  { dto: statusDto.CreateStatusDto, models: ['RunnerStatus'] },
+  { dto: statusDto.UpdateStatusDto, models: ['RunnerStatus'] },
+  { dto: statusDto.ReportStatusDto, models: ['RunnerStatusReport'] },
   { dto: runnerDto.CreateRunnerDto, models: ['RunnerRegistration', 'RunnerDraft'] },
   { dto: runnerDto.ChooseRaceDto, models: ['RunnerRegistration'] },
   { dto: runnerDto.CreateRunnerAppealDto, models: ['RunnerLateAppeal'] },

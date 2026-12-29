@@ -42,6 +42,7 @@ import { cancelTourismBookingsForDeletedAccount } from '../tourism/tourism.util'
 import { logSponsorEvent } from '../sponsors/sponsors.rules';
 import { publicFileUrl } from '../storage/public-url';
 import { feedFileKeys, removeFeedFiles } from '../feed/feed-files';
+import { removeStatusFiles, statusFileKeys } from '../statuses/status-files';
 import { detectImage } from '../storage/image-type';
 import { StorageService } from '../storage/storage.service';
 
@@ -403,6 +404,7 @@ export class AdminService {
 
     // Read before the delete cascades the rows away.
     const feedKeys = await feedFileKeys(this.prisma, userId);
+    const statusKeys = await statusFileKeys(this.prisma, userId);
     let refundsFlagged = 0;
     let tourismRefunds = 0;
     await this.prisma.$transaction(async (tx) => {
@@ -439,6 +441,7 @@ export class AdminService {
     }
 
     await removeFeedFiles(this.storage, feedKeys);
+    await removeStatusFiles(this.storage, statusKeys);
     this.disconnectChat(userId);
     await this.recordAuditLog(actor, 'DELETE_USER', 'USER', `Deleted user ${displayName(existing)} (${existing.email})`, userId);
     if (refundsFlagged) {

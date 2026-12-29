@@ -217,8 +217,8 @@ export const config = {
      * - _next/image (image optimization files)
      * - api/admin/content/upload (admin file uploads up to 60 MB: the proxy would buffer the whole body; the
      *   route checks the session itself and the API checks the role)
-     * - api/feed/upload (the same for photos and videos of feed posts)
+     * - api/feed/upload and api/status/upload (the same for photos and videos of feed posts and statuses)
      */
-    "/((?!_next/static|_next/image|api/admin/content/upload|api/feed/upload).*)",
+    "/((?!_next/static|_next/image|api/admin/content/upload|api/feed/upload|api/status/upload).*)",
   ],
 };

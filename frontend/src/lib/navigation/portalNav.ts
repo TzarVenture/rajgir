@@ -65,6 +65,7 @@ export function portalNavForRole(role: string): PortalNav {
               { href: "/dashboard/runner/invoice", label: "Invoice and certificate", icon: "invoice" },
               MY_BOOKINGS,
               MY_PAYMENTS,
+              { href: "/dashboard/runner/connect", label: "Connect with runners", icon: "userplus" },
               COMMUNITIES,
             ],
           },

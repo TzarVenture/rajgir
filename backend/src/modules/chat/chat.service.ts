@@ -527,11 +527,17 @@ export class ChatService {
     if (targetId === userId) throw new BadRequestException('You cannot block yourself.');
     const target = await this.prisma.user.findUnique({ where: { id: targetId }, select: { id: true } });
     if (!target) throw new NotFoundException('Person not found.');
-    await this.prisma.chatBlock.upsert({
-      where: { blockerId_blockedId: { blockerId: userId, blockedId: targetId } },
-      create: { blockerId: userId, blockedId: targetId },
-      update: {},
-    });
+    // One block for the whole app: it also ends any follow (or request) between the two runners.
+    await this.prisma.$transaction([
+      this.prisma.chatBlock.upsert({
+        where: { blockerId_blockedId: { blockerId: userId, blockedId: targetId } },
+        create: { blockerId: userId, blockedId: targetId },
+        update: {},
+      }),
+      this.prisma.runnerFollow.deleteMany({
+        where: { OR: [{ followerId: userId, followingId: targetId }, { followerId: targetId, followingId: userId }] },
+      }),
+    ]);
   }
 
   /** People I have blocked, newest first (so they can be unblocked). */

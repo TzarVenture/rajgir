@@ -9,6 +9,7 @@ export class FakeChatPrisma {
   reports: any[] = [];
   messages: any[] = [];
   blocks: { blockerId: string; blockedId: string }[] = [];
+  follows: { followerId: string; followingId: string }[] = [];
 
   addUser(firstName: string, role: any = 'RUNNER', status: any = 'ACTIVE') {
     const u = { id: randomUUID(), firstName, lastName: 'Test', role, status };
@@ -135,6 +136,13 @@ export class FakeChatPrisma {
     }
     return rows;
   };
+
+  runnerFollow = {
+    deleteMany: async ({ where }: any) => {
+      this.follows = this.follows.filter((f) => !where.OR.some((o: any) => o.followerId === f.followerId && o.followingId === f.followingId));
+    },
+  };
+  $transaction = async (calls: any): Promise<any> => Promise.all(calls);
 
   chatReport = {
     findFirst: async ({ where }: any) =>
