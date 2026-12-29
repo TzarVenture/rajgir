@@ -1008,7 +1008,135 @@ export async function fetchApiFile(endpoint: string, ctx: CallContext): Promise<
   }
 }
 
+export interface ApiFeedAuthor {
+  id: string;
+  name: string;
+  stageName: string | null;
+  role: ApiRole | null;
+  avatarUrl: string | null;
+}
+
+export interface ApiFeedMedia {
+  id: string;
+  kind: "IMAGE" | "VIDEO";
+  url: string;
+  width: number | null;
+  height: number | null;
+}
+
+export interface ApiFeedPost {
+  id: string;
+  body: string;
+  author: ApiFeedAuthor;
+  media: ApiFeedMedia[];
+  video: { embedUrl: string | null; thumbnailUrl: string | null } | null;
+  likeCount: number;
+  commentCount: number;
+  shareCount: number;
+  liked: boolean;
+  saved: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  createdAt: string;
+  editedAt: string | null;
+}
+
+export interface ApiFeedPage {
+  posts: ApiFeedPost[];
+  nextCursor: string | null;
+}
+
+export interface ApiFeedComment {
+  id: string;
+  parentId: string | null;
+  body: string;
+  author: ApiFeedAuthor;
+  replyCount: number;
+  canDelete: boolean;
+  createdAt: string;
+}
+
+export interface ApiFeedCommentPage {
+  comments: ApiFeedComment[];
+  nextCursor: string | null;
+}
+
+export type ApiFeedFilter = "saved" | "mine";
+export type ApiFeedReportReason = "spam" | "harassment" | "misleading" | "inappropriate" | "other";
+export type ApiFeedReportStatus = "PENDING" | "REMOVED" | "DISMISSED";
+
+export interface ApiFeedReport {
+  id: string;
+  reason: ApiFeedReportReason;
+  details: string | null;
+  status: ApiFeedReportStatus;
+  reporter: string;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  post: {
+    id: string;
+    body: string;
+    status: "VISIBLE" | "REMOVED";
+    author: ApiFeedAuthor;
+    media: { id: string; kind: "IMAGE" | "VIDEO"; url: string }[];
+    hasVideoLink: boolean;
+    reportCount: number;
+  };
+}
+
+export interface ApiFeedReportList {
+  total: number;
+  pending: number;
+  page: number;
+  totalPages: number;
+  reports: ApiFeedReport[];
+}
+
+const cursorQuery = (cursor?: string) => (cursor ? `?cursor=${encodeURIComponent(cursor)}` : "");
+
 export const api = {
+  // Member feed (signed-in members; publishing is for influencers, checked by the API)
+  feed: {
+    list: (query: { cursor?: string; filter?: ApiFeedFilter }, ctx: CallContext) => {
+      const params = new URLSearchParams();
+      if (query.cursor) params.set("cursor", query.cursor);
+      if (query.filter) params.set("filter", query.filter);
+      const qs = params.toString();
+      return get<ApiFeedPage>(`feed${qs ? `?${qs}` : ""}`, ctx);
+    },
+    post: (id: string, ctx: CallContext) => get<ApiFeedPost>(`feed/${encodeURIComponent(id)}`, ctx),
+    create: (payload: { body?: string; mediaIds?: string[]; videoUrl?: string }, ctx: CallContext) => post<ApiFeedPost>("feed", payload, ctx),
+    update: (id: string, body: string, ctx: CallContext) => send<ApiFeedPost>("PATCH", `feed/${id}`, { body }, ctx),
+    remove: (id: string, ctx: CallContext) => request<{ deleted: boolean }>(`feed/${id}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+    upload: (form: FormData, ctx: CallContext) =>
+      request<ApiFeedMedia>("feed/media", { method: "POST", headers: contextHeaders(ctx), body: form, cache: "no-store", signal: AbortSignal.timeout(180_000) }),
+    discardMedia: (id: string, ctx: CallContext) => request<{ deleted: boolean }>(`feed/media/${id}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+    setLike: (id: string, liked: boolean, ctx: CallContext) =>
+      request<{ liked: boolean; likeCount: number }>(`feed/${id}/like`, { method: liked ? "PUT" : "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+    setSave: (id: string, saved: boolean, ctx: CallContext) =>
+      request<{ saved: boolean }>(`feed/${id}/save`, { method: saved ? "PUT" : "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+    share: (id: string, ctx: CallContext) => post<{ shareCount: number }>(`feed/${id}/share`, {}, ctx),
+    comments: (id: string, cursor: string | undefined, ctx: CallContext) => get<ApiFeedCommentPage>(`feed/${id}/comments${cursorQuery(cursor)}`, ctx),
+    replies: (id: string, commentId: string, cursor: string | undefined, ctx: CallContext) =>
+      get<ApiFeedCommentPage>(`feed/${id}/comments/${commentId}/replies${cursorQuery(cursor)}`, ctx),
+    addComment: (id: string, body: string, parentId: string | undefined, ctx: CallContext) =>
+      post<ApiFeedComment>(`feed/${id}/comments`, { body, ...(parentId ? { parentId } : {}) }, ctx),
+    deleteComment: (commentId: string, ctx: CallContext) =>
+      request<{ commentCount: number }>(`feed/comments/${commentId}`, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" }),
+    report: (id: string, reason: ApiFeedReportReason, details: string | undefined, ctx: CallContext) =>
+      post<{ reported: boolean }>(`feed/${id}/report`, { reason, ...(details ? { details } : {}) }, ctx),
+    adminReports: (query: { status?: ApiFeedReportStatus; page?: number }, ctx: CallContext) => {
+      const params = new URLSearchParams();
+      if (query.status) params.set("status", query.status);
+      if (query.page && query.page > 1) params.set("page", String(query.page));
+      const qs = params.toString();
+      return get<ApiFeedReportList>(`admin/feed-reports${qs ? `?${qs}` : ""}`, ctx);
+    },
+    resolveReport: (id: string, action: "REMOVE" | "DISMISS", ctx: CallContext) =>
+      send<{ resolved: boolean }>("PATCH", `admin/feed-reports/${id}/resolve`, { action }, ctx),
+  },
+
   // Health
   checkHealth: () => request<{ status: string; service: string }>("health"),
 

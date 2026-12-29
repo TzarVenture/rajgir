@@ -7,7 +7,7 @@ import { isStaffRole, MEMBER_HOME } from "@/lib/navigation/memberNav";
 import { loadRaceCategories } from "@/lib/raceCategories.server";
 
 /**
- * Homepage. Only shown to guests; signed-in users are redirected to their member home (/races)
+ * Homepage. Only shown to guests; signed-in users are redirected to their member home (/feed)
  * or onboarding/admin portal so registered users stay inside the member experience.
  */
 export default async function RealMarathonHomePage() {

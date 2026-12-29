@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
+  // The Races page was removed: old bookmarks and links land on the member feed.
+  async redirects() {
+    return [{ source: "/races", destination: "/feed", permanent: false }];
+  },
   async headers() {
     return [
       {

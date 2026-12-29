@@ -377,11 +377,4 @@ describe("race categories come from the database", () => {
     }
   });
 
-  it("the races page lists them with places left and sold-out state", async () => {
-    const body = text((await staff.visit("/races")).html);
-    assert.match(body, /35 KM/);
-    assert.match(body, /Happy Marathon/);
-    assert.match(body, /Sold out/);
-    assert.ok(!body.includes("42.2 KM"), "no hard-coded categories");
-  });
 });

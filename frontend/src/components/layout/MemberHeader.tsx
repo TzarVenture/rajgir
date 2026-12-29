@@ -1,9 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NAV_ICONS } from "@/lib/navigation/icons";
-import { MEMBER_HOME, MEMBER_ROUTES, isMemberRouteActive } from "@/lib/navigation/memberNav";
+import { MEMBER_HOME, MEMBER_ROUTES, PHONE_MORE_ROUTES, PHONE_PRIMARY_ROUTES, isMemberRouteActive, type MemberRoute } from "@/lib/navigation/memberNav";
 import type { HeaderUser } from "./HeaderAuth";
 import { NotificationBell } from "./NotificationBell";
 import { ProfileMenu } from "./ProfileMenu";
@@ -18,15 +19,48 @@ const UNDERLINE =
 const routeTone = (active: boolean) =>
   active ? "text-[#8A5A06] after:scale-x-100" : "text-[#3D3526] after:scale-x-0 hover:text-[#8A5A06] hover:after:scale-x-100";
 
+/** One tab of the phone bar: icon above a small label. */
+function TabContent({ route, active }: { route: Pick<MemberRoute, "href" | "label" | "icon">; active: boolean }) {
+  const Icon = NAV_ICONS[route.icon];
+  return (
+    <>
+      <span className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors ${active ? "bg-[#FBEFD3]" : "group-hover:bg-[#FBF5E8]"}`}>
+        <Icon className="h-5 w-5" aria-hidden />
+        {route.href === "/chat" ? (
+          <span className="absolute -right-1 -top-1">
+            <ChatUnreadBadge />
+          </span>
+        ) : null}
+      </span>
+      <span className="max-w-full truncate leading-[1.3]">{route.label}</span>
+    </>
+  );
+}
+
+const tabTone = (active: boolean) =>
+  `group flex h-full w-full cursor-pointer flex-col items-center justify-center gap-0.5 text-[clamp(10px,3.1vw,11px)] font-semibold transition-colors ${active ? "text-[#8A5A06]" : "text-[#6B6152] hover:text-[#8A5A06]"}`;
+
 /**
- * Header shown once someone is signed in: logo, the member routes (Races, Training, Chat, Community, Results),
+ * Header shown once someone is signed in: logo, the member routes (Races, Feed, Training, Chat, ...),
  * notifications and the profile menu. The routes look the same on every screen (icon + uppercase label, gold
  * underline on the active one):
  *  - laptop/desktop (md+): inline in the header row, centred on lg+ (slightly tighter between md and lg so they fit);
- *  - phone and small tablet (below md): a fixed bottom tab bar, icon above a small label, like a native app.
+ *  - phone and small tablet (below md): a fixed bottom tab bar, icon above a small label, like a native app. It holds
+ *    four routes; the rest open from "More".
  */
 export default function MemberHeader({ user, hasPreviewBanner = false }: { user: HeaderUser; hasPreviewBanner?: boolean }) {
   const pathname = usePathname();
+  // "More" is open only on the page where it was opened, so following one of its links closes it.
+  const [moreOpenOn, setMoreOpenOn] = useState<string | null>(null);
+  const moreOpen = moreOpenOn === pathname;
+  const moreActive = PHONE_MORE_ROUTES.some((r) => isMemberRouteActive(r.href, pathname));
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMoreOpenOn(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [moreOpen]);
 
   return (
     <>
@@ -50,9 +84,9 @@ export default function MemberHeader({ user, hasPreviewBanner = false }: { user:
                     key={r.href}
                     href={r.href}
                     aria-current={active ? "page" : undefined}
-                    className={`relative inline-flex items-center gap-2 whitespace-nowrap rounded-full px-2.5 py-2 text-[12px] font-bold uppercase tracking-normal transition-colors after:inset-x-2.5 after:-bottom-[3px] lg:px-4 lg:text-[13px] lg:tracking-wide lg:after:inset-x-4 ${UNDERLINE} ${routeTone(active)}`}
+                    className={`relative inline-flex items-center gap-2 whitespace-nowrap rounded-full px-1.5 py-2 text-[11px] font-bold uppercase tracking-normal transition-colors after:inset-x-1.5 after:-bottom-[3px] lg:px-2.5 lg:text-[13px] lg:after:inset-x-2.5 xl:px-3 xl:after:inset-x-3 ${UNDERLINE} ${routeTone(active)}`}
                   >
-                    <Icon className="h-4 w-4 lg:h-[18px] lg:w-[18px]" aria-hidden />
+                    <Icon className="hidden h-[18px] w-[18px] xl:block" aria-hidden />
                     {r.label}
                     {r.href === "/chat" ? <ChatUnreadBadge /> : null}
                   </Link>
@@ -71,37 +105,42 @@ export default function MemberHeader({ user, hasPreviewBanner = false }: { user:
 
       {/* Below md: a fixed tab bar at the bottom of the screen (the standard phone pattern), so the top header stays a
           single clean row. globals.css pads the page bottom while this bar is present ([data-member-tabbar]). */}
+      {moreOpen ? <div aria-hidden className="fixed inset-0 z-30 bg-black/30 md:hidden" onClick={() => setMoreOpenOn(null)} /> : null}
       <nav
         aria-label="Member"
         data-member-tabbar
         className="fixed inset-x-0 bottom-0 z-40 border-t border-[#EFE6D2] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(43,36,23,0.06)] backdrop-blur md:hidden print:hidden"
       >
+        {moreOpen ? (
+          <ul id="member-more" className="mx-auto grid max-w-xl grid-cols-4 gap-y-2 border-b border-[#EFE6D2] px-1 py-3">
+            {PHONE_MORE_ROUTES.map((r) => {
+              const active = isMemberRouteActive(r.href, pathname);
+              return (
+                <li key={r.href} className="min-w-0">
+                  <Link href={r.href} aria-current={active ? "page" : undefined} onClick={() => setMoreOpenOn(null)} className={tabTone(active)}>
+                    <TabContent route={r} active={active} />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
         <ul className="mx-auto grid h-16 max-w-xl grid-cols-5 px-1">
-          {MEMBER_ROUTES.map((r) => {
-            const Icon = NAV_ICONS[r.icon];
+          {PHONE_PRIMARY_ROUTES.map((r) => {
             const active = isMemberRouteActive(r.href, pathname);
             return (
               <li key={r.href} className="min-w-0">
-                <Link
-                  href={r.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`group flex h-full flex-col items-center justify-center gap-0.5 text-[clamp(10px,3.1vw,11px)] font-semibold transition-colors ${active ? "text-[#8A5A06]" : "text-[#6B6152] hover:text-[#8A5A06]"}`}
-                >
-                  <span
-                    className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors ${active ? "bg-[#FBEFD3]" : "group-hover:bg-[#FBF5E8]"}`}
-                  >
-                    <Icon className="h-5 w-5" aria-hidden />
-                    {r.href === "/chat" ? (
-                      <span className="absolute -right-1 -top-1">
-                        <ChatUnreadBadge />
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="max-w-full truncate leading-[1.3]">{r.label}</span>
+                <Link href={r.href} aria-current={active ? "page" : undefined} className={tabTone(active)}>
+                  <TabContent route={r} active={active} />
                 </Link>
               </li>
             );
           })}
+          <li className="min-w-0">
+            <button type="button" aria-expanded={moreOpen} aria-controls="member-more" onClick={() => setMoreOpenOn(moreOpen ? null : pathname)} className={tabTone(moreActive || moreOpen)}>
+              <TabContent route={{ href: "more", label: "More", icon: "menu" }} active={moreActive || moreOpen} />
+            </button>
+          </li>
         </ul>
       </nav>
     </>

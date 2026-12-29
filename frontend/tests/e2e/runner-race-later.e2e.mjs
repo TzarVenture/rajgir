@@ -238,26 +238,6 @@ after(async () => {
 });
 
 describe("public pages never offer a race that cannot be booked", () => {
-  // /races is for signed-in visitors (like the admin console test, which visits it as staff).
-  const visitor = new Browser();
-  before(async () => {
-    await visitor.login("staff@example.com", "correct-horse");
-  });
-
-  it("the races page labels closed, not-yet-open and full races and sends them to sign-up with the race chosen later", async () => {
-    const { status, html } = await visitor.visit("/races");
-    assert.equal(status, 200);
-    const body = text(html);
-    assert.match(body, /Opens 1 Jan 2099/);
-    assert.match(body, /Registration closed/);
-    assert.match(body, /Sold out/);
-    assert.match(html, /href="\/register\/runner\?distance=21\.1%20KM"/, "the open race links straight to it");
-    for (const closed of ["42.2%20KM", "10%20KM", "5%20KM"]) {
-      assert.doesNotMatch(html, new RegExp(`href="/register/runner\\?distance=${closed}"`), `${closed} is not offered for booking`);
-    }
-    assert.match(html, /href="\/register\/runner\?race=later"/);
-  });
-
   it("the home page race chips follow the same rule", async () => {
     const { status, html } = await new Browser().visit("/");
     assert.equal(status, 200);

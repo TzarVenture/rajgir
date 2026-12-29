@@ -14,7 +14,7 @@ export interface MemberRoute {
 
 /** Centre navigation of the signed-in header. Races is the default landing page. */
 export const MEMBER_ROUTES: MemberRoute[] = [
-  { href: "/races", label: "Races", icon: "flag" },
+  { href: "/feed", label: "Feed", icon: "news" },
   { href: "/training", label: "Training", icon: "training" },
   { href: "/chat", label: "Chat", icon: "chat" },
   { href: "/community", label: "Community", icon: "community" },
@@ -23,8 +23,13 @@ export const MEMBER_ROUTES: MemberRoute[] = [
   { href: "/media", label: "Media", icon: "camera" },
 ];
 
+/** The routes with their own tab in the phone bottom bar, in order. The others sit under "More". */
+const PHONE_TABS = ["/feed", "/training", "/chat", "/community"];
+export const PHONE_PRIMARY_ROUTES: MemberRoute[] = PHONE_TABS.map((href) => MEMBER_ROUTES.find((r) => r.href === href)!);
+export const PHONE_MORE_ROUTES: MemberRoute[] = MEMBER_ROUTES.filter((r) => !PHONE_TABS.includes(r.href));
+
 /** Where signed-in users land by default (login, logo). */
-export const MEMBER_HOME = "/races";
+export const MEMBER_HOME = "/feed";
 
 /** True when `pathname` is the route or sits under it. */
 export function isMemberRouteActive(href: string, pathname: string): boolean {

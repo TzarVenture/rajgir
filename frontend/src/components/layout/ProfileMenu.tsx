@@ -1,5 +1,6 @@
 "use client";
 
+import { MEMBER_HOME } from "@/lib/navigation/memberNav";
 import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -95,7 +96,7 @@ export function ProfileMenu({
           </div>
 
           <div className="space-y-0.5 p-2">
-            <Link href="/races" role="menuitem" onClick={handleNav("/races")} className={ITEM}>
+            <Link href={MEMBER_HOME} role="menuitem" onClick={handleNav(MEMBER_HOME)} className={ITEM}>
               <LuHouse className="h-5 w-5 text-charcoal-500" aria-hidden />
               Home
             </Link>
