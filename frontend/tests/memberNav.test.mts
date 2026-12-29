@@ -1,12 +1,17 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { MEMBER_HOME, MEMBER_ROUTES, groupPortal, isMemberRouteActive, isStaffRole, portalItems, profileSettingsHref } from "@/lib/navigation/memberNav";
+import { MEMBER_HOME, MEMBER_ROUTES, PHONE_MORE_ROUTES, PHONE_PRIMARY_ROUTES, groupPortal, isMemberRouteActive, isStaffRole, portalItems, profileSettingsHref } from "@/lib/navigation/memberNav";
 
 describe("member header routes", () => {
-  it("has the five routes in the current header order, Races first and the default home", () => {
-    assert.deepEqual(MEMBER_ROUTES.map((r) => r.label), ["Races", "Training", "Chat", "Community", "Results"]);
-    assert.equal(MEMBER_HOME, "/races");
+  it("has the routes in header order, Feed first and the default home", () => {
+    assert.deepEqual(MEMBER_ROUTES.map((r) => r.label), ["Feed", "Training", "Chat", "Community", "Tourism", "Results", "Media"]);
+    assert.equal(MEMBER_HOME, "/feed");
     assert.ok(MEMBER_ROUTES.some((r) => r.href === MEMBER_HOME));
+  });
+
+  it("splits the phone bar into four tabs and a More list that together hold every route", () => {
+    assert.deepEqual(PHONE_PRIMARY_ROUTES.map((r) => r.label), ["Feed", "Training", "Chat", "Community"]);
+    assert.deepEqual([...PHONE_PRIMARY_ROUTES, ...PHONE_MORE_ROUTES].map((r) => r.href).sort(), MEMBER_ROUTES.map((r) => r.href).sort());
   });
 
   it("uses unique, absolute hrefs", () => {
@@ -16,9 +21,9 @@ describe("member header routes", () => {
   });
 
   it("marks a route active on itself and its sub-pages only", () => {
-    assert.equal(isMemberRouteActive("/races", "/races"), true);
+    assert.equal(isMemberRouteActive("/feed", "/feed"), true);
     assert.equal(isMemberRouteActive("/community", "/community/clubs"), true);
-    assert.equal(isMemberRouteActive("/races", "/races-extra"), false);
+    assert.equal(isMemberRouteActive("/feed", "/feed-extra"), false);
     assert.equal(isMemberRouteActive("/chat", "/"), false);
   });
 });

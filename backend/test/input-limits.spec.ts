@@ -10,6 +10,7 @@ import * as chatDto from '../src/modules/chat/dto/chat.dto';
 import { ResolveChatReportDto } from '../src/modules/chat/dto/chat-report.dto';
 import * as communityDto from '../src/modules/communities/dto/community.dto';
 import * as contentDto from '../src/modules/content/dto/content.dto';
+import * as feedDto from '../src/modules/feed/dto/feed.dto';
 import * as influencerDto from '../src/modules/influencers/dto/create-influencer.dto';
 import * as groupOpsDto from '../src/modules/registrations/dto/group-ops.dto';
 import { RegisterCorporateDto } from '../src/modules/registrations/dto/register-corporate.dto';
@@ -97,6 +98,10 @@ const TARGETS: Target[] = [
   { dto: volunteerOpsDto.UpdateIncidentDto, models: ['Incident'] },
   { dto: volunteerOpsDto.AssignVolunteerDto, models: ['Volunteer'] },
   { dto: influencerDto.CreateInfluencerDto, models: ['Influencer'] },
+  { dto: feedDto.CreatePostDto, models: ['FeedPost'] },
+  { dto: feedDto.UpdatePostDto, models: ['FeedPost'] },
+  { dto: feedDto.CreateCommentDto, models: ['FeedComment'] },
+  { dto: feedDto.ReportPostDto, models: ['FeedReport'] },
 ];
 
 /** model -> field -> max length (VarChar n) or Infinity (Text). */

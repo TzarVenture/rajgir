@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { LuMessageSquare, LuStar } from "react-icons/lu";
+import { LuMessageSquare, LuNewspaper, LuStar } from "react-icons/lu";
 import { DashboardHeading } from "@/components/dashboard/DashboardParts";
 import { ChatReportsView } from "@/components/admin/ChatReportsView";
+import { FeedReportsPanel } from "@/components/admin/FeedReportsPanel";
 import { ReviewReportsPanel } from "@/components/admin/TourismAdminExtras";
 import { Badge, Notice } from "@/components/ui";
-import type { ApiChatReportList, ApiChatReportStatus, ApiTourismReviewReport } from "@/lib/api";
+import type { ApiChatReportList, ApiChatReportStatus, ApiFeedReportList, ApiFeedReportStatus, ApiTourismReviewReport } from "@/lib/api";
 
-type Tab = "reviews" | "chats";
+type Tab = "reviews" | "chats" | "feed";
 
 /**
  * Clean, full-width tabbed Moderation Reports inbox:
@@ -23,30 +24,43 @@ export function AllReportsHub({
   chatError,
   chatStatus,
   reviewError,
+  feedData,
+  feedError,
+  feedStatus,
+  feedSelected,
 }: {
   reviewReports: ApiTourismReviewReport[];
   chatData: ApiChatReportList | null;
   chatError: string | null;
   chatStatus: ApiChatReportStatus | null;
   reviewError: string | null;
+  feedData: ApiFeedReportList | null;
+  feedError: string | null;
+  feedStatus: ApiFeedReportStatus | "ALL";
+  /** The URL asked for the feed tab. */
+  feedSelected: boolean;
 }) {
   const router = useRouter();
   // Default to the tab requested by URL query (?status=...) or Chat Reports first (left tab).
   const openReviews = reviewReports.filter((r) => r.status === "OPEN").length;
   const openChats = chatData?.reports?.filter((r) => r.status === "PENDING").length ?? 0;
-  const [tab, setTab] = useState<Tab>(chatStatus ? "chats" : openChats === 0 && openReviews > 0 ? "reviews" : "chats");
+  const openFeed = feedData?.pending ?? 0;
+  const [tab, setTab] = useState<Tab>(
+    feedSelected ? "feed" : chatStatus || openChats > 0 ? "chats" : openReviews > 0 ? "reviews" : openFeed > 0 ? "feed" : "chats",
+  );
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
   const tabs: Array<{ key: Tab; label: string; icon: typeof LuStar; count: number }> = [
     { key: "chats", label: "Chat Reports", icon: LuMessageSquare, count: openChats },
     { key: "reviews", label: "Review & Reply Reports", icon: LuStar, count: openReviews },
+    { key: "feed", label: "Feed Reports", icon: LuNewspaper, count: openFeed },
   ];
 
   return (
     <div className="space-y-5">
       <DashboardHeading
         title="Moderation Reports"
-        subtitle="Review flagged tourism reviews, host replies, and reported chats."
+        subtitle="Review flagged tourism reviews, host replies, reported chats and feed posts."
       />
 
       {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
@@ -77,7 +91,9 @@ export function AllReportsHub({
         })}
       </nav>
 
-      {tab === "reviews" ? (
+      {tab === "feed" ? (
+        <FeedReportsPanel data={feedData} error={feedError} status={feedStatus} />
+      ) : tab === "reviews" ? (
         reviewReports.length > 0 ? (
           <ReviewReportsPanel
             reports={reviewReports}
