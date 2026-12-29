@@ -104,6 +104,15 @@ model User {
 
   trainingAttendance TrainingAttendance[]
 
+  feedPosts           FeedPost[]
+  feedMedia           FeedMedia[]
+  feedLikes           FeedLike[]
+  feedSaves           FeedSave[]
+  feedShares          FeedShare[]
+  feedComments        FeedComment[]
+  feedReportsMade     FeedReport[]  @relation("FeedReporter")
+  feedReportsResolved FeedReport[]  @relation("FeedReportResolver")
+
   @@index([email])
   @@index([phone])
   @@index([registeredByUserId])
@@ -2105,4 +2114,142 @@ model ResultRelease {
   updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("result_releases")
+}
+
+// ==========================================
+// FEED (posts by influencers; every member likes, comments, saves, shares and reports)
+// ==========================================
+// Counts are never stored: they are read from the rows, so deleting an account or a comment cannot leave them wrong.
+// createdAt uses millisecond precision (Timestamptz(3)) because it is part of the page cursor.
+
+enum FeedPostStatus {
+  VISIBLE
+  /// Taken down by staff. Kept as evidence, shown to nobody.
+  REMOVED
+}
+
+enum FeedReportStatus {
+  PENDING
+  REMOVED
+  DISMISSED
+}
+
+model FeedPost {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  authorId      String         @map("author_id") @db.Uuid
+  author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body          String         @default("") @db.VarChar(3000)
+  /// A linked video (YouTube, Vimeo or Cloudflare Stream). Uploaded videos are FeedMedia rows.
+  videoProvider String?        @map("video_provider") @db.VarChar(16)
+  videoEmbedId  String?        @map("video_embed_id") @db.VarChar(200)
+  status        FeedPostStatus @default(VISIBLE)
+  editedAt      DateTime?      @map("edited_at") @db.Timestamptz(3)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  media    FeedMedia[]
+  likes    FeedLike[]
+  saves    FeedSave[]
+  shares   FeedShare[]
+  comments FeedComment[]
+  reports  FeedReport[]
+
+  @@index([status, createdAt, id])
+  @@index([authorId, createdAt])
+  @@map("feed_posts")
+}
+
+/// A photo or video in the public R2 bucket. postId is null between the upload and the post being published.
+model FeedMedia {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId   String    @map("owner_id") @db.Uuid
+  owner     User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  postId    String?   @map("post_id") @db.Uuid
+  post      FeedPost? @relation(fields: [postId], references: [id], onDelete: Cascade)
+  kind      MediaKind
+  /// Object key (never a full URL: the CDN domain can change).
+  key       String    @db.VarChar(200)
+  width     Int?
+  height    Int?
+  sortOrder Int       @default(0) @map("sort_order")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([postId, sortOrder])
+  @@index([ownerId, postId, createdAt])
+  @@map("feed_media")
+}
+
+model FeedLike {
+  postId    String   @map("post_id") @db.Uuid
+  post      FeedPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([postId, userId])
+  @@index([userId])
+  @@map("feed_likes")
+}
+
+model FeedSave {
+  postId    String   @map("post_id") @db.Uuid
+  post      FeedPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([postId, userId])
+  @@index([userId])
+  @@map("feed_saves")
+}
+
+/// One row per member who shared a post, so the count cannot be pumped by pressing Share repeatedly.
+model FeedShare {
+  postId    String   @map("post_id") @db.Uuid
+  post      FeedPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([postId, userId])
+  @@index([userId])
+  @@map("feed_shares")
+}
+
+model FeedComment {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId    String        @map("post_id") @db.Uuid
+  post      FeedPost      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId  String        @map("author_id") @db.Uuid
+  author    User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  /// One level only: a reply to a reply joins the same thread.
+  parentId  String?       @map("parent_id") @db.Uuid
+  parent    FeedComment?  @relation("FeedReply", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   FeedComment[] @relation("FeedReply")
+  body      String        @db.VarChar(1250)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([postId, parentId, createdAt])
+  @@index([parentId, createdAt])
+  @@index([authorId])
+  @@map("feed_comments")
+}
+
+model FeedReport {
+  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId       String           @map("post_id") @db.Uuid
+  post         FeedPost         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  reporterId   String           @map("reporter_id") @db.Uuid
+  reporter     User             @relation("FeedReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reason       String           @db.VarChar(32)
+  details      String?          @db.VarChar(500)
+  status       FeedReportStatus @default(PENDING)
+  resolvedById String?          @map("resolved_by_id") @db.Uuid
+  resolvedBy   User?            @relation("FeedReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolvedAt   DateTime?        @map("resolved_at") @db.Timestamptz(6)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([postId, reporterId])
+  @@index([status, createdAt])
+  @@index([reporterId])
+  @@map("feed_reports")
 }

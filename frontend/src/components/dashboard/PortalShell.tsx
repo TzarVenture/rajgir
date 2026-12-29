@@ -1,5 +1,6 @@
 "use client";
 
+import { MEMBER_HOME } from "@/lib/navigation/memberNav";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -107,7 +108,7 @@ export function PortalShell({
           >
             <PortalIcon name="menu" size={20} />
           </button>
-          <Link href="/races" className="pt-rail__brand">
+          <Link href={MEMBER_HOME} className="pt-rail__brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/images/rajgir_new_logo.png" alt="Rajgir Marathon" className="pt-rail__logo" />
             <span className="pt-rail__brand-text">Rajgir Marathon</span>
