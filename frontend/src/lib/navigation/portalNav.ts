@@ -24,7 +24,7 @@ export interface PortalNav {
 
 const NOTIFICATIONS: PortalNavItem = { href: "/dashboard/notifications", label: "Notifications", icon: "bell" };
 const MY_BOOKINGS: PortalNavItem = { href: "/dashboard/bookings", label: "My bookings", icon: "bookings" };
-const MY_PAYMENTS: PortalNavItem = { href: "/dashboard/payments", label: "Booking payments", icon: "payment" };
+const MY_PAYMENTS: PortalNavItem = { href: "/dashboard/payments", label: "Payments", icon: "payment" };
 const COMMUNITIES: PortalNavItem = { href: "/dashboard/communities", label: "Communities", icon: "community" };
 const NEW_COMMUNITY: PortalNavItem = { href: "/dashboard/communities/new", label: "Create community", icon: "userplus" };
 const HOME: PortalNavItem = { href: "/", label: "Marathon home", icon: "home" };

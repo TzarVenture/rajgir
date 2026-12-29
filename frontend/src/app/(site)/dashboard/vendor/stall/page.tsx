@@ -64,6 +64,27 @@ export default async function VendorStallPage() {
               rows={[
                 { label: "Move-in Slot", value: stall.moveInSlot || String(p.moveInSlot || defaultMoveInLabel()) },
                 { label: "Expo Venue", value: EVENT.expo.venue },
+                ...(stall.mapsLink || (stall.latitude != null && stall.longitude != null)
+                  ? [
+                      {
+                        label: "GPS Location",
+                        value: (
+                          <a
+                            href={
+                              stall.latitude != null && stall.longitude != null
+                                ? `https://www.google.com/maps/search/?api=1&query=${stall.latitude},${stall.longitude}`
+                                : stall.mapsLink!
+                            }
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-brand-red underline"
+                          >
+                            Open in Google Maps →
+                          </a>
+                        ),
+                      },
+                    ]
+                  : []),
                 ...EVENT.expo.days.map((d, i) => ({ label: `Expo Day ${i + 1}`, value: `${formatDate(`${d.date}T00:00:00+05:30`)} • ${d.hours}` })),
                 { label: "Power Required", value: p.electricPowerRequired ? "Yes — 220V supply" : "No" },
                 ...(p.adminNotes ? [{ label: "Coordinator Notes", value: String(p.adminNotes) }] : []),

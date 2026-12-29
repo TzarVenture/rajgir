@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'crypto';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
+import { ChatGateway } from '../chat/chat.gateway';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PAYMENT_CONFIRMED, gstShareOfInclusive, isPaid } from '../../common/constants/payments';
@@ -11,9 +12,9 @@ import { withRegistrationNumber } from '../runners/registration-number';
 import { VerifyPaymentDto } from './dto/payments.dto';
 import {
   EXPO_STALL_LEDGER_LABEL,
-  PRODUCT_LIST_STATUS,
   STALL_HOLD_KIND,
   STALL_HOLD_MINUTES,
+  STALL_INTEREST_STATUS,
   STALL_ORDER_STATUS,
   categoryAllowed,
   isFoodVendor,
@@ -78,6 +79,7 @@ export class PaymentsService {
     private readonly notifications: NotificationsService,
     @Optional() private readonly tourism?: TourismPaymentsService,
     @Optional() private readonly sponsor?: SponsorPaymentsService,
+    @Optional() private readonly chatGateway?: ChatGateway,
   ) {}
 
   private assertConfigured() {
@@ -393,22 +395,13 @@ export class PaymentsService {
       where: { userId },
       include: {
         user: { select: { ...IDENTITY_SELECT, status: true } },
-        expoStall: { select: { id: true, stallNumber: true } },
+        expoStalls: { select: { id: true, stallNumber: true } },
       },
     });
     if (!vendor) throw new NotFoundException('Vendor profile not found.');
     if (vendor.status === 'pending') throw new BadRequestException('Your vendor application must be approved before you can book a stall.');
     if (vendor.status === 'rejected' || vendor.user.status === 'SUSPENDED') {
       throw new BadRequestException('Your vendor account cannot book a stall right now. Please contact the expo desk.');
-    }
-    if (vendor.expoStall || vendor.status === 'stall_allocated') {
-      throw new ConflictException(`You already have stall ${vendor.expoStall?.stallNumber ?? vendor.stallNumber ?? ''} allocated.`);
-    }
-    if (isFoodVendor(vendor.stallCategory, vendor.stallSize) && !vendor.fssaiNumber) {
-      throw new BadRequestException('Food and drink vendors must add their 14-digit FSSAI number (Compliance page) before booking a stall.');
-    }
-    if (vendor.productsStatus !== PRODUCT_LIST_STATUS.APPROVED) {
-      throw new BadRequestException('The organisers must approve your product list before you can pay for a stall. Add your products under My products and send them for review.');
     }
 
     const stall = await this.prisma.expoStall.findUnique({ where: { id: stallId } });
@@ -426,13 +419,33 @@ export class PaymentsService {
       throw new BadRequestException(`Stall ${stall.stallNumber} has no power point. Pick a stall with power, or untick "Electricity needed" on your business profile.`);
     }
 
-    // Atomic hold: only succeeds when nobody else holds the stall (or their hold has expired). A longer hold this
-    // vendor already has (reserved for review, or kept for payment after approval) is not shortened.
     const now = new Date();
-    const checkoutUntil = new Date(now.getTime() + STALL_HOLD_MINUTES * 60_000);
-    const mine = stall.heldByVendorId === vendor.id && !!stall.heldUntil && stall.heldUntil > now;
-    const heldUntil = mine && stall.heldUntil! > checkoutUntil ? stall.heldUntil! : checkoutUntil;
-    const holdKind = mine && stall.holdKind === STALL_HOLD_KIND.PAY ? STALL_HOLD_KIND.PAY : STALL_HOLD_KIND.CHECKOUT;
+    // Approval-first gate: vendor must have an active APPROVED interest for this exact stall (within its 12-hour window).
+    const approvedInterest = await this.prisma.expoStallInterest.findFirst({
+      where: { stallId: stall.id, vendorId: vendor.id, status: STALL_INTEREST_STATUS.APPROVED },
+      orderBy: { approvedAt: 'desc' },
+    });
+    if (!approvedInterest) {
+      throw new BadRequestException(
+        `Express interest in stall ${stall.stallNumber} first. Payment opens only after the organisers approve your request.`,
+      );
+    }
+    if (approvedInterest.paymentExpiresAt && approvedInterest.paymentExpiresAt <= now) {
+      await this.prisma.expoStallInterest.updateMany({
+        where: { id: approvedInterest.id, status: STALL_INTEREST_STATUS.APPROVED },
+        data: { status: STALL_INTEREST_STATUS.EXPIRED, decidedAt: now },
+      });
+      await this.prisma.expoStall.updateMany({
+        where: { id: stall.id, heldByVendorId: vendor.id, vendorId: null },
+        data: { heldByVendorId: null, heldUntil: null, holdKind: null },
+      });
+      throw new ConflictException(`Your 12-hour payment window for stall ${stall.stallNumber} has expired. The stall is open again.`);
+    }
+
+    // Keep the approval hold (up to paymentExpiresAt) intact while checking out.
+    const checkoutUntil = approvedInterest.paymentExpiresAt ?? new Date(now.getTime() + STALL_HOLD_MINUTES * 60_000);
+    const heldUntil = checkoutUntil;
+    const holdKind = STALL_HOLD_KIND.PAY;
     const held = await this.prisma.expoStall.updateMany({
       where: {
         id: stall.id,
@@ -443,13 +456,8 @@ export class PaymentsService {
       data: { heldByVendorId: vendor.id, heldUntil, holdKind },
     });
     if (held.count === 0) {
-      throw new ConflictException(`Another vendor is paying for stall ${stall.stallNumber} right now. Pick another stall or try again in a few minutes.`);
+      throw new ConflictException(`Another vendor is holding stall ${stall.stallNumber} right now. Pick another stall or contact the expo desk.`);
     }
-    // One stall at a time: let go of any other stall this vendor was holding.
-    await this.prisma.expoStall.updateMany({
-      where: { heldByVendorId: vendor.id, id: { not: stall.id }, vendorId: null },
-      data: { heldByVendorId: null, heldUntil: null, holdKind: null },
-    });
 
     // The stall fee plus, for vendors who need electricity, the stall's power charge (both incl. GST).
     const powerFeePaise = vendor.electricPowerRequired ? (stall.powerFee ?? 0) * 100 : 0;
@@ -568,9 +576,6 @@ export class PaymentsService {
       if (!vendor) refundReason = 'The vendor account no longer exists.';
       else if (vendor.status === 'rejected' || vendor.user.status === 'SUSPENDED') refundReason = 'The vendor account is not active.';
       else if (!stall) refundReason = 'The stall was withdrawn by the organisers.';
-      else if (await tx.expoStall.findFirst({ where: { vendorId: vendor.id }, select: { id: true } })) {
-        refundReason = 'You already hold another stall.';
-      }
 
       if (!refundReason && vendor && stall) {
         // A real captured payment wins over a mere checkout hold; it only fails if the stall is sold or disabled.
@@ -606,14 +611,63 @@ export class PaymentsService {
         if (stall && vendor) {
           await tx.expoStall.updateMany({ where: { id: stall.id, heldByVendorId: vendor.id }, data: { heldByVendorId: null, heldUntil: null, holdKind: null } });
         }
-        return { changed: true as const, confirmed: false, userId: vendor?.userId ?? null, businessName: vendor?.businessName ?? order.businessName ?? 'Vendor', stallNumber, expoZone: stall?.expoZone ?? '', refundReason };
+        return { changed: true as const, confirmed: false, userId: vendor?.userId ?? null, businessName: vendor?.businessName ?? order.businessName ?? 'Vendor', stallNumber, expoZone: stall?.expoZone ?? '', refundReason, soldOutUserIds: [] as string[] };
       }
+
+      // Confirm the winner's interest record.
+      await tx.expoStallInterest.updateMany({
+        where: { stallId: stall!.id, vendorId: vendor!.id, status: STALL_INTEREST_STATUS.APPROVED },
+        data: { status: STALL_INTEREST_STATUS.CONFIRMED, confirmedAt: now },
+      });
+
+      // Notify every other vendor who had an active interest in this stall that it has been sold.
+      const others = await tx.expoStallInterest.findMany({
+        where: {
+          stallId: stall!.id,
+          vendorId: { not: vendor!.id },
+          status: { in: [STALL_INTEREST_STATUS.PENDING, STALL_INTEREST_STATUS.APPROVED] },
+        },
+        include: { vendor: { select: { id: true, userId: true } } },
+      });
+      if (others.length > 0) {
+        await tx.expoStallInterest.updateMany({
+          where: { id: { in: others.map((o) => o.id) } },
+          data: { status: STALL_INTEREST_STATUS.SOLD_TO_OTHER, decidedAt: now },
+        });
+        for (const o of others) {
+          await tx.vendorMessage.create({
+            data: {
+              vendorId: o.vendorId,
+              authorRole: 'SYSTEM',
+              body: `Stall ${stall!.stallNumber} has been sold to another vendor. You can apply for another available stall.`,
+              internal: false,
+            },
+          });
+        }
+      }
+      await tx.vendorMessage.create({
+        data: {
+          vendorId: vendor!.id,
+          authorRole: 'SYSTEM',
+          body: `Payment confirmed for stall ${stall!.stallNumber} (${stall!.expoZone}). Your booking is complete.`,
+          internal: false,
+        },
+      });
 
       await tx.vendorProfile.update({
         where: { id: vendor!.id },
         data: { ...stallMirror(stall!, now), adminNotes: stall!.notes ?? vendor!.adminNotes },
       });
-      return { changed: true as const, confirmed: true, userId: vendor!.userId, businessName: vendor!.businessName, stallNumber, expoZone: stall!.expoZone, refundReason: null };
+      return {
+        changed: true as const,
+        confirmed: true,
+        userId: vendor!.userId,
+        businessName: vendor!.businessName,
+        stallNumber,
+        expoZone: stall!.expoZone,
+        refundReason: null,
+        soldOutUserIds: Array.from(new Set(others.map((o) => o.vendor.userId))),
+      };
     });
 
     if (!outcome.changed) return { changed: false };
@@ -630,14 +684,33 @@ export class PaymentsService {
           }),
         );
       }
+      if (outcome.soldOutUserIds.length > 0) {
+        notes.push(
+          this.notifications.notifyUsers({
+            userIds: outcome.soldOutUserIds,
+            category: 'APPROVAL',
+            title: `Stall ${outcome.stallNumber} has been sold`,
+            message: `Stall ${outcome.stallNumber} has been sold to another vendor. Please apply for another available stall.`,
+            href: '/dashboard/vendor/stalls',
+          }),
+        );
+      }
       notes.push(
         this.notifications.notifyAdmins({
           category: 'PAYMENT',
           title: `Stall ${outcome.stallNumber} sold`,
           message: `${outcome.businessName} paid for stall ${outcome.stallNumber} (${outcome.expoZone}).`,
-          href: '/admin/expo-stalls',
+          href: '/admin/vendors',
         }),
       );
+      try {
+        const liveUsers = [outcome.userId, ...outcome.soldOutUserIds].filter((u): u is string => Boolean(u));
+        for (const uid of new Set(liveUsers)) this.chatGateway?.notifyUser(uid, 'vendor:update', {});
+        const admins = await this.prisma.user.findMany({ where: { role: Role.SUPER_ADMIN }, select: { id: true } });
+        for (const a of admins) this.chatGateway?.notifyUser(a.id, 'vendor:update', {});
+      } catch {
+        /* best-effort live socket emit */
+      }
     } else {
       if (outcome.userId) {
         notes.push(

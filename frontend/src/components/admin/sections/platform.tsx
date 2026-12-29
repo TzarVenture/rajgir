@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { LuArrowRight, LuPlus, LuUpload, LuX } from "react-icons/lu";
+import { LuArrowRight, LuMap, LuPlus, LuUpload, LuX } from "react-icons/lu";
 import {
   adminCreatePaymentAction,
   adminCreateUserAction,
@@ -27,6 +27,7 @@ import { Badge, Button, Checkbox, ChoiceChip, Field, Modal, Notice, Select, Text
 import { formatIstDate, istInputToIso, isoToIstInput, registrationStateOf } from "@/lib/raceCategory";
 import { mapsDirectionsUrl } from "@/lib/raceVenues";
 import { EMPTY_RACE_LOCATION, RaceLocationFields, locationPoint, type RaceLocationForm } from "@/components/admin/raceDay/RaceLocationFields";
+import { RouteEditor } from "@/components/raceRoute/RouteEditor";
 import { AdminTable, EmptyRow, FormActions, Panel, PersonCell, StatusBadge, Toolbar, formatDateTime, formatINR, matches, td, useAdminAction } from "@/components/admin/shared";
 
 // ------------------------------------------------------------------------------------------------
@@ -72,6 +73,7 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
   const [form, setForm] = useState<EventForm>(EMPTY_EVENT);
   const [imageUploading, setImageUploading] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
+  const [routeFor, setRouteFor] = useState<ApiEventCategoryConfig | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const set = (patch: Partial<EventForm>) => setForm((f) => ({ ...f, ...patch }));
 
@@ -182,9 +184,10 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
         Fee and age changes apply to new registrations; existing ones keep what they paid. A category with registrations cannot be deleted: pause it
         to close registration and hide it from the website. Set registration opening and closing times (IST) to open and close entries
         automatically: outside that window the race stays on the website but cannot be booked. Runners can always register and choose their
-        race later from their portal.
+        race later from their portal. Use Route map to upload each race&apos;s course (GPX) and mark water, medical and other points: the website
+        then shows the map instead of the category&apos;s fallback image.
       </p>
-      <AdminTable columns={["Distance", "Title", "Fee", "Min. age", "Start / cut-off", "Location", "Registrations", "Registration window", "Timing", "Status", ""]} isEmpty={events.length === 0} empty="No race categories." caption="Race categories">
+      <AdminTable columns={["Distance", "Title", "Fee", "Min. age", "Start / cut-off", "Location", "Route map", "Registrations", "Registration window", "Timing", "Status", ""]} isEmpty={events.length === 0} empty="No race categories." caption="Race categories">
         {events.map((ev) => {
           const used = ev.registrationsCount ?? 0;
           const left = Math.max(0, ev.capacity - used);
@@ -212,6 +215,22 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
                 </>
               ) : (
                 <Badge tone="warning">Not set</Badge>
+              )}
+            </td>
+            <td className={`${td} text-xs`}>
+              {ev.hasRoute ? (
+                <>
+                  <Badge tone="success">Live</Badge>
+                  <span className="mt-1 block text-charcoal-600">
+                    {ev.routeDistanceM ? `${(ev.routeDistanceM / 1000).toFixed(2)} km` : ""}
+                    {ev.routePointCount ? ` · ${ev.routePointCount} point${ev.routePointCount === 1 ? "" : "s"}` : ""}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Badge tone="warning">Missing</Badge>
+                  <span className="mt-1 block text-charcoal-500">{ev.imageUrl ? "Fallback image shown" : "Default photo shown"}</span>
+                </>
               )}
             </td>
             <td className={`${td} text-xs`}>
@@ -274,6 +293,9 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
                 >
                   Edit
                 </Button>
+                <Button type="button" size="sm" variant="secondary" icon={LuMap} onClick={() => setRouteFor(ev)}>
+                  Route map
+                </Button>
                 <Button
                   type="button"
                   size="sm"
@@ -296,6 +318,8 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
           );
         })}
       </AdminTable>
+
+      <RouteEditor category={routeFor} onClose={() => setRouteFor(null)} />
 
       <Modal open={mode !== "closed"} onClose={() => setMode("closed")} title={mode === "edit" ? `Edit ${form.distance}` : "Add race category"} size="lg">
         <form onSubmit={submit} className="space-y-3">
@@ -334,8 +358,8 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
           <RaceLocationFields value={form.location} onChange={(patch) => set({ location: { ...form.location, ...patch } })} />
           <Field
             htmlFor="ev-image"
-            label="Category image (optional)"
-            hint="JPEG, PNG or WebP, up to 5 MB. Leave empty to use the default race photo."
+            label="Fallback image (optional)"
+            hint="Shown on the website only while this race has no route map. Once a route is uploaded (Route map button), the map is shown instead. JPEG, PNG or WebP, up to 5 MB. Leave empty to use the default race photo."
           >
             <div className="flex flex-wrap items-center gap-3">
               <input
@@ -366,7 +390,7 @@ export function EventsSection({ events }: { events: ApiEventCategoryConfig[] }) 
                 onClick={() => fileInputRef.current?.click()}
                 className="shrink-0 whitespace-nowrap"
               >
-                {form.imageUrl.trim() ? "Change image" : "Upload image"}
+                {form.imageUrl.trim() ? "Change fallback image" : "Upload fallback image"}
               </Button>
               {form.imageUrl.trim() ? (
                 <Button

@@ -1,30 +1,40 @@
 "use client";
 
 import { useState } from "react";
-import { LuBoxes, LuCreditCard, LuStore } from "react-icons/lu";
+import { LuBoxes, LuCreditCard, LuHand, LuScale, LuStore } from "react-icons/lu";
 import type { AdminSectionData } from "@/lib/admin/sectionData";
 import {
   ExpoStallsSection,
   StallPaymentsSection,
   VendorApplicationsSection,
 } from "@/components/admin/sections/vendors";
+import { AdminStallInterests, AdminVendorAppeals } from "@/components/admin/vendors/AdminStallInterests";
 
-type VendorTab = "applications" | "stalls" | "payments";
+type VendorTab = "applications" | "interests" | "appeals" | "stalls" | "payments";
 
-/** Unified Admin Vendor route (/admin/vendors): Applications & FSSAI, Expo Stalls, and Payments & Refunds. */
+/** Unified Admin Vendor route (/admin/vendors): Applications, Stall Interests, Extra-Stall Appeals, Expo Stalls, and Payments. */
 export function VendorsHub({
   vendors,
   stalls,
   stallOrders,
+  stallInterests = [],
+  vendorAppeals = [],
 }: {
   vendors: AdminSectionData["applications"]["vendors"];
   stalls: AdminSectionData["stalls"];
   stallOrders: AdminSectionData["stallOrders"];
+  stallInterests?: AdminSectionData["stallInterests"];
+  vendorAppeals?: AdminSectionData["vendorAppeals"];
 }) {
   const [tab, setTab] = useState<VendorTab>("applications");
 
+  const pendingInterests = stallInterests.filter((i) => i.status === "PENDING").length;
+  const pendingAppeals = vendorAppeals.filter((a) => a.status === "PENDING").length;
+
   const tabs: Array<{ key: VendorTab; label: string; count: number; icon: typeof LuStore }> = [
     { key: "applications", label: "Applications & Compliance", count: vendors.length, icon: LuStore },
+    { key: "interests", label: "Stall Interests", count: pendingInterests, icon: LuHand },
+    { key: "appeals", label: "Extra-Stall Appeals", count: pendingAppeals, icon: LuScale },
     { key: "stalls", label: "Expo Stalls", count: stalls.length, icon: LuBoxes },
     { key: "payments", label: "Payments & Refunds", count: stallOrders.length, icon: LuCreditCard },
   ];
@@ -58,6 +68,8 @@ export function VendorsHub({
       </nav>
 
       {tab === "applications" ? <VendorApplicationsSection vendors={vendors} stalls={stalls} /> : null}
+      {tab === "interests" ? <AdminStallInterests interests={stallInterests} stalls={stalls} /> : null}
+      {tab === "appeals" ? <AdminVendorAppeals appeals={vendorAppeals} /> : null}
       {tab === "stalls" ? <ExpoStallsSection stalls={stalls} /> : null}
       {tab === "payments" ? <StallPaymentsSection orders={stallOrders} /> : null}
     </div>

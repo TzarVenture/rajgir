@@ -87,7 +87,15 @@ function Section({ slug, data, currentUserId }: { slug: string; data: AdminSecti
         />
       );
     case "vendors":
-      return <VendorsHub vendors={data.applications.vendors ?? []} stalls={data.stalls} stallOrders={data.stallOrders} />;
+      return (
+        <VendorsHub
+          vendors={data.applications.vendors ?? []}
+          stalls={data.stalls}
+          stallOrders={data.stallOrders}
+          stallInterests={data.stallInterests}
+          vendorAppeals={data.vendorAppeals}
+        />
+      );
     case "expo-stalls":
       return <ExpoStallsSection stalls={data.stalls} />;
     case "stall-payments":

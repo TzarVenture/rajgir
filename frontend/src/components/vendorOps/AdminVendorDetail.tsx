@@ -130,55 +130,24 @@ export function AdminVendorDetail({ data }: { data: ApiAdminVendorDetail }) {
                         {priceRangeLabel(p.priceMin, p.priceMax) ? <span className="font-normal text-charcoal-600"> · {priceRangeLabel(p.priceMin, p.priceMax)}</span> : null}
                       </p>
                       <p className="text-xs text-charcoal-500">
-                        {productKindLabel(p.kind)} · now: {PRODUCT_STATUS_LABEL[p.status] ?? p.status} · changed {when(p.updatedAt)}
+                        {productKindLabel(p.kind)} · updated {when(p.updatedAt)}
+                        {p.isLocked && p.lockedStallNumbers?.length ? ` · Locked on booked stall ${p.lockedStallNumbers.join(", ")}` : ""}
                       </p>
                       <p className="mt-1 whitespace-pre-wrap text-sm text-charcoal-700">{p.description}</p>
                     </div>
-                    {reviewable ? (
-                      <div className="flex shrink-0 gap-2" role="group" aria-label={`Decision for ${p.name}`}>
-                        <Button type="button" size="sm" variant={d.status === "APPROVED" ? "primary" : "secondary"} icon={LuCheck} onClick={() => setItem(p.id, { status: "APPROVED" })} aria-pressed={d.status === "APPROVED"}>
-                          Allow
-                        </Button>
-                        <Button type="button" size="sm" variant={d.status === "REJECTED" ? "primary" : "secondary"} icon={LuX} onClick={() => setItem(p.id, { status: "REJECTED" })} aria-pressed={d.status === "REJECTED"}>
-                          Not allowed
-                        </Button>
-                      </div>
-                    ) : null}
                   </div>
-                  {reviewable ? (
-                    <div className="mt-2">
-                      <label htmlFor={`note-${p.id}`} className="sr-only">
-                        Note for {p.name}
-                      </label>
-                      <input
-                        id={`note-${p.id}`}
-                        className="w-full rounded-lg border border-charcoal-200 px-3 py-1.5 text-sm"
-                        maxLength={300}
-                        placeholder="Note to the vendor about this item (optional)"
-                        value={d.note}
-                        onChange={(e) => setItem(p.id, { note: e.target.value })}
-                      />
-                    </div>
-                  ) : null}
                 </li>
               );
             })}
           </ul>
         )}
-        {reviewable ? (
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button type="button" icon={LuCheck} onClick={() => setDialog("APPROVE")} disabled={busy || approvedCount === 0}>
-              Approve list ({approvedCount} allowed)
-            </Button>
-            <Button type="button" variant="secondary" icon={LuMessageSquareWarning} onClick={() => setDialog("CHANGES")} disabled={busy}>
-              Ask for changes
-            </Button>
-            <Button type="button" variant="secondary" icon={LuX} onClick={() => setDialog("REJECT")} disabled={busy}>
-              Reject list
-            </Button>
-          </div>
-        ) : null}
-        {food && !vendor.fssaiNumber ? <p className="mt-3 text-xs font-semibold text-red-700">Food vendor without an FSSAI number: they cannot pay until they add it.</p> : null}
+        <p className="mt-3 text-xs text-charcoal-500">
+          Products do not need separate approval here. Review them together with each stall application under{" "}
+          <Link href="/admin/vendors" className="font-semibold text-brand-red hover:underline">
+            Vendors → Stall Interests
+          </Link>
+          .
+        </p>
       </SectionCard>
 
       <div className="grid gap-6 lg:grid-cols-2">

@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min, IsISO8601 } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Max, MaxLength, Min, IsISO8601 } from 'class-validator';
 import { VENDOR_CATEGORIES, VENDOR_STALL_SIZES } from '../../../common/constants/vendors';
 
 /**
@@ -91,6 +91,37 @@ export class ReleaseExpoStallsDto {
   @Min(0)
   @Max(100_000)
   powerFee?: number | null;
+
+  @ApiPropertyOptional({ description: 'Optional race category ID this stall is tied to.' })
+  @IsOptional()
+  @IsUUID()
+  raceCategoryId?: string | null;
+
+  @ApiPropertyOptional({ example: 'Incl. 18% GST', description: 'Optional GST transparency note.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  gstNote?: string | null;
+
+  @ApiPropertyOptional({ example: 'https://maps.google.com/?q=25.0258,85.4211', description: 'Optional Google Maps link or lat,lng coordinates.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  mapsLink?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @Min(-90)
+  @Max(90)
+  latitude?: number | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @Min(-180)
+  @Max(180)
+  longitude?: number | null;
 }
 
 /** Edit one stall. Rate, size, zone, category and number can change only while no vendor owns it. */
@@ -134,6 +165,37 @@ export class UpdateExpoStallDto {
   @Min(0)
   @Max(100_000)
   powerFee?: number | null;
+
+  @ApiPropertyOptional({ description: 'Optional race category ID this stall is tied to.' })
+  @IsOptional()
+  @IsUUID()
+  raceCategoryId?: string | null;
+
+  @ApiPropertyOptional({ example: 'Incl. 18% GST' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  gstNote?: string | null;
+
+  @ApiPropertyOptional({ example: 'https://maps.google.com/?q=25.0258,85.4211' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  mapsLink?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @Min(-90)
+  @Max(90)
+  latitude?: number | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @Min(-180)
+  @Max(180)
+  longitude?: number | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -192,6 +254,21 @@ export class VendorComplianceDto {
   verified: boolean;
 
   @ApiPropertyOptional({ example: 'FSSAI certificate valid till 2028' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
+}
+
+export class SetVendorStallLimitDto {
+  @ApiProperty({ example: 4, description: 'Maximum active stall interests + confirmed stalls allowed (1 to 50).' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  maxStallLimit: number;
+
+  @ApiPropertyOptional()
   @IsOptional()
   @IsString()
   @MaxLength(300)

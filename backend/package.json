@@ -19,6 +19,7 @@
     "prisma:generate": "prisma generate",
     "prisma:studio": "prisma studio",
     "db:deploy": "prisma migrate deploy",
+    "db:seed-routes": "ts-node --transpile-only scripts/seed-race-routes.ts",
     "db:migration": "node scripts/new-migration.mjs",
     "db:check": "node scripts/new-migration.mjs --check"
   },

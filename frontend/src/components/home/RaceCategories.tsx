@@ -6,6 +6,8 @@ import { LuArrowRight, LuCheck, LuMapPin } from "react-icons/lu";
 
 import { formatClock, formatCutoff, formatINR } from "@/lib/event";
 import { registerHref, type RaceCategoryView } from "@/lib/raceCategory";
+import type { ApiRaceRoute } from "@/lib/raceRoute";
+import { RoutePreview } from "@/components/raceRoute/RoutePreview";
 import { Reveal } from "./Reveal";
 import { SectionHeading } from "./SectionHeading";
 
@@ -40,7 +42,7 @@ const HOLD_MS = 12000;
  * Race categories: a distance track (pick a stop, the runner dot moves there) and one detail card
  * with a distance ring. `categories` are the open categories from the database, loaded on the server.
  */
-export function RaceCategories({ categories, available }: { categories: RaceCategoryView[]; available: boolean }) {
+export function RaceCategories({ categories, available, routes = [] }: { categories: RaceCategoryView[]; available: boolean; routes?: ApiRaceRoute[] }) {
   // Shortest first along the track, like walking the course outwards.
   const slides = [...categories].sort((a, b) => a.ops.distanceKm - b.ops.distanceKm);
   // Open on the first race that can be booked now.
@@ -78,15 +80,7 @@ export function RaceCategories({ categories, available }: { categories: RaceCate
   const count = slides.length;
   const heading = (
     <div id="categories-heading">
-      <SectionHeading
-        eyebrow="Find your distance"
-        title={count ? `${NUMBER_WORDS[count] ?? count} race${count === 1 ? "" : "s"}, one weekend` : "Race categories"}
-        subtitle={
-          count > 1
-            ? `Pick a stop on the course. From the ${slides[0].distance} to the ${slides[count - 1].distance}.`
-            : "Race categories for the Rajgir Marathon."
-        }
-      />
+      <SectionHeading eyebrow="" title="Race Categories" align="center" />
     </div>
   );
 
@@ -108,6 +102,7 @@ export function RaceCategories({ categories, available }: { categories: RaceCate
   const pos = active < count ? active : 0;
   const c = slides[pos];
   const story = storyFor(c);
+  const routePath = routes.find((r) => r.categoryId === c.id)?.path ?? null;
   const accent = c.ops.bibColor;
   const maxKm = Math.max(...slides.map((s) => s.ops.distanceKm));
   const pct = Math.min(100, (c.ops.distanceKm / maxKm) * 100);
@@ -160,8 +155,9 @@ export function RaceCategories({ categories, available }: { categories: RaceCate
               </div>
             </div>
 
-            <div id="cat-panel" role="tabpanel" aria-labelledby={`cat-tab-${pos}`} className="mt-8 grid gap-6 border-t border-[var(--rd-line)] pt-6 md:grid-cols-[260px_1fr_1fr] md:items-center md:gap-8 lg:grid-cols-[300px_1fr_1fr]">
+            <div id="cat-panel" role="tabpanel" aria-labelledby={`cat-tab-${pos}`} className="mt-8 grid gap-6 border-t border-[var(--rd-line)] pb-2 pt-6 md:grid-cols-[320px_1fr_1fr] md:items-start md:gap-8 lg:grid-cols-[380px_1fr_1fr]">
               <div key={`r-${c.id}`} className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-[var(--rd-surface)] shadow-sm">
+                {/* Pure category visual (live course map lives directly below in Route Map). */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={story.photo}
@@ -179,11 +175,6 @@ export function RaceCategories({ categories, available }: { categories: RaceCate
                     <p className="text-[26px] font-semibold leading-none tracking-tight">{c.distance}</p>
                     <p className="mt-1 text-[12px] font-medium text-white/85">{c.isTimed ? "Chip-timed race" : "Community run"}</p>
                   </div>
-                  <span
-                    className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/80"
-                    style={{ backgroundColor: accent }}
-                    aria-hidden
-                  />
                 </div>
               </div>
 
@@ -239,19 +230,13 @@ export function RaceCategories({ categories, available }: { categories: RaceCate
                   </p>
                 ) : null}
                 {!c.bookable ? (
-                  <>
-                    <p className="mt-5 text-[13.5px] font-medium text-[var(--rd-mute)]">
-                      {c.registrationState === "NOT_YET_OPEN"
-                        ? `Registration for this race ${c.unavailableLabel?.toLowerCase()}.`
-                        : c.registrationState === "CLOSED"
-                          ? "Registration for this race has closed."
-                          : "This race is full."}{" "}
-                      Sign up now and choose your race from your runner portal.
-                    </p>
-                    <Link href={registerHref(c)} className="rd-btn mt-3">
-                      Register, choose race later <LuArrowRight aria-hidden />
-                    </Link>
-                  </>
+                  <p className="mt-4 text-[13.5px] font-medium text-[var(--rd-mute)]">
+                    {c.registrationState === "NOT_YET_OPEN"
+                      ? `Registration for this race ${c.unavailableLabel?.toLowerCase()}.`
+                      : c.registrationState === "CLOSED"
+                        ? "Registration for this race has closed."
+                        : "This race is full."}
+                  </p>
                 ) : (
                   <Link href={`/register/runner?distance=${encodeURIComponent(c.distance)}`} className="rd-btn rd-btn-primary mt-5" style={{ background: accent }}>
                     Register for {c.distance.replace(/\s*KM$/i, "K")} <LuArrowRight aria-hidden />

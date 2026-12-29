@@ -1,10 +1,13 @@
-import Link from "next/link";
 import { loadVendorPortal } from "@/lib/vendorPortal";
 import { formatDate } from "@/lib/event";
 import { isFoodVendor } from "@/lib/vendors";
 import { DashboardHeading, DetailList, SectionCard } from "@/components/dashboard/DashboardParts";
 import { FssaiDocumentCard } from "@/components/dashboard/vendor/FssaiDocumentCard";
-import { Badge, Notice, buttonClasses } from "@/components/ui";
+import { ComplianceNoteBanner } from "@/components/vendorOps/ComplianceNoteBanner";
+import { VendorDocumentRequests } from "@/components/vendorOps/VendorDocumentRequests";
+import { Badge, Notice } from "@/components/ui";
+import { api } from "@/lib/api";
+import { authContext } from "@/lib/auth/session";
 
 export const metadata = {
   title: "Food-Safety Compliance | Rajgir Marathon 2027",
@@ -12,7 +15,9 @@ export const metadata = {
 
 /** FSSAI number + certificate upload; the expo team verifies it from the admin console. */
 export default async function VendorCompliancePage() {
-  const { dashboard } = await loadVendorPortal();
+  const [{ dashboard }, ctx] = await Promise.all([loadVendorPortal(), authContext()]);
+  const interestsRes = ctx ? await api.partners.vendorInterests(ctx) : null;
+  const docRequests = interestsRes?.success && interestsRes.data ? interestsRes.data.documentRequests : [];
   const p = dashboard.profile;
   const food = isFoodVendor(String(p.stallCategory ?? ""), String(p.stallSize ?? ""));
   const verifiedAt = p.complianceVerifiedAt ? String(p.complianceVerifiedAt) : null;
@@ -23,11 +28,6 @@ export default async function VendorCompliancePage() {
         eyebrow={<Badge tone={verifiedAt ? "success" : food ? "warning" : "neutral"}>{verifiedAt ? "Verified" : food ? "Action needed" : "Not required"}</Badge>}
         title="Food-Safety Compliance"
         subtitle="Food, drink and supplement sellers must hold a valid FSSAI registration or licence (FSS Act, 2006)."
-        actions={
-          <Link href="/dashboard/vendor/profile" className={buttonClasses({ variant: "secondary", size: "md" })}>
-            Edit FSSAI Number
-          </Link>
-        }
       />
 
       {!food ? (
@@ -35,11 +35,7 @@ export default async function VendorCompliancePage() {
           You can still upload a certificate if you plan to sample or sell any food or drink at your stall.
         </Notice>
       ) : null}
-      {p.complianceNote && !verifiedAt ? (
-        <Notice tone="warning" title="Note from the expo team">
-          {String(p.complianceNote)}
-        </Notice>
-      ) : null}
+      {p.complianceNote && !verifiedAt ? <ComplianceNoteBanner note={String(p.complianceNote)} /> : null}
 
       <SectionCard title="Status">
         <DetailList
@@ -55,6 +51,12 @@ export default async function VendorCompliancePage() {
       <SectionCard title="FSSAI certificate" description="PDF, JPEG or PNG, up to 5 MB. Uploading a new file asks the expo team to verify again.">
         <FssaiDocumentCard hasDocument={Boolean(p.hasFssaiDocument)} />
       </SectionCard>
+
+      {docRequests.length > 0 ? (
+        <SectionCard title="Documents requested by the organisers" description="Upload any additional documents requested by the expo team (PDF, JPEG or PNG, up to 5 MB).">
+          <VendorDocumentRequests requests={docRequests} />
+        </SectionCard>
+      ) : null}
 
       <SectionCard title="At the stall">
         <ul className="list-disc space-y-1 pl-5 text-sm text-charcoal-700">
