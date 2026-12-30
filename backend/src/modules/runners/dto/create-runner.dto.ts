@@ -172,6 +172,13 @@ export class SignupAccountDto {
   @MinLength(8, { message: PASSWORD_RULE })
   @MaxLength(72, { message: PASSWORD_RULE })
   password: string;
+
+  /** Code of the influencer link this person came through. A code that does not work (any more) is ignored. */
+  @ApiPropertyOptional({ example: 'RAVI10' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  referralCode?: string;
 }
 
 export class RegisterRunnerWithAccountDto {

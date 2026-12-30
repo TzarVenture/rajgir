@@ -1,40 +1,33 @@
 import React from "react";
-import { LuCircleCheck, LuMegaphone } from "react-icons/lu";
+import { LuMegaphone } from "react-icons/lu";
 import { Badge } from "@/components/ui";
+import type { ApiInfluencerStatus } from "@/lib/api";
+import { InfluencerStatusBadge } from "./InfluencerStatusBadge";
 
 interface InfluencerSubpageHeaderProps {
   title: string;
   description: string;
-  creatorName: string;
   stageName: string | null;
-  primaryPlatform: string;
-  followerCount: string;
-  approved: boolean;
-  activeHref?: string;
+  /** Main account and its followers. */
+  summary: string;
+  status: ApiInfluencerStatus;
 }
 
 export function InfluencerSubpageHeader({
   title,
   description,
   stageName,
-  primaryPlatform,
-  followerCount,
-  approved,
+  summary,
+  status,
 }: InfluencerSubpageHeaderProps) {
   return (
     <div className="space-y-4 rounded-card border border-charcoal-200 bg-white p-5 sm:p-6 shadow-2xs">
       {/* Status Badges */}
       <div className="flex flex-wrap items-center justify-end gap-2 border-b border-charcoal-100 pb-3">
-          {approved ? (
-            <Badge tone="success">
-              <LuCircleCheck className="h-3 w-3" aria-hidden /> Approved Media Partner
-            </Badge>
-          ) : (
-            <Badge tone="warning">Under Review</Badge>
-          )}
+          <InfluencerStatusBadge status={status} />
           <Badge tone="brand">
             <LuMegaphone className="h-3 w-3" aria-hidden />
-            {primaryPlatform} • {followerCount}
+            {summary}
           </Badge>
       </div>
 

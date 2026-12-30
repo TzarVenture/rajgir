@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { AccountStatus, Prisma, Role, User } from '@prisma/client';
 import type { User as SupabaseAuthUser } from '@supabase/supabase-js';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -6,6 +6,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { SupabaseService } from '../supabase/supabase.service';
 import { ROLE_LABELS, STAFF_ROLES } from '../../common/constants/roles';
 import { publicFileUrl } from '../storage/public-url';
+import { creditSignup } from '../influencers/referral-credit';
 
 const PROFILE_INCLUDE = {
   runnerRegistrations: {
@@ -144,6 +145,8 @@ export function normalizeMobile(input: string): string | null {
 
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly supabase: SupabaseService,
@@ -156,7 +159,7 @@ export class UsersService {
    * If the user never submits their final registration wizard, ZERO database rows are created.
    */
   async createAccountAndRoleProfile<T>(
-    account: { email: string; mobile: string; firstName: string; lastName: string; password: string; role?: Role },
+    account: { email: string; mobile: string; firstName: string; lastName: string; password: string; role?: Role; referralCode?: string },
     createProfileFn: (tx: Prisma.TransactionClient, user: User) => Promise<T>,
   ): Promise<{ user: User; profile: T; session: { accessToken: string; refreshToken: string; expiresAt: number } | null }> {
     const email = normalizeEmail(account.email);
@@ -179,6 +182,8 @@ export class UsersService {
       password: account.password,
       options: {
         data: { first_name: firstName, last_name: lastName, full_name: `${firstName} ${lastName}`, phone: mobile },
+        // Without FRONTEND_URL Supabase uses its own Site URL.
+        ...(process.env.FRONTEND_URL ? { emailRedirectTo: `${process.env.FRONTEND_URL.replace(/\/$/, '')}/auth/callback` } : {}),
       },
     });
 
@@ -217,6 +222,13 @@ export class UsersService {
         const profile = await createProfileFn(tx, user);
         return { user, profile };
       });
+
+      // After the account is safely stored: a referral problem must never cost someone their sign-up.
+      if (account.referralCode) {
+        await creditSignup(this.prisma, result.user.id, account.referralCode).catch((err) =>
+          this.logger.warn(`Referral not credited for user ${result.user.id}: ${(err as Error).message}`),
+        );
+      }
 
       await this.notifications?.notifyAdmins({
         category: 'SYSTEM',
@@ -322,6 +334,8 @@ export class UsersService {
           return { role, status: RUNNER_AWAITING_RACE, profile: { ...profile, raceChosen: false, ...identity }, user: identity };
         }
         const profileStatus = (profile.status ?? profile.paymentStatus ?? "submitted") as string;
+        // Staff notes about an influencer are never sent to them.
+        if (key === "influencer") delete profile.adminNotes;
         // A runner's QR / check-in token is only handed out once the payment is confirmed.
         let shown: Record<string, unknown> =
           key === "runnerRegistrations" && profile.paymentStatus !== "CONFIRMED" ? { ...profile, qrCodeToken: null } : profile;

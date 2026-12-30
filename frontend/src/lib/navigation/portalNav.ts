@@ -109,8 +109,7 @@ export function portalNavForRole(role: string): PortalNav {
             items: [
               { href: "/dashboard/influencer", label: "Overview", icon: "overview" },
               { href: "/dashboard/influencer/pass", label: "Media pass", icon: "pass" },
-              { href: "/dashboard/influencer/deliverables", label: "Deliverables", icon: "deliverables" },
-              { href: "/dashboard/influencer/brand-kit", label: "Brand kit and promo code", icon: "brand" },
+              { href: "/dashboard/influencer/referrals", label: "Referral links", icon: "link" },
               MY_BOOKINGS,
               MY_PAYMENTS,
             ],

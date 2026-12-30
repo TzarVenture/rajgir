@@ -98,19 +98,6 @@ export class AdminController {
     return this.adminService.setUserStatus(id, body.status, actorOf(auth));
   }
 
-  @Post('influencers/:id/review')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Approve or reject an influencer application' })
-  reviewInfluencer(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() body: DecisionDto) {
-    return this.adminService.reviewInfluencer(id, body.decision, actorOf(auth));
-  }
-
-  @Delete('influencers/:id')
-  @ApiOperation({ summary: 'Delete an influencer record (audited)' })
-  deleteInfluencer(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
-    return this.adminService.deleteInfluencer(id, actorOf(auth));
-  }
-
   @Get('appeals/summary')
   @ApiOperation({ summary: 'Open items in every appeal queue (profiles, runner limit, community count, member limit, late entry)' })
   appealsSummary() {

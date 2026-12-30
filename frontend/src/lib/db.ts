@@ -17,36 +17,16 @@ export interface VolunteerFormData {
   waiverAgreed: boolean;
 }
 
-export interface InfluencerFormData {
-  fullName: string;
-  stageName?: string;
-  email: string;
-  phone: string;
-  city?: string;
-  country: string;
-  primaryPlatform: "Instagram" | "TikTok" | "YouTube" | "Strava" | "Blog";
-  profileUrl: string;
-  followerCount: string;
-  engagementRate?: string;
-  targetNiche: string;
-  collaborationDeliverables: string;
-}
-
 export type VolunteerRecord = VolunteerFormData & {
   id: string;
   formType: "volunteer";
   submittedAt: string;
 };
 
-export type InfluencerRecord = InfluencerFormData & {
-  id: string;
-  formType: "influencer";
-  submittedAt: string;
-};
-
 export interface LocalDatabase {
   volunteers: VolunteerRecord[];
-  influencers: InfluencerRecord[];
+  /** Old entries only: influencers apply at /register/influencer now. */
+  influencers: unknown[];
 }
 
 const DB_PATH = path.join(process.cwd(), "db.json");
@@ -78,9 +58,9 @@ export async function getDb(): Promise<LocalDatabase> {
  * Appends a new form submission to db.json with a unique ID and timestamp.
  */
 export async function saveSubmission(
-  formType: "volunteer" | "influencer",
+  formType: "volunteer",
   formData: Record<string, any>
-): Promise<VolunteerRecord | InfluencerRecord> {
+): Promise<VolunteerRecord> {
   const currentDb = await getDb();
   const id = `sub_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
   const submittedAt = new Date().toISOString();
@@ -92,13 +72,9 @@ export async function saveSubmission(
     ...formData,
   };
 
-  if (formType === "volunteer") {
-    currentDb.volunteers.push(record as VolunteerRecord);
-  } else {
-    currentDb.influencers.push(record as InfluencerRecord);
-  }
+  currentDb.volunteers.push(record as VolunteerRecord);
 
   await fs.writeFile(DB_PATH, JSON.stringify(currentDb, null, 2), "utf-8");
-  return record as VolunteerRecord | InfluencerRecord;
+  return record as VolunteerRecord;
 }
 

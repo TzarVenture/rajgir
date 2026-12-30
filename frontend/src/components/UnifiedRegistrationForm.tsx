@@ -1,22 +1,19 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   LuArrowRight,
   LuCalendar,
   LuCircleCheck,
   LuClipboardList,
-  LuGlobe,
   LuHandHeart,
   LuMegaphone,
   LuMessageSquare,
   LuPhone,
   LuUser,
-  LuUsers,
 } from "react-icons/lu";
-import { Button, Checkbox, ChoiceCard, ChoiceChip, Field, FormSection, Notice, Select, Textarea, TextInput } from "@/components/ui";
-
-type TabType = "volunteer" | "influencer";
+import { Button, Checkbox, ChoiceCard, ChoiceChip, Field, FormSection, Notice, Select, TextInput } from "@/components/ui";
 
 interface VolunteerState {
   fullName: string;
@@ -31,21 +28,6 @@ interface VolunteerState {
   dietaryRestrictions: string;
   medicalCertification: boolean;
   waiverAgreed: boolean;
-}
-
-interface InfluencerState {
-  fullName: string;
-  stageName: string;
-  email: string;
-  phone: string;
-  city: string;
-  country: string;
-  primaryPlatform: string;
-  profileUrl: string;
-  followerCount: string;
-  engagementRate: string;
-  targetNiche: string;
-  collaborationDeliverables: string;
 }
 
 const AVAILABILITY_OPTIONS = [
@@ -65,10 +47,8 @@ const ROLE_PREFERENCES = [
   "Information Desk",
 ];
 
-const PLATFORM_OPTIONS = ["Instagram", "TikTok", "YouTube", "Strava", "Blog"];
-
 export default function UnifiedRegistrationForm() {
-  const [activeTab, setActiveTab] = useState<TabType>("volunteer");
+  const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
@@ -90,22 +70,6 @@ export default function UnifiedRegistrationForm() {
     dietaryRestrictions: "",
     medicalCertification: false,
     waiverAgreed: false,
-  });
-
-  // Influencer State (COMPLETELY OMITTING any running background questions)
-  const [influencer, setInfluencer] = useState<InfluencerState>({
-    fullName: "",
-    stageName: "",
-    email: "",
-    phone: "",
-    city: "",
-    country: "India",
-    primaryPlatform: "Instagram",
-    profileUrl: "",
-    followerCount: "",
-    engagementRate: "",
-    targetNiche: "",
-    collaborationDeliverables: "",
   });
 
   const handleAvailabilityToggle = (option: string) => {
@@ -191,69 +155,11 @@ export default function UnifiedRegistrationForm() {
     }
   };
 
-  const handleInfluencerSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFeedback(null);
-
-    setIsSubmitting(true);
-    try {
-      const response = await fetch("/api/forms", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          formType: "influencer",
-          formData: influencer,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.error || "Failed to submit influencer application.");
-      }
-
-      setFeedback({
-        type: "success",
-        message:
-          "Partnership proposal received! Our media and sponsorship team will get in touch soon.",
-        subId: data.data?.id,
-      });
-
-      // Reset form
-      setInfluencer({
-        fullName: "",
-        stageName: "",
-        email: "",
-        phone: "",
-        city: "",
-        country: "India",
-        primaryPlatform: "Instagram",
-        profileUrl: "",
-        followerCount: "",
-        engagementRate: "",
-        targetNiche: "",
-        collaborationDeliverables: "",
-      });
-    } catch (err: any) {
-      setFeedback({
-        type: "error",
-        message: err.message || "Something went wrong. Please try again.",
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const switchTab = (tab: TabType) => {
-    setActiveTab(tab);
-    setFeedback(null);
-  };
-
   return (
     <div className="w-full">
       {/* Path switch */}
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2" role="group" aria-label="Choose your participation path">
-        <ChoiceCard selected={activeTab === "volunteer"} onClick={() => switchTab("volunteer")}>
+        <ChoiceCard selected onClick={() => setFeedback(null)}>
           <span className="flex items-start gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-red-light text-brand-red">
               <LuHandHeart className="h-5 w-5" aria-hidden />
@@ -264,7 +170,7 @@ export default function UnifiedRegistrationForm() {
             </span>
           </span>
         </ChoiceCard>
-        <ChoiceCard selected={activeTab === "influencer"} onClick={() => switchTab("influencer")}>
+        <ChoiceCard selected={false} onClick={() => router.push("/register/influencer")}>
           <span className="flex items-start gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-red-light text-brand-red">
               <LuMegaphone className="h-5 w-5" aria-hidden />
@@ -293,7 +199,6 @@ export default function UnifiedRegistrationForm() {
         </Notice>
       )}
 
-      {activeTab === "volunteer" ? (
         <form onSubmit={handleVolunteerSubmit} className="space-y-5">
           <p className="text-sm text-charcoal-600">
             Be the backbone of the historic Rajgir Marathon. Provide on-ground support across race zones.
@@ -456,160 +361,6 @@ export default function UnifiedRegistrationForm() {
             {isSubmitting ? "Submitting application" : "Submit volunteer registration"}
           </Button>
         </form>
-      ) : (
-        <form onSubmit={handleInfluencerSubmit} className="space-y-5">
-          <p className="text-sm text-charcoal-600">
-            Collaborate with the Rajgir Marathon. Showcase the race, ancient heritage sites, and Bihar’s historic culture to
-            your audience.
-          </p>
-
-          <FormSection icon={LuUser} title="Creator identity and contacts">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Field label="Full legal name" htmlFor="join-inf-name" required>
-                <TextInput
-                  id="join-inf-name"
-                  type="text"
-                  required
-                  autoComplete="name"
-                  value={influencer.fullName}
-                  onChange={(e) => setInfluencer({ ...influencer, fullName: e.target.value })}
-                  placeholder="e.g. Priya Sen"
-                />
-              </Field>
-              <Field label="Stage / online handle name" htmlFor="join-inf-stage">
-                <TextInput
-                  id="join-inf-stage"
-                  type="text"
-                  value={influencer.stageName}
-                  onChange={(e) => setInfluencer({ ...influencer, stageName: e.target.value })}
-                  placeholder="e.g. priyatravels"
-                />
-              </Field>
-              <Field label="Email address" htmlFor="join-inf-email" required>
-                <TextInput
-                  id="join-inf-email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={influencer.email}
-                  onChange={(e) => setInfluencer({ ...influencer, email: e.target.value })}
-                  placeholder="creator@agency.com"
-                />
-              </Field>
-              <Field label="Phone / WhatsApp number" htmlFor="join-inf-phone" required>
-                <TextInput
-                  id="join-inf-phone"
-                  type="tel"
-                  required
-                  autoComplete="tel"
-                  value={influencer.phone}
-                  onChange={(e) => setInfluencer({ ...influencer, phone: e.target.value })}
-                  placeholder="Contact number"
-                />
-              </Field>
-            </div>
-          </FormSection>
-
-          <FormSection icon={LuGlobe} title="Base location">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Field label="City" htmlFor="join-inf-city">
-                <TextInput
-                  id="join-inf-city"
-                  type="text"
-                  value={influencer.city}
-                  onChange={(e) => setInfluencer({ ...influencer, city: e.target.value })}
-                  placeholder="e.g. Patna, Delhi, Mumbai"
-                />
-              </Field>
-              <Field label="Country" htmlFor="join-inf-country" required>
-                <TextInput
-                  id="join-inf-country"
-                  type="text"
-                  required
-                  value={influencer.country}
-                  onChange={(e) => setInfluencer({ ...influencer, country: e.target.value })}
-                  placeholder="Country of residence"
-                />
-              </Field>
-            </div>
-          </FormSection>
-
-          <FormSection icon={LuUsers} title="Social media reach and metrics">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Field label="Primary platform" htmlFor="join-inf-platform" required>
-                <Select
-                  id="join-inf-platform"
-                  required
-                  value={influencer.primaryPlatform}
-                  onChange={(e) => setInfluencer({ ...influencer, primaryPlatform: e.target.value })}
-                >
-                  {PLATFORM_OPTIONS.map((plat) => (
-                    <option key={plat} value={plat}>
-                      {plat}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Profile / channel URL" htmlFor="join-inf-url" required>
-                <TextInput
-                  id="join-inf-url"
-                  type="url"
-                  required
-                  value={influencer.profileUrl}
-                  onChange={(e) => setInfluencer({ ...influencer, profileUrl: e.target.value })}
-                  placeholder="https://instagram.com/yourhandle"
-                />
-              </Field>
-              <Field label="Follower / subscriber count" htmlFor="join-inf-followers" required>
-                <TextInput
-                  id="join-inf-followers"
-                  type="text"
-                  required
-                  value={influencer.followerCount}
-                  onChange={(e) => setInfluencer({ ...influencer, followerCount: e.target.value })}
-                  placeholder="e.g. 50K, 250,000"
-                />
-              </Field>
-              <Field label="Average engagement rate %" htmlFor="join-inf-engagement">
-                <TextInput
-                  id="join-inf-engagement"
-                  type="text"
-                  value={influencer.engagementRate}
-                  onChange={(e) => setInfluencer({ ...influencer, engagementRate: e.target.value })}
-                  placeholder="e.g. 4.5%"
-                />
-              </Field>
-            </div>
-          </FormSection>
-
-          <FormSection icon={LuMegaphone} title="Audience and collaboration">
-            <Field label="Target audience / content niche" htmlFor="join-inf-niche" required>
-              <TextInput
-                id="join-inf-niche"
-                type="text"
-                required
-                value={influencer.targetNiche}
-                onChange={(e) => setInfluencer({ ...influencer, targetNiche: e.target.value })}
-                placeholder="e.g. Travel, Fitness & Wellness, Heritage & Culture, Youth Lifestyle"
-              />
-            </Field>
-            <Field label="Collaboration deliverables and expectations" htmlFor="join-inf-deliverables" required>
-              <Textarea
-                id="join-inf-deliverables"
-                required
-                rows={4}
-                value={influencer.collaborationDeliverables}
-                onChange={(e) => setInfluencer({ ...influencer, collaborationDeliverables: e.target.value })}
-                placeholder="Describe what content you intend to produce (e.g. 2 Reels, 1 YouTube Vlog, daily stories) and what you expect from the marathon organization (e.g. VIP media passes, travel accommodation, sponsorship compensation)."
-              />
-            </Field>
-          </FormSection>
-
-          <Button type="submit" size="xl" fullWidth loading={isSubmitting} iconRight={LuArrowRight}>
-            {isSubmitting ? "Submitting application" : "Submit partnership application"}
-          </Button>
-        </form>
-      )}
     </div>
   );
 }

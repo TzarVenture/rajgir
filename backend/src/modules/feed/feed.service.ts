@@ -25,7 +25,7 @@ function page<T extends Cursor>(rows: T[], size: number) {
 
 /**
  * The member feed: influencers publish, every signed-in member reads and interacts. Who may publish is
- * decided by the role check on the controller; everything about ownership is decided here.
+ * decided by the role and approval checks on the controller; everything about ownership is decided here.
  */
 @Injectable()
 export class FeedService {

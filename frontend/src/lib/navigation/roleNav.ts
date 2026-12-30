@@ -84,9 +84,8 @@ function influencer(): DashNavItem[] {
   return [
     live("/dashboard/influencer", "Overview", "overview", "Overview"),
     live("/dashboard/influencer/application", "My Application", "registration", "Campaigns"),
-    live("/dashboard/influencer/deliverables", "Campaign Deliverables", "deliverables", "Campaigns"),
+    live("/dashboard/influencer/referrals", "Referral Links", "link", "Campaigns"),
     live("/dashboard/influencer/pass", "Media Accreditation Pass", "pass", "Campaigns"),
-    live("/dashboard/influencer/brand-kit", "Brand Kit & Promo Code", "brand", "Assets"),
     live("/dashboard/notifications", "Notifications", "bell", "Account"),
     live("/dashboard/influencer/profile", "Profile & Account", "profile", "Account"),
     live("/dashboard/influencer/support", "PR & Media Helpdesk", "help", "Account"),
@@ -182,7 +181,7 @@ const sc = (label: string, icon: NavIconKey, href: string): Shortcut => ({ label
 export const QUICK_ACTIONS: Record<DashRoleKey, Shortcut[]> = {
   runner: [sc("My registration", "registration", "/dashboard/runner/registrations"), sc("Digital bib pass", "bib", "/dashboard/runner/bib"), sc("Race results", "splits", "/dashboard/runner/splits"), sc("Training plan", "training", "/dashboard/runner/training")],
   volunteer: [sc("My application", "registration", "/dashboard/volunteer/application"), sc("Shift control", "shift", "/dashboard/volunteer/shift"), sc("Incident desk", "incidents", "/dashboard/volunteer/incidents")],
-  influencer: [sc("My application", "registration", "/dashboard/influencer/application"), sc("Media pass", "pass", "/dashboard/influencer/pass"), sc("Deliverables", "deliverables", "/dashboard/influencer/deliverables")],
+  influencer: [sc("My application", "registration", "/dashboard/influencer/application"), sc("Media pass", "pass", "/dashboard/influencer/pass"), sc("Referral links", "link", "/dashboard/influencer/referrals")],
   team: [sc("Squad roster", "users", "/dashboard/team/roster"), sc("Club profile", "profile", "/dashboard/team/profile")],
   corporate: [sc("Employee roster", "users", "/dashboard/corporate/roster"), sc("GST & billing", "invoice", "/dashboard/corporate/billing"), sc("Company profile", "building", "/dashboard/corporate/profile")],
   school: [sc("Student roster", "users", "/dashboard/school/roster"), sc("Consent & compliance", "checklist", "/dashboard/school/compliance"), sc("School profile", "school", "/dashboard/school/profile")],

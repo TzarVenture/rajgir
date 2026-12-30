@@ -1,104 +1,75 @@
 "use client";
 
-import { postRegistrationPath } from "@/lib/auth/paths";
-import React, { useState } from "react";
-import { LuArrowRight, LuCircleCheck, LuMegaphone, LuUserRound } from "react-icons/lu";
+import { useRef, useState } from "react";
+import { LuArrowRight, LuCircleCheck, LuMegaphone, LuPlus, LuShare2, LuTrash2, LuUserRound } from "react-icons/lu";
 import { submitInfluencerRegistration } from "@/app/actions/registerPeople";
-import {
-  AccountSummary,
-  Button,
-  Card,
-  Field,
-  FormSection,
-  LinkButton,
-  Notice,
-  Select,
-  Textarea,
-  TextInput,
-} from "@/components/ui";
-import { AppUser } from "@/lib/auth/session";
+import { AboutFields, OfferField } from "@/components/influencer/ProfileFields";
+import { SocialAccountFields } from "@/components/influencer/SocialAccountFields";
+import { AccountSummary, Button, Card, FormSection, LinkButton, Notice } from "@/components/ui";
+import type { ApiSocialAccountInput } from "@/lib/api";
+import { postRegistrationPath } from "@/lib/auth/paths";
+import type { AppUser } from "@/lib/auth/session";
+import { EMPTY_PROFILE, MAX_SOCIAL_ACCOUNTS, emptySocial, socialInput, type SocialDraft } from "@/lib/influencers";
 
-const PLATFORM_OPTIONS = ["Instagram", "YouTube", "Strava", "Facebook", "Twitter / X", "Blog / Website"];
+export default function InfluencerRegisterForm({ user, youtubeAuto }: { user: AppUser; youtubeAuto: boolean }) {
+  const [profile, setProfile] = useState(EMPTY_PROFILE);
+  const [accounts, setAccounts] = useState<(SocialDraft & { key: number })[]>([{ ...emptySocial(), key: 0 }]);
+  const [mainKey, setMainKey] = useState(0);
+  const nextKey = useRef(1);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState<{ signedIn: boolean } | null>(null);
 
-interface InfluencerRegisterFormProps {
-  user: AppUser;
-}
+  function fail(message: string) {
+    setError(message);
+    requestAnimationFrame(() => errorRef.current?.scrollIntoView({ block: "center" }));
+  }
 
-export default function InfluencerRegisterForm({ user }: InfluencerRegisterFormProps) {
-  const [signedIn, setSignedIn] = useState(true);
-  const [formData, setFormData] = useState({
-    stageName: "",
-    city: "Patna",
-    country: "India",
-    primaryPlatform: "Instagram",
-    profileUrl: "",
-    followerCount: "25K+",
-    engagementRate: "4.5%",
-    targetNiche: "Running & Fitness",
-    collaborationDeliverables: "Course preview reel, bib reveal post, race day finish line story coverage",
-  });
+  function removeAccount(key: number) {
+    const rest = accounts.filter((a) => a.key !== key);
+    setAccounts(rest);
+    if (mainKey === key) setMainKey(rest[0].key);
+  }
 
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const [submitError, setSubmitError] = useState("");
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setSubmitError("");
-
-    if (!formData.profileUrl.trim()) {
-      setSubmitError("Please provide your profile or channel URL.");
-      return;
+    setError("");
+    const socialAccounts: ApiSocialAccountInput[] = [];
+    for (const account of accounts) {
+      const input = socialInput(account, { youtubeAuto });
+      if (input.ok === false) return fail(input.error);
+      socialAccounts.push({ ...input.value, isPrimary: account.key === mainKey });
     }
 
-    setIsSubmitting(true);
+    setSubmitting(true);
     try {
-      // Name, email and mobile are not sent: the API uses the signed-in account.
-      const result = await submitInfluencerRegistration(formData);
-      if (!result.success) {
-        throw new Error(result.error || "Failed to submit influencer proposal.");
-      }
-
-      setSignedIn(result.signedIn ?? true);
-      setSubmitted(true);
-    } catch (err: any) {
-      setSubmitError(err.message || "Failed to submit proposal. Please try again.");
+      // Name, email and mobile are not sent: the API uses the account.
+      const result = await submitInfluencerRegistration({ ...profile, socialAccounts });
+      if (!result.success) return fail(result.error ?? "We could not submit your application. Please try again.");
+      setDone({ signedIn: result.signedIn ?? true });
+      window.scrollTo({ top: 0 });
+    } catch {
+      fail("Could not reach the server. Check your connection and try again.");
     } finally {
-      setIsSubmitting(false);
+      setSubmitting(false);
     }
-  };
+  }
 
-  if (submitted) {
+  if (done) {
     return (
       <Card className="text-center" padded={false}>
         <div className="p-6 sm:p-10">
           <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#DCFCE7] text-[#15803D]">
             <LuCircleCheck className="h-8 w-8" aria-hidden />
           </span>
-          <h2 className="font-barlow text-[32px] font-bold uppercase leading-none text-charcoal-900">Proposal received</h2>
+          <h2 className="font-barlow text-[32px] font-bold uppercase leading-none text-charcoal-900">Application received</h2>
           <p className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-charcoal-600">
-            Thank you for pitching to represent the Rajgir Marathon. Our PR and media team will evaluate your channel reach and get in
-            touch about official media pass accreditation.
+            Our team will open your profiles and review your application. You can see the result, and edit your details, in your dashboard.
           </p>
-
-          <dl className="mx-auto mt-6 max-w-md space-y-2.5 rounded-card bg-surface-soft p-4 text-left text-sm">
-            <div className="flex justify-between gap-4">
-              <dt className="text-charcoal-500">Creator</dt>
-              <dd className="font-semibold text-charcoal-900">{user.name}</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="text-charcoal-500">Platform</dt>
-              <dd className="font-semibold text-charcoal-900">{formData.primaryPlatform}</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="text-charcoal-500">Status</dt>
-              <dd className="font-semibold text-[#92400E]">Under media review</dd>
-            </div>
-          </dl>
-
           <div className="mt-6 flex justify-center">
-            <LinkButton href={postRegistrationPath("INFLUENCER", signedIn, user.email)} iconRight={LuArrowRight}>
-              {signedIn ? "Go to my creator dashboard" : "Verify your email to continue"}
+            <LinkButton href={postRegistrationPath("INFLUENCER", done.signedIn, user.email)} iconRight={LuArrowRight}>
+              {done.signedIn ? "Go to my dashboard" : "Verify your email to continue"}
             </LinkButton>
           </div>
         </div>
@@ -108,97 +79,52 @@ export default function InfluencerRegisterForm({ user }: InfluencerRegisterFormP
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
-      {submitError ? <Notice tone="error">{submitError}</Notice> : null}
+      <div ref={errorRef} className="empty:hidden">
+        {error ? <Notice tone="error">{error}</Notice> : null}
+      </div>
 
-      <AccountSummary name={user.name} email={user.email} phone={user.phone} title="Creator account" />
+      <AccountSummary name={user.name} email={user.email} phone={user.phone} title="Your account" />
 
-      <FormSection icon={LuUserRound} title="Contact and channel" description="How we reach you and where your audience finds you.">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Creator, handle or channel name" htmlFor="inf-stage-name">
-            <TextInput
-              id="inf-stage-name"
-              value={formData.stageName}
-              onChange={(e) => setFormData({ ...formData, stageName: e.target.value })}
-              placeholder="e.g. The Patna Runner"
-            />
-          </Field>
-          <Field label="Primary platform" htmlFor="inf-platform" required>
-            <Select
-              id="inf-platform"
-              value={formData.primaryPlatform}
-              onChange={(e) => setFormData({ ...formData, primaryPlatform: e.target.value })}
-            >
-              {PLATFORM_OPTIONS.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Profile or channel URL" htmlFor="inf-url" required>
-            <TextInput
-              id="inf-url"
-              type="url"
-              required
-              value={formData.profileUrl}
-              onChange={(e) => setFormData({ ...formData, profileUrl: e.target.value })}
-              placeholder="https://instagram.com/yourhandle"
-            />
-          </Field>
-        </div>
+      <FormSection icon={LuUserRound} title="1. About you" description="Tell us who you are and what you post about.">
+        <AboutFields id="inf" value={profile} onChange={setProfile} />
       </FormSection>
 
-      <FormSection icon={LuMegaphone} title="Audience and pitch" description="Share your reach and what you would create for the marathon.">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Field label="Audience or followers" htmlFor="inf-followers" required>
-            <TextInput
-              id="inf-followers"
-              required
-              value={formData.followerCount}
-              onChange={(e) => setFormData({ ...formData, followerCount: e.target.value })}
-              placeholder="e.g. 50K"
+      <FormSection icon={LuShare2} title="2. Your social accounts" description="Add every account you want to use for the marathon. We open each one to review your application.">
+        {accounts.map((account, i) => (
+          <fieldset key={account.key} className="rounded-card border border-charcoal-200 p-4">
+            <legend className="px-1 text-sm font-semibold text-charcoal-800">Account {i + 1}</legend>
+            <SocialAccountFields
+              id={`inf-social-${account.key}`}
+              value={account}
+              youtubeAuto={youtubeAuto}
+              onChange={(value) => setAccounts(accounts.map((a) => (a.key === account.key ? { ...value, key: a.key } : a)))}
             />
-          </Field>
-          <Field label="Avg. engagement rate" htmlFor="inf-engagement">
-            <TextInput
-              id="inf-engagement"
-              value={formData.engagementRate}
-              onChange={(e) => setFormData({ ...formData, engagementRate: e.target.value })}
-              placeholder="e.g. 4.2%"
-            />
-          </Field>
-          <Field label="Base city" htmlFor="inf-city">
-            <TextInput
-              id="inf-city"
-              value={formData.city}
-              onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-              placeholder="e.g. Patna, Ranchi"
-            />
-          </Field>
-        </div>
-        <Field label="Content niche" htmlFor="inf-niche" required>
-          <TextInput
-            id="inf-niche"
-            required
-            value={formData.targetNiche}
-            onChange={(e) => setFormData({ ...formData, targetNiche: e.target.value })}
-            placeholder="e.g. Running, marathon vlogs, Bihar travel"
-          />
-        </Field>
-        <Field label="Proposed deliverables and campaign ideas" htmlFor="inf-deliverables" required>
-          <Textarea
-            id="inf-deliverables"
-            rows={4}
-            required
-            value={formData.collaborationDeliverables}
-            onChange={(e) => setFormData({ ...formData, collaborationDeliverables: e.target.value })}
-            placeholder="e.g. 3 Instagram reels promoting registration, 1 race-day vlog, live stories from the finish line."
-          />
-        </Field>
+            {accounts.length > 1 ? (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-charcoal-700">
+                  <input type="radio" name="inf-main" className="h-4 w-4 accent-brand-red" checked={mainKey === account.key} onChange={() => setMainKey(account.key)} />
+                  My main account
+                </label>
+                <Button variant="secondary" size="sm" icon={LuTrash2} onClick={() => removeAccount(account.key)}>
+                  Remove
+                </Button>
+              </div>
+            ) : null}
+          </fieldset>
+        ))}
+        {accounts.length < MAX_SOCIAL_ACCOUNTS ? (
+          <Button variant="secondary" size="md" icon={LuPlus} onClick={() => setAccounts([...accounts, { ...emptySocial(), key: nextKey.current++ }])}>
+            Add another account
+          </Button>
+        ) : null}
       </FormSection>
 
-      <Button type="submit" size="xl" fullWidth loading={isSubmitting} iconRight={LuArrowRight}>
-        {isSubmitting ? "Submitting proposal" : "Submit collaboration pitch"}
+      <FormSection icon={LuMegaphone} title="3. What you can offer" description="Posts, reels, videos or stories you would make.">
+        <OfferField id="inf" value={profile} onChange={setProfile} />
+      </FormSection>
+
+      <Button type="submit" size="xl" fullWidth loading={submitting} iconRight={LuArrowRight}>
+        {submitting ? "Sending application" : "Send application"}
       </Button>
     </form>
   );

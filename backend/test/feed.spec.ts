@@ -35,16 +35,19 @@ describe('feed rules', () => {
 describe('feed access', () => {
   let app: TestApp;
   const tokens: Record<string, string> = {};
+  const approved = new Set<string>();
 
   before(async () => {
     app = await startTestApp({
       controllers: [FeedController, FeedReportsController],
       providers: [FeedService, FeedMediaService, FeedReportsService].map((provide) => ({ provide, useValue: stub })),
     });
+    Object.assign(app.prisma, { influencer: { findUnique: async ({ where }: any) => ({ status: approved.has(where.userId) ? 'approved' : 'pending' }) } });
     for (const role of ['INFLUENCER', 'RUNNER', 'SUPER_ADMIN']) {
       const email = `${role.toLowerCase()}@example.com`;
       const auth = app.supabase.addAuthUser(email, 'x');
       app.prisma.addUser({ email, supabaseAuthId: auth.id, role, status: 'ACTIVE' });
+      if (role === 'INFLUENCER') approved.add(app.prisma.users[app.prisma.users.length - 1].id);
       tokens[role] = app.supabase.issueSession(auth.id).access_token;
     }
   });
@@ -66,6 +69,18 @@ describe('feed access', () => {
       assert.equal((await as(role, 'POST', '/feed/media', {})).status, 403, role);
     }
     assert.equal((await as('INFLUENCER', 'POST', '/feed', { body: 'hi' })).status, 201);
+  });
+
+  it('an influencer who is not approved can read but not publish or upload', async () => {
+    const before = [...approved];
+    approved.clear();
+    try {
+      assert.equal((await as('INFLUENCER', 'POST', '/feed', { body: 'hi' })).status, 403);
+      assert.equal((await as('INFLUENCER', 'POST', '/feed/media', {})).status, 403);
+      assert.equal((await as('INFLUENCER', 'GET', '/feed')).status, 200);
+    } finally {
+      before.forEach((id) => approved.add(id));
+    }
   });
 
   it('lets every member interact', async () => {

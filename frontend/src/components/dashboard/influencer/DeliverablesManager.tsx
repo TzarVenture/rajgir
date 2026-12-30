@@ -12,7 +12,16 @@ import {
   LuSparkles,
 } from "react-icons/lu";
 import { Badge, Button, Field, Modal, Notice, TextInput } from "@/components/ui";
-import { type CreatorDeliverable } from "@/lib/influencerDashboard";
+export interface CreatorDeliverable {
+  id: string;
+  title: string;
+  platform: string;
+  window: string;
+  description: string;
+  suggestedTags: string[];
+  status: "COMPLETED" | "IN_REVIEW" | "PENDING";
+  submittedUrl?: string;
+}
 
 export function DeliverablesManager({
   initialDeliverables,

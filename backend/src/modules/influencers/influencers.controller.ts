@@ -1,41 +1,145 @@
-import { clampPage } from '../../common/http/pagination';
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/guards/roles.guard';
+import { ApprovedInfluencerGuard } from './approved-influencer.guard';
+import {
+  CreateInfluencerDto,
+  CreateReferralLinkDto,
+  ReferralClickDto,
+  ReferralRequestDto,
+  RegisterInfluencerWithAccountDto,
+  SocialAccountDto,
+  UpdateInfluencerDto,
+  UpdateReferralLinkDto,
+  UpdateSocialAccountDto,
+} from './dto/create-influencer.dto';
 import { InfluencersService } from './influencers.service';
-import { CreateInfluencerDto, RegisterInfluencerWithAccountDto } from './dto/create-influencer.dto';
+import { ReferralsService } from './referrals.service';
+
+const perMinute = (limit: number) => ({ default: { limit, ttl: 60_000 } });
+const uuid = new ParseUUIDPipe();
 
 @ApiTags('Influencers')
 @ApiBearerAuth()
 @Controller('influencers')
 export class InfluencersController {
-  constructor(private readonly influencersService: InfluencersService) {}
+  constructor(
+    private readonly influencers: InfluencersService,
+    private readonly referrals: ReferralsService,
+  ) {}
 
   @Public()
+  @Throttle(perMinute(5))
   @Post('register-with-account')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Atomically create account and register as an influencer' })
+  @ApiOperation({ summary: 'Create an account and apply as an influencer in one step' })
   registerWithAccount(@Body() dto: RegisterInfluencerWithAccountDto) {
-    return this.influencersService.registerInfluencerWithAccount(dto);
+    return this.influencers.registerInfluencerWithAccount(dto);
   }
 
   @Post('register')
+  @Throttle(perMinute(5))
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Register the signed-in user as an influencer / creator' })
-  registerInfluencer(@CurrentUser() auth: AuthContext, @Body() dto: CreateInfluencerDto) {
-    return this.influencersService.registerInfluencer(auth.dbUser.id, dto);
+  @ApiOperation({ summary: 'Apply as an influencer with the signed-in account' })
+  register(@CurrentUser() auth: AuthContext, @Body() dto: CreateInfluencerDto) {
+    return this.influencers.registerInfluencer(auth.dbUser.id, dto);
   }
 
-  @Get()
-  @Roles(Role.SUPER_ADMIN)
-  @ApiOperation({ summary: 'List all influencers (staff only)' })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
-  @ApiQuery({ name: 'offset', required: false, type: Number })
-  listInfluencers(@Query('limit') limit = 50, @Query('offset') offset = 0) {
-    const page = clampPage(limit, offset);
-    return this.influencersService.listInfluencers(page.limit, page.offset);
+  @Public()
+  @Get('options')
+  @ApiOperation({ summary: 'What the application form needs to know' })
+  options() {
+    return this.influencers.options();
+  }
+
+  @Get('me')
+  @Roles(Role.INFLUENCER)
+  @ApiOperation({ summary: 'My influencer profile, status and social accounts' })
+  me(@CurrentUser() auth: AuthContext) {
+    return this.influencers.me(auth.dbUser.id);
+  }
+
+  @Patch('me')
+  @Roles(Role.INFLUENCER)
+  updateMe(@CurrentUser() auth: AuthContext, @Body() dto: UpdateInfluencerDto) {
+    return this.influencers.updateMe(auth.dbUser.id, dto);
+  }
+
+  @Post('me/resubmit')
+  @Roles(Role.INFLUENCER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Apply again after a rejection' })
+  resubmit(@CurrentUser() auth: AuthContext) {
+    return this.influencers.resubmit(auth.dbUser.id);
+  }
+
+  @Post('me/social-accounts')
+  @Roles(Role.INFLUENCER)
+  @Throttle(perMinute(20))
+  addAccount(@CurrentUser() auth: AuthContext, @Body() dto: SocialAccountDto) {
+    return this.influencers.addMyAccount(auth.dbUser.id, dto);
+  }
+
+  @Patch('me/social-accounts/:id')
+  @Roles(Role.INFLUENCER)
+  @Throttle(perMinute(20))
+  updateAccount(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: UpdateSocialAccountDto) {
+    return this.influencers.updateMyAccount(auth.dbUser.id, id, dto);
+  }
+
+  @Delete('me/social-accounts/:id')
+  @Roles(Role.INFLUENCER)
+  removeAccount(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.influencers.removeMyAccount(auth.dbUser.id, id);
+  }
+
+  @Get('me/referrals')
+  @Roles(Role.INFLUENCER)
+  @ApiOperation({ summary: 'My referral access, links and results' })
+  myReferrals(@CurrentUser() auth: AuthContext) {
+    return this.referrals.overviewFor(auth.dbUser.id);
+  }
+
+  @Post('me/referral-request')
+  @Roles(Role.INFLUENCER)
+  @UseGuards(ApprovedInfluencerGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Ask the organisers for referral links' })
+  requestReferrals(@CurrentUser() auth: AuthContext, @Body() dto: ReferralRequestDto) {
+    return this.referrals.request(auth.dbUser.id, dto.note);
+  }
+
+  @Post('me/referral-links')
+  @Roles(Role.INFLUENCER)
+  @UseGuards(ApprovedInfluencerGuard)
+  @Throttle(perMinute(20))
+  createLink(@CurrentUser() auth: AuthContext, @Body() dto: CreateReferralLinkDto) {
+    return this.referrals.createMine(auth.dbUser.id, dto);
+  }
+
+  @Patch('me/referral-links/:id')
+  @Roles(Role.INFLUENCER)
+  @UseGuards(ApprovedInfluencerGuard)
+  updateLink(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: UpdateReferralLinkDto) {
+    return this.referrals.updateMine(auth.dbUser.id, id, dto);
+  }
+}
+
+@ApiTags('Referrals')
+@Controller('referrals')
+export class ReferralClicksController {
+  constructor(private readonly referrals: ReferralsService) {}
+
+  /** Called by the website when someone opens /r/CODE. */
+  @Public()
+  @Post('click')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Record an opened referral link' })
+  click(@Body() dto: ReferralClickDto) {
+    return this.referrals.click(dto);
   }
 }

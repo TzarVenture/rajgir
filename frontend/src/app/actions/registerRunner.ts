@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { api, type ApiRunnerLateAppeal } from "@/lib/api";
 import { authContext, clearPendingRegistration, getPendingRegistration, saveSession } from "@/lib/auth/session";
+import { signupAccount } from "@/lib/auth/signupAccount";
 import { raceChoiceSchema, runnerRegistrationSchema } from "@/lib/schemas/runnerRegistration";
 
 export interface RegisterRunnerResult {
@@ -77,13 +78,7 @@ export async function submitRunnerRegistration(rawData: unknown): Promise<Regist
   let signedIn = true;
   if (pending) {
     res = await api.runners.registerWithAccount({
-      account: {
-        firstName: pending.firstName,
-        lastName: pending.lastName,
-        email: pending.email,
-        mobile: pending.mobile,
-        password: pending.password,
-      },
+      account: await signupAccount(pending),
       registration: runnerPayload,
     });
     if (res.success && res.data) {

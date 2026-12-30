@@ -41,8 +41,8 @@ function isStaticAsset(pathname: string): boolean {
 }
 
 /**
- * Pre-existing public exceptions kept as-is for now (volunteer / influencer
- * sign-up pages and the APIs they call). Remove this list to make the gate
+ * Public exceptions: volunteer / influencer sign-up pages, the APIs they call, and
+ * influencer links (/r/CODE, so clicks count). Remove this list to make the gate
  * strict ("Coming Soon + contact only").
  */
 const LEGACY_PUBLIC_PREFIXES = [
@@ -51,7 +51,7 @@ const LEGACY_PUBLIC_PREFIXES = [
   "/register/volunteer",
   "/register/influencer",
   "/api/forms",
-  "/api/influencer",
+  "/r",
   "/api/events",
 ];
 

@@ -1,4 +1,4 @@
-import { RUNNER_AWAITING_RACE, api, type ApiRunnerRegistration, type ApiVolunteer, type ApiVolunteerDashboard, type CallContext } from "@/lib/api";
+import { RUNNER_AWAITING_RACE, api, type ApiInfluencerMe, type ApiRunnerRegistration, type ApiVolunteer, type ApiVolunteerDashboard, type CallContext } from "@/lib/api";
 
 /**
  * Loads the data behind the runner and volunteer dashboards.
@@ -30,7 +30,7 @@ const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" 
 const strOrNull = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 const num = (v: unknown): number => (typeof v === "number" ? v : Number(v) || 0);
 
-async function registrationFallback(ctx: CallContext, role: "RUNNER" | "VOLUNTEER" | "INFLUENCER") {
+async function registrationFallback(ctx: CallContext, role: "RUNNER" | "VOLUNTEER") {
   const mine = await api.registrations.me(ctx);
   if (!mine.success || !mine.data) {
     return { kind: "error" as const, message: mine.error ?? "We could not reach the registration service." };
@@ -140,50 +140,12 @@ export async function loadVolunteerDashboard(ctx: CallContext): Promise<Dashboar
   };
 }
 
-export interface ApiInfluencer {
-  id: string;
-  fullName: string;
-  stageName: string | null;
-  email: string;
-  phone: string;
-  city: string | null;
-  country: string | null;
-  primaryPlatform: string;
-  profileUrl: string;
-  followerCount: string;
-  engagementRate: string | null;
-  targetNiche: string;
-  collaborationDeliverables: string;
-  status: string | null;
-  submittedAt: string;
-  promoCode?: string | null;
-  mediaPassNumber?: string | null;
-}
-
-function influencerFromProfile(p: Record<string, unknown>): ApiInfluencer {
-  return {
-    id: str(p.id),
-    fullName: str(p.fullName),
-    stageName: strOrNull(p.stageName),
-    email: str(p.email),
-    phone: str(p.phone),
-    city: strOrNull(p.city),
-    country: strOrNull(p.country) || "India",
-    primaryPlatform: str(p.primaryPlatform) || "Instagram",
-    profileUrl: str(p.profileUrl),
-    followerCount: str(p.followerCount) || "10K+",
-    engagementRate: strOrNull(p.engagementRate) || "4.2%",
-    targetNiche: str(p.targetNiche) || "Running & Fitness",
-    collaborationDeliverables: str(p.collaborationDeliverables) || "Course preview reel, bib reveal post, race day coverage",
-    status: strOrNull(p.status) || "pending",
-    submittedAt: str(p.submittedAt) || new Date().toISOString(),
-    promoCode: strOrNull(p.promoCode),
-    mediaPassNumber: strOrNull(p.mediaPassNumber),
-  };
-}
-
-export async function loadInfluencerDashboard(ctx: CallContext): Promise<DashboardLoad<ApiInfluencer>> {
-  const fb = await registrationFallback(ctx, "INFLUENCER");
-  if (fb.kind !== "profile") return fb;
-  return { kind: "ok", data: influencerFromProfile(fb.profile), limited: false };
+export async function loadInfluencerDashboard(ctx: CallContext): Promise<DashboardLoad<ApiInfluencerMe>> {
+  const res = await api.influencers.me(ctx);
+  if (res.success && res.data) return { kind: "ok", data: res.data, limited: false };
+  if (res.statusCode === 404) {
+    const mine = await api.registrations.me(ctx);
+    if (mine.success && mine.data && !mine.data.registered) return { kind: "not-registered" };
+  }
+  return { kind: "error", message: res.error ?? "We could not reach the registration service." };
 }
