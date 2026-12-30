@@ -15,6 +15,7 @@ describe('event settings', () => {
     assert.deepEqual(info, {
       name: 'Rajgir Marathon 2027',
       raceDate: '2027-11-21',
+      bibPrintCutoffDate: null,
       expo: { venue: 'Town Hall', days: [{ date: '2027-11-19', hours: '9 AM - 5 PM' }, { date: null, hours: null }] },
     });
   });

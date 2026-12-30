@@ -9,8 +9,10 @@ import {
 } from '@nestjs/common';
 import { Prisma, RegistrationSource, Role } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
+import { BibsService } from '../bibs/bibs.service';
 import { OTHER_VENDOR_CATEGORY, isFoodVendor } from '../../common/constants/vendors';
 import { ageOnRaceDay } from '../../common/constants/event';
+import { isBibPrintCutoffPassed } from '../../common/constants/event-settings';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SupabaseService } from '../supabase/supabase.service';
 import { reserveCategoryPlaces } from '../runners/race-capacity';
@@ -56,6 +58,7 @@ export class GroupOpsService {
     private readonly prisma: PrismaService,
     private readonly supabase: SupabaseService,
     @Optional() private readonly notifications?: NotificationsService,
+    @Optional() private readonly bibs?: BibsService,
   ) {}
 
   private generateRegNumber(distance: string): string {
@@ -443,7 +446,6 @@ export class GroupOpsService {
               paymentStatus: 'CONFIRMED',
             },
           });
-
           results.push({
             userId: runnerUser.id,
             ...identityOf(runnerUser),
@@ -457,6 +459,22 @@ export class GroupOpsService {
         }
         return results;
       });
+
+      // Best-effort after commit: a bib error or full range must never block group registration.
+      if (this.bibs) {
+        for (const row of created) {
+          try {
+            const bib = await this.prisma.$transaction((tx) =>
+              this.bibs!.autoAssignForRegistration(tx, row.id, { note: 'Auto-assigned on group runner registration' }),
+            );
+            if (bib?.bibNumber) row.bibNumber = bib.bibNumber;
+          } catch (bibErr) {
+            this.logger.error(
+              `Bib auto-allocation failed for group runner ${row.registrationNumber}: ${(bibErr as Error).message}`,
+            );
+          }
+        }
+      }
 
       this.logger.log(`${ctx.role} (${userId}) registered ${created.length} managed runner(s)`);
       // Organisers own several communities, so new runners are not added to any automatically: the organiser
@@ -483,8 +501,20 @@ export class GroupOpsService {
     }
 
     const reg = runnerUser.runnerRegistrations[0];
-    if (dto.categoryDistance && dto.categoryDistance !== reg.raceCategory.distance && (reg.bibNumber || reg.kitCollectedAt)) {
-      throw new ForbiddenException('Cannot change race category after bib allotment or kit collection.');
+    if (dto.categoryDistance && dto.categoryDistance !== reg.raceCategory.distance) {
+      const cutoffSetting = await this.prisma.platformSetting.findUnique({
+        where: { key: 'bib_print_cutoff_date' },
+        select: { value: true },
+      });
+      const cutoffPassed = isBibPrintCutoffPassed(cutoffSetting?.value);
+      if (reg.kitCollectedAt) {
+        throw new ForbiddenException('Cannot change race category after kit collection.');
+      }
+      if (cutoffPassed) {
+        throw new ForbiddenException(
+          `Cannot change race category after the bib print cutoff (${cutoffSetting?.value}). The batch is locked for printing.`,
+        );
+      }
     }
 
     let nextPhone: string | undefined;
@@ -568,6 +598,9 @@ export class GroupOpsService {
             : {}),
         },
       });
+      if (categoryChanged && this.bibs) {
+        await this.bibs.syncRaceCategoryForRegistration(tx, reg.id, nextCategoryId);
+      }
       return {
         userId: u.id,
         ...identityOf(u),

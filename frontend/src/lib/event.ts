@@ -187,6 +187,7 @@ export interface EventInfo {
 export interface PublishedEventInfo {
   name: string | null;
   raceDate: string | null;
+  bibPrintCutoffDate?: string | null;
   expo: { venue: string | null; days: { date: string | null; hours: string | null }[] };
 }
 

@@ -88,7 +88,7 @@ describe('choose my race later (PostgreSQL)', { skip: !url && 'set TEST_DATABASE
   before(async () => {
     prisma = new PrismaClient({ datasources: { db: { url } } });
     users = new UsersService(prisma as any, {} as any);
-    runners = new RunnersService(prisma as any, users, new FakeNotifications().asService());
+    runners = new RunnersService(prisma as any, users, new FakeNotifications().asService(), {} as any);
     payments = new PaymentsService(prisma as any, gateway, new FakeNotifications().asService());
   });
 

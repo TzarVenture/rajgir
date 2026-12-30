@@ -119,7 +119,7 @@ export function BibFlipCard({ data }: { data: BibPassData }) {
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2 print:hidden">
         <PortalButton icon="bib" onClick={() => setFlipped((v) => !v)} aria-pressed={flipped}>
           {flipped ? "Show front" : "Show back (QR)"}
         </PortalButton>
@@ -128,9 +128,9 @@ export function BibFlipCard({ data }: { data: BibPassData }) {
         </PortalButton>
       </div>
 
-      {/* Print layout: both sides, one under the other. */}
+      {/* Print layout: both sides flat (no 3D rotateY mirroring), one under the other. */}
       <div className="hidden">
-        <div ref={printRef} className="mx-auto max-w-[560px] space-y-6 p-4">
+        <div id="bib-card-print-sheet" ref={printRef} className="mx-auto max-w-[560px] space-y-6 p-4">
           <div className="aspect-[16/10]">{front}</div>
           <div className="aspect-[16/10]">{back}</div>
         </div>

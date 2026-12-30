@@ -396,7 +396,7 @@ export class CreatePaymentDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  @MaxLength(500)
+  @MaxLength(300)
   notes?: string | null;
 }
 
@@ -462,7 +462,7 @@ export class UpdatePaymentDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  @MaxLength(500)
+  @MaxLength(300)
   notes?: string | null;
 }
 

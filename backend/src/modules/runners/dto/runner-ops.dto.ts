@@ -103,10 +103,10 @@ export class UpdateMedicalDto {
   medicalNotes?: string;
 }
 
-/** Staff: bib number allotment. */
+/** Staff: bib number allotment (4 to 6 digit numeric bib). */
 export class AllotBibDto {
   @ApiProperty({ example: '21045' })
-  @Matches(/^[A-Z0-9-]{1,12}$/i, { message: 'Bib number may contain letters, digits and dashes (max 12)' })
+  @Matches(/^\d{4,6}$/, { message: 'Bib number must be 4 to 6 digits (0–9).' })
   bibNumber: string;
 }
 
@@ -118,7 +118,7 @@ export class BulkAllotBibItemDto {
   registrationNumber: string;
 
   @ApiProperty({ example: '21045' })
-  @Matches(/^[A-Z0-9-]{1,12}$/i, { message: 'Bib number may contain letters, digits and dashes (max 12)' })
+  @Matches(/^\d{4,6}$/, { message: 'Bib number must be 4 to 6 digits (0–9).' })
   bibNumber: string;
 }
 

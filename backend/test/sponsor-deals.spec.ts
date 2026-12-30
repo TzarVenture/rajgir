@@ -145,9 +145,15 @@ class FakeDb {
         return { count: before - rows().length };
       },
       groupBy: async ({ where }: Row) => {
-        const by = new Map<string, Date>();
-        for (const r of rows().filter((x) => matches(x, where))) if (!by.has(r.sponsorId) || r.createdAt > by.get(r.sponsorId)!) by.set(r.sponsorId, r.createdAt);
-        return [...by.entries()].map(([sponsorId, createdAt]) => ({ sponsorId, _max: { createdAt } }));
+        const by = new Map<string, { createdAt: Date; count: number }>();
+        for (const r of rows().filter((x) => matches(x, where))) {
+          const prev = by.get(r.sponsorId);
+          by.set(r.sponsorId, {
+            createdAt: !prev || r.createdAt > prev.createdAt ? r.createdAt : prev.createdAt,
+            count: (prev?.count ?? 0) + 1,
+          });
+        }
+        return [...by.entries()].map(([sponsorId, v]) => ({ sponsorId, _max: { createdAt: v.createdAt }, _count: { _all: v.count } }));
       },
     };
     return api;

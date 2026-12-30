@@ -4,6 +4,7 @@ import { BadRequestException, ForbiddenException, NotFoundException } from '@nes
 import { Prisma } from '@prisma/client';
 import { AdminController } from '../src/modules/admin/admin.controller';
 import { AdminService, type AdminActor } from '../src/modules/admin/admin.service';
+import { VolunteersService } from '../src/modules/volunteers/volunteers.service';
 import { call, startTestApp, type TestApp } from './support/app';
 
 /**
@@ -39,8 +40,14 @@ async function signIn(email: string, role: string | null) {
 }
 
 before(async () => {
-  app = await startTestApp({ controllers: [AdminController], providers: [{ provide: AdminService, useValue: recorder }] });
-  tokens.staff = (await signIn('staff@example.com', 'ORGANIZER')).token;
+  app = await startTestApp({
+    controllers: [AdminController],
+    providers: [
+      { provide: AdminService, useValue: recorder },
+      { provide: VolunteersService, useValue: {} },
+    ],
+  });
+  tokens.staff = (await signIn('staff@example.com', 'SUPER_ADMIN')).token;
   tokens.runner = (await signIn('runner@example.com', 'RUNNER')).token;
 });
 
@@ -100,7 +107,7 @@ describe('admin API validation', () => {
     assert.equal(userId, ID);
     assert.equal(status, 'SUSPENDED');
     assert.equal(actor.email, 'staff@example.com');
-    assert.equal(actor.role, 'ORGANIZER');
+    assert.equal(actor.role, 'SUPER_ADMIN');
   });
 
   it('user status must be ACTIVE or SUSPENDED', async () => {

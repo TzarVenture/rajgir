@@ -11,6 +11,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { STAFF_ROLES } from '../../common/constants/roles';
 import { ageOnRaceDay } from '../../common/constants/event';
+import { isBibPrintCutoffPassed } from '../../common/constants/event-settings';
 import { PAYMENT_CONFIRMED, isPaid } from '../../common/constants/payments';
 import { IDENTITY_SELECT, UsersService, displayName, withIdentity } from '../users/users.service';
 import { ChooseRaceDto, CreateRunnerAppealDto, CreateRunnerDto, RegisterRunnerWithAccountDto } from './dto/create-runner.dto';
@@ -18,6 +19,7 @@ import { AllotBibDto, BulkAllotBibsDto, KitCollectedDto, UpdateMedicalDto, Updat
 import { quoteCategory } from './pricing';
 import { assertCategoryOpen, type AppealApplicant } from './race-capacity';
 import { registrationClosedMessage } from './registration-window';
+import { BibsService } from '../bibs/bibs.service';
 
 /** A race category that takes entries right now. */
 interface OpenCategory {
@@ -81,6 +83,7 @@ export class RunnersService {
     private readonly prisma: PrismaService,
     private readonly users: UsersService,
     private readonly notifications: NotificationsService,
+    private readonly bibs: BibsService,
   ) {}
 
   /** A race category that takes entries right now, or a clear reason why not. */
@@ -420,6 +423,10 @@ export class RunnersService {
           update: draftData,
         });
       }
+      // Void any active bib before deleting the registration so bib history stays intact.
+      if (this.bibs && typeof this.bibs.voidForRegistration === 'function') {
+        await this.bibs.voidForRegistration(tx, reg.id, `Runner revoked race entry ${reg.registrationNumber}`);
+      }
       await tx.runnerRegistration.delete({ where: { id: reg.id } });
     });
 
@@ -637,13 +644,21 @@ export class RunnersService {
       return this.draftView(draft);
     }
 
-    // Address and club describe the person, so every entry gets them. The bib name is printed
-    // once a bib number is allotted, and the T-shirt is handed over with the kit: those entries
-    // keep what they had. Asking to change the printed name of the shown entry is an error,
-    // not a silent no-op.
+    // Address and club describe the person, so every entry gets them. Bib name can be updated
+    // until the configured bib print cutoff date (or kit collection). T-shirt size stays editable
+    // until kit collection.
     const { bibName, tshirtSize, ...personal } = profile;
-    if (existing.bibNumber && bibName !== existing.bibName) {
-      throw new BadRequestException('Your bib is already printed, so the bib name can no longer change.');
+    const cutoffSetting = await this.prisma.platformSetting.findUnique({
+      where: { key: 'bib_print_cutoff_date' },
+      select: { value: true },
+    });
+    const cutoffPassed = isBibPrintCutoffPassed(cutoffSetting?.value);
+    if ((cutoffPassed || existing.kitCollectedAt) && bibName !== existing.bibName) {
+      throw new BadRequestException(
+        cutoffPassed && cutoffSetting?.value
+          ? `The bib print cutoff (${cutoffSetting.value}) has passed, so the bib name is locked for printing.`
+          : 'Your race kit has been collected, so the bib name can no longer change.',
+      );
     }
     if (existing.kitCollectedAt && tshirtSize !== existing.tshirtSize) {
       throw new BadRequestException('Your race kit has been collected, so the T-shirt size can no longer change.');
@@ -652,7 +667,9 @@ export class RunnersService {
     await this.prisma.$transaction(async (tx) => {
       await this.users.updateIdentity(userId, identity, tx);
       await tx.runnerRegistration.updateMany({ where: { userId }, data: personal });
-      await tx.runnerRegistration.updateMany({ where: { userId, bibNumber: null, kitCollectedAt: null }, data: { bibName } });
+      if (!cutoffPassed) {
+        await tx.runnerRegistration.updateMany({ where: { userId, kitCollectedAt: null }, data: { bibName } });
+      }
       await tx.runnerRegistration.updateMany({ where: { userId, kitCollectedAt: null }, data: { tshirtSize } });
     });
 
@@ -676,91 +693,75 @@ export class RunnersService {
     if (!isPaid(record.paymentStatus)) throw new BadRequestException('Payment is pending for this registration.');
   }
 
-  async allotBib(registrationNumber: string, dto: AllotBibDto) {
+  async allotBib(registrationNumber: string, dto: AllotBibDto, actor: { email: string; role: string }) {
     this.assertPaid(await this.findByNumberOrThrow(registrationNumber));
-    try {
-      return await this.prisma.runnerRegistration.update({
-        where: { registrationNumber },
-        data: { bibNumber: dto.bibNumber.toUpperCase().trim() },
-      });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        throw new ConflictException('This bib number is already allotted to another runner.');
-      }
-      throw error;
+    const bibNumber = dto.bibNumber.toUpperCase().trim();
+    const res = await this.bibs.bulkUpload(
+      { items: [{ registrationNumber, bibNumber }] },
+      actor,
+    );
+    if (res.skippedCount > 0) {
+      throw new ConflictException(res.skipped[0]?.reason ?? 'Could not allot bib number.');
     }
+    return this.findByNumberOrThrow(registrationNumber);
   }
 
-  async bulkAllotBibs(dto: BulkAllotBibsDto) {
+  async bulkAllotBibs(dto: BulkAllotBibsDto, actor: { email: string; role: string }) {
     if (!dto.items || dto.items.length === 0) {
       throw new BadRequestException('No bib rows provided.');
     }
 
     const normalized = dto.items.map((item) => ({
-      registrationNumber: item.registrationNumber.trim(),
+      registrationNumber: item.registrationNumber.trim().toUpperCase(),
       bibNumber: item.bibNumber.toUpperCase().trim(),
     }));
 
     const regNumbers = normalized.map((i) => i.registrationNumber);
     const matchingRunners = await this.prisma.runnerRegistration.findMany({
       where: { registrationNumber: { in: regNumbers } },
-      select: { id: true, registrationNumber: true, bibNumber: true, paymentStatus: true },
+      select: { registrationNumber: true, paymentStatus: true, user: { select: { firstName: true, lastName: true, email: true } } },
     });
     const byReg = new Map(matchingRunners.map((r) => [r.registrationNumber, r]));
 
-    const existingBibOwners = await this.prisma.runnerRegistration.findMany({
-      where: { bibNumber: { not: null } },
-      select: { registrationNumber: true, bibNumber: true },
-    });
-    const bibOwnerMap = new Map(existingBibOwners.map((r) => [(r.bibNumber ?? '').toUpperCase(), r.registrationNumber]));
-    const payloadBibSeen = new Set<string>();
+    const paidItems: Array<{ registrationNumber: string; bibNumber: string }> = [];
+    const preSkipped: Array<{ row: number; registrationNumber: string; runnerName: string; bibNumber: string; reason: string }> = [];
 
-    const updates: Array<{ id: string; registrationNumber: string; bibNumber: string }> = [];
-    const skipped: Array<{ registrationNumber: string; reason: string }> = [];
-
-    for (const item of normalized) {
+    for (let idx = 0; idx < normalized.length; idx++) {
+      const item = normalized[idx];
       const runner = byReg.get(item.registrationNumber);
       if (!runner) {
-        skipped.push({ registrationNumber: item.registrationNumber, reason: 'Registration not found' });
+        preSkipped.push({ row: idx + 1, registrationNumber: item.registrationNumber, runnerName: '—', bibNumber: item.bibNumber, reason: 'Registration not found' });
         continue;
       }
+      const runnerName = `${runner.user.firstName} ${runner.user.lastName}`.trim() || runner.user.email;
       if (!isPaid(runner.paymentStatus)) {
-        skipped.push({ registrationNumber: item.registrationNumber, reason: 'Payment pending' });
+        preSkipped.push({ row: idx + 1, registrationNumber: item.registrationNumber, runnerName, bibNumber: item.bibNumber, reason: 'Payment pending' });
         continue;
       }
-      if (payloadBibSeen.has(item.bibNumber)) {
-        skipped.push({ registrationNumber: item.registrationNumber, reason: `Duplicate bib #${item.bibNumber} in upload` });
-        continue;
-      }
-      const currentOwner = bibOwnerMap.get(item.bibNumber);
-      if (currentOwner && currentOwner !== item.registrationNumber) {
-        skipped.push({ registrationNumber: item.registrationNumber, reason: `Bib #${item.bibNumber} already assigned to ${currentOwner}` });
-        continue;
-      }
-      payloadBibSeen.add(item.bibNumber);
-      updates.push({
-        id: runner.id,
-        registrationNumber: item.registrationNumber,
-        bibNumber: item.bibNumber,
-      });
+      paidItems.push(item);
     }
 
-    if (updates.length > 0) {
-      await this.prisma.$transaction(
-        updates.map((u) =>
-          this.prisma.runnerRegistration.update({
-            where: { id: u.id },
-            data: { bibNumber: u.bibNumber },
-          }),
-        ),
-      );
-    }
+    const res =
+      paidItems.length > 0
+        ? await this.bibs.bulkUpload({ items: paidItems }, actor)
+        : { assignedCount: 0, skippedCount: 0, assigned: [], skipped: [] };
 
-    this.logger.log(`Bulk allotted ${updates.length} bibs (${skipped.length} skipped).`);
+    const skipped = [
+      ...preSkipped,
+      ...res.skipped.map(({ row, registrationNumber, runnerName, bibNumber, reason }) => ({
+        row,
+        registrationNumber,
+        runnerName,
+        bibNumber,
+        reason,
+      })),
+    ];
+
+    this.logger.log(`Bulk allotted ${res.assignedCount} bibs via BibsService (${skipped.length} skipped).`);
     return {
-      updatedCount: updates.length,
+      updatedCount: res.assignedCount,
       skippedCount: skipped.length,
-      assignments: updates.map(({ registrationNumber, bibNumber }) => ({
+      assignments: res.assigned.map(({ registrationNumber, bibNumber }) => ({
         registrationNumber,
         bibNumber,
       })),
@@ -768,21 +769,29 @@ export class RunnersService {
     };
   }
 
-  async markKitCollected(registrationNumber: string, dto: KitCollectedDto) {
+  async markKitCollected(registrationNumber: string, dto: KitCollectedDto, actor?: { email: string; role: string }) {
     const record = await this.findByNumberOrThrow(registrationNumber);
     this.assertPaid(record);
     if (record.kitCollectedAt) throw new ConflictException('Kit was already collected for this registration.');
-    return this.prisma.runnerRegistration.update({
-      where: { registrationNumber },
-      data: { kitCollectedAt: new Date(), kitCollectedBy: dto.collectedBy?.trim() || 'SELF' },
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.runnerRegistration.update({
+        where: { registrationNumber },
+        data: { kitCollectedAt: new Date(), kitCollectedBy: dto.collectedBy?.trim() || 'SELF' },
+      });
+      await this.bibs.syncKitStatusForRegistration(tx, updated.id, true, actor);
+      return updated;
     });
   }
 
-  async undoKitCollected(registrationNumber: string) {
+  async undoKitCollected(registrationNumber: string, actor?: { email: string; role: string }) {
     await this.findByNumberOrThrow(registrationNumber);
-    return this.prisma.runnerRegistration.update({
-      where: { registrationNumber },
-      data: { kitCollectedAt: null, kitCollectedBy: null },
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.runnerRegistration.update({
+        where: { registrationNumber },
+        data: { kitCollectedAt: null, kitCollectedBy: null },
+      });
+      await this.bibs.syncKitStatusForRegistration(tx, updated.id, false, actor);
+      return updated;
     });
   }
 

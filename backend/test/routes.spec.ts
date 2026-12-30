@@ -62,6 +62,9 @@ const EXPECTED_PUBLIC = [
   'GET /tourism/packages',
   'GET /tourism/packages/:id',
   'GET /tourism/partners/:id',
+  // Public late-entry runner appeal submission & lookup (before creating an account).
+  'GET /runners/appeals/by-email',
+  'POST /runners/appeals',
 ];
 
 /** Every controller class compiled under src/modules. Discovered from disk so new controllers are covered automatically. */

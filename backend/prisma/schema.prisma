@@ -195,6 +195,8 @@ model RunnerRegistration {
   /// Set when the runner reached the race venue on race day (GPS check-in or marked by staff).
   arrival       RunnerArrival?
   paymentOrders PaymentOrder[]
+  /// Full bib & RFID assignment history (one active bib synced to bibNumber above).
+  bibs          Bib[]
 
   @@unique([userId, raceCategoryId])
   @@index([userId])
@@ -586,6 +588,44 @@ model VolunteerMessage {
 
   @@index([volunteerId, createdAt])
   @@map("volunteer_messages")
+}
+
+/// Lifecycle of a physical race bib (supports inventory, replacements, and full audit history).
+enum BibStatus {
+  AVAILABLE
+  ASSIGNED
+  ISSUED
+  LOST
+  DAMAGED
+  VOID
+}
+
+/// Dedicated bib & RFID chip table linked to runner_registrations and race_categories.
+/// The active bib's number is synced to runner_registrations.bib_number in the same transaction
+/// so public leaderboards, photo search, and runner pages stay fast with zero breaking changes.
+model Bib {
+  id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// 4–6 digit numeric bib number (grouped sequentially by race category, unique across the platform).
+  bibNumber      String               @unique @map("bib_number") @db.VarChar(12)
+  /// Optional hardware UHF/RFID chip EPC or timing tag ID.
+  rfidTag        String?              @unique @map("rfid_tag") @db.VarChar(64)
+  status         BibStatus            @default(ASSIGNED)
+  registrationId String?              @map("registration_id") @db.Uuid
+  registration   RunnerRegistration?  @relation(fields: [registrationId], references: [id], onDelete: SetNull)
+  raceCategoryId String?              @map("race_category_id") @db.Uuid
+  raceCategory   EventCategoryConfig? @relation(fields: [raceCategoryId], references: [id], onDelete: SetNull)
+  assignedAt     DateTime?            @map("assigned_at") @db.Timestamptz(6)
+  issuedAt       DateTime?            @map("issued_at") @db.Timestamptz(6)
+  issuedBy       String?              @map("issued_by") @db.VarChar(160)
+  voidedAt       DateTime?            @map("voided_at") @db.Timestamptz(6)
+  notes          String?              @db.VarChar(300)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([registrationId])
+  @@index([raceCategoryId])
+  @@index([status])
+  @@map("bibs")
 }
 
 /// Official timing result for one runner, written by the timing partner import (staff only).
@@ -1585,6 +1625,7 @@ model EventCategoryConfig {
   volunteerStations    VolunteerStation[]
   expoStalls           ExpoStall[]
   checkouts            RunnerCheckout[]
+  bibs                 Bib[]
   /// Race location (start point): runners get Google Maps directions to it and check in there on race day.
   /// Staff paste a Google Maps link; the coordinates are read from it. Null = not set yet.
   locationName         String?              @map("location_name") @db.VarChar(120)

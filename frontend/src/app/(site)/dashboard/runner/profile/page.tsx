@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LuArrowLeft, LuUserRound, LuBadgeCheck } from "react-icons/lu";
-import type { ApiRunnerRegistration } from "@/lib/api";
+import { api, type ApiRunnerRegistration } from "@/lib/api";
 import { loadRunnerDashboard } from "@/lib/dashboardData";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { authContext, requireUser } from "@/lib/auth/session";
@@ -20,9 +20,16 @@ export default async function RunnerProfilePage() {
   if (user.role !== "RUNNER") redirect("/dashboard");
 
   const ctx = await authContext();
-  const load = ctx
-    ? await loadRunnerDashboard(ctx)
-    : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
+  const [load, eventRes] = await Promise.all([
+    ctx
+      ? loadRunnerDashboard(ctx)
+      : Promise.resolve({ kind: "error", message: "Your session has expired. Please sign in again." } as const),
+    api.content.event().catch(() => null),
+  ]);
+  const bibPrintCutoffDate = eventRes?.success ? (eventRes.data?.bibPrintCutoffDate ?? null) : null;
+  const cutoffPassed = Boolean(
+    bibPrintCutoffDate && /^\d{4}-\d{2}-\d{2}$/.test(bibPrintCutoffDate) && new Date().getTime() > new Date(`${bibPrintCutoffDate}T23:59:59.999+05:30`).getTime(),
+  );
 
   if (load.kind === "not-registered") return <RegistrationMissing roleLabel="Runner" registerHref="/register/runner" />;
   if (load.kind !== "ok" && load.kind !== "awaiting-race") {
@@ -89,6 +96,9 @@ export default async function RunnerProfilePage() {
           gender: r.gender,
         }}
         readOnly={limited}
+        bibPrintCutoffDate={bibPrintCutoffDate}
+        cutoffPassed={cutoffPassed}
+        kitCollected={Boolean(r.kitCollectedAt)}
       />
     </div>
   );

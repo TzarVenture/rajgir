@@ -1451,7 +1451,128 @@ export interface ApiStatusReportList extends Omit<ApiFeedReportList, "reports"> 
 const remove = <T>(endpoint: string, ctx: CallContext) => request<T>(endpoint, { method: "DELETE", headers: contextHeaders(ctx), cache: "no-store" });
 const put = <T>(endpoint: string, ctx: CallContext) => request<T>(endpoint, { method: "PUT", headers: contextHeaders(ctx), cache: "no-store" });
 
+export type ApiBibStatus = "AVAILABLE" | "ASSIGNED" | "ISSUED" | "LOST" | "DAMAGED" | "VOID";
+
+export interface ApiBib {
+  id: string;
+  bibNumber: string;
+  rfidTag: string | null;
+  status: ApiBibStatus;
+  registrationId: string | null;
+  raceCategoryId: string | null;
+  assignedAt: string | null;
+  issuedAt: string | null;
+  issuedBy: string | null;
+  voidedAt: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  registration: {
+    id: string;
+    registrationNumber: string;
+    bibName: string;
+    bibNumber: string | null;
+    paymentStatus: string | null;
+    kitCollectedAt: string | null;
+    user: { id: string; firstName: string; lastName: string; email: string; phone: string | null };
+  } | null;
+  raceCategory: { id: string; distance: string; title: string } | null;
+}
+
+export interface ApiBibList {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  summary: {
+    total: number;
+    available: number;
+    assigned: number;
+    issued: number;
+    lostOrDamaged: number;
+    voided: number;
+    runnersMissingBib: number;
+  };
+  races: Array<{ id: string; distance: string; title: string }>;
+  bibs: ApiBib[];
+}
+
 export const api = {
+  adminBibs: {
+    list: (query: { q?: string; status?: ApiBibStatus; raceCategoryId?: string; page?: number; limit?: number }, ctx: CallContext) => {
+      const qs = new URLSearchParams();
+      if (query.q) qs.set("q", query.q);
+      if (query.status) qs.set("status", query.status);
+      if (query.raceCategoryId) qs.set("raceCategoryId", query.raceCategoryId);
+      if (query.page) qs.set("page", String(query.page));
+      if (query.limit) qs.set("limit", String(query.limit));
+      return get<ApiBibList>(`admin/bibs${qs.size ? `?${qs}` : ""}`, ctx);
+    },
+    runners: (query: { bucket?: string; q?: string }, ctx: CallContext) => {
+      const qs = new URLSearchParams();
+      if (query.bucket) qs.set("bucket", query.bucket);
+      if (query.q) qs.set("q", query.q);
+      return get<{
+        bucket: string;
+        counts: { paid: number; paidMissingBib: number; unpaid: number; registered: number; unregistered: number };
+        items: Array<{
+          userId: string;
+          registrationId: string | null;
+          registrationNumber: string | null;
+          name: string;
+          email: string;
+          phone: string | null;
+          accountStatus: string;
+          raceDistance: string | null;
+          raceTitle: string | null;
+          paymentStatus: string;
+          bibNumber: string | null;
+          kitCollectedAt: string | null;
+          createdAt: string;
+        }>;
+      }>(`admin/bibs/runners${qs.size ? `?${qs}` : ""}`, ctx);
+    },
+    create: (payload: { bibNumber: string; rfidTag?: string | null; registrationNumber?: string | null; raceCategoryId?: string | null; status?: ApiBibStatus; notes?: string | null }, ctx: CallContext) =>
+      post<ApiBib>("admin/bibs", payload, ctx),
+    update: (id: string, payload: { bibNumber?: string; rfidTag?: string | null; status?: ApiBibStatus; registrationNumber?: string | null; notes?: string | null }, ctx: CallContext) =>
+      send<ApiBib>("PATCH", `admin/bibs/${id}`, payload, ctx),
+    remove: (id: string, ctx: CallContext) =>
+      request<{ deleted: boolean; bibNumber: string }>(`admin/bibs/${id}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    removeByRegistration: (registrationNumber: string, ctx: CallContext) =>
+      request<{ deleted: boolean; bibNumber: string | null }>(`admin/bibs/by-registration/${encodeURIComponent(registrationNumber)}`, {
+        method: "DELETE",
+        headers: contextHeaders(ctx),
+      }),
+    autoAllocateOne: (registrationNumber: string, ctx: CallContext) =>
+      post<ApiBib>(`admin/bibs/auto-allocate/${encodeURIComponent(registrationNumber)}`, {}, ctx),
+    previewAutoAllocate: (ctx: CallContext) =>
+      get<{
+        total: number;
+        items: Array<{
+          registrationNumber: string;
+          runnerName: string;
+          raceDistance: string;
+          estimatedFinishTime: string | null;
+          proposedBib: string | null;
+        }>;
+      }>("admin/bibs/auto-allocate-preview", ctx),
+    exportCsv: (format: "printer" | "timing", ctx: CallContext) =>
+      get<{ filename: string; csv: string }>(`admin/bibs/export?format=${format}`, ctx),
+    autoAllocateAll: (ctx: CallContext) =>
+      post<{
+        assigned: number;
+        skipped: number;
+        failures: Array<{ row: number; registrationNumber: string; runnerName: string; reason: string }>;
+        message: string;
+      }>("admin/bibs/auto-allocate-all", {}, ctx),
+    bulkUpload: (items: Array<{ registrationNumber: string; bibNumber: string; rfidTag?: string | null }>, ctx: CallContext) =>
+      post<{
+        assignedCount: number;
+        skippedCount: number;
+        assigned: Array<{ registrationNumber: string; bibNumber: string; rfidTag: string | null }>;
+        skipped: Array<{ row: number; registrationNumber: string; runnerName: string; bibNumber: string; reason: string }>;
+      }>("admin/bibs/bulk-upload", { items }, ctx),
+  },
   // Runners connecting with each other (runner accounts only, checked by the API)
   connections: {
     summary: (ctx: CallContext) => get<ApiConnectionSummary>("connections/summary", ctx),
@@ -2411,6 +2532,11 @@ export const api = {
       payload: { decision: "approve" | "reject"; hoursValid?: number; note?: string },
       ctx: CallContext
     ) => post(`admin/runner-appeals/${id}/review`, payload, ctx),
+    deleteRunnerAppeal: (id: string, ctx: CallContext) =>
+      request<{ deleted: boolean; id: string }>(`admin/runner-appeals/${id}`, {
+        method: "DELETE",
+        headers: contextHeaders(ctx),
+      }),
     sponsorSubmissions: (ctx: CallContext) => get<ApiAdminSponsorSubmissions>("admin/sponsor-submissions", ctx),
     reviewSponsorOffer: (
       id: string,

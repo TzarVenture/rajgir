@@ -10,11 +10,16 @@ export const EVENT_SETTING_DEFAULTS = [
   { key: 'expo_day1_hours', value: '10:00 AM - 8:00 PM', description: 'Opening hours on the first expo day' },
   { key: 'expo_day2_date', value: '2027-11-20', description: 'Second expo day (YYYY-MM-DD)' },
   { key: 'expo_day2_hours', value: '10:00 AM - 6:00 PM', description: 'Opening hours on the second expo day' },
+  {
+    key: 'bib_print_cutoff_date',
+    value: '2027-11-10',
+    description: 'Bib print cutoff (YYYY-MM-DD). Before this date runners can edit bib name & race; after it, edits lock for printing.',
+  },
 ] as const;
 
 export const EVENT_SETTING_KEYS: readonly string[] = EVENT_SETTING_DEFAULTS.map((s) => s.key);
 
-const DATE_KEYS: readonly string[] = ['race_date', 'expo_day1_date', 'expo_day2_date'];
+const DATE_KEYS: readonly string[] = ['race_date', 'expo_day1_date', 'expo_day2_date', 'bib_print_cutoff_date'];
 
 /** A real calendar date written YYYY-MM-DD. */
 export function isIsoDate(value: string): boolean {
@@ -25,12 +30,31 @@ export function isIsoDate(value: string): boolean {
 
 /** Why a value cannot be saved for this key, or null when it can. */
 export function eventSettingError(key: string, value: string): string | null {
-  return DATE_KEYS.includes(key) && !isIsoDate(value) ? `${key} must be a date written as YYYY-MM-DD.` : null;
+  if (DATE_KEYS.includes(key) && !isIsoDate(value)) {
+    return `${key} must be a date written as YYYY-MM-DD.`;
+  }
+  if (key.startsWith('bib_range_')) {
+    const m = value.trim().match(/^(\d{4,6})\s*[-–]\s*(\d{4,6})$/);
+    if (!m) return `${key} must be a 4–6 digit range written as START-END (for example 20001-29999).`;
+    const start = Number.parseInt(m[1], 10);
+    const end = Number.parseInt(m[2], 10);
+    if (start >= end) return `${key} start (${start}) must be less than end (${end}).`;
+  }
+  return null;
+}
+
+/** True when the current IST date is after the configured YYYY-MM-DD bib print cutoff date. */
+export function isBibPrintCutoffPassed(value: string | null | undefined, now = new Date()): boolean {
+  const clean = value?.trim();
+  if (!clean || !isIsoDate(clean)) return false;
+  const endOfCutoffIst = new Date(`${clean}T23:59:59.999+05:30`);
+  return now.getTime() > endOfCutoffIst.getTime();
 }
 
 export interface PublicEventInfo {
   name: string | null;
   raceDate: string | null;
+  bibPrintCutoffDate: string | null;
   expo: { venue: string | null; days: Array<{ date: string | null; hours: string | null }> };
 }
 
@@ -43,6 +67,7 @@ export function toPublicEventInfo(rows: Array<{ key: string; value: string }>): 
   return {
     name: read('event_name'),
     raceDate: read('race_date'),
+    bibPrintCutoffDate: read('bib_print_cutoff_date'),
     expo: {
       venue: read('expo_venue'),
       days: [1, 2].map((n) => ({ date: read(`expo_day${n}_date`), hours: read(`expo_day${n}_hours`) })),

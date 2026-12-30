@@ -247,7 +247,9 @@ describe('volunteer shifts', () => {
     const s2 = await ops.createShift(v.id, { stationId: station.id, startsAt: at('2027-11-22T02:00:00Z'), endsAt: at('2027-11-22T06:00:00Z') } as CreateShiftDto, staff, NOW);
     const confirmed = await ops.confirmShift(user.id, s2.id, NOW);
     assert.equal(confirmed.status, 'CONFIRMED');
-    await assert.rejects(ops.declineShift(user.id, s1.id, 'Exam that morning', NOW), /has started/);
+    await ops.declineShift(user.id, s1.id, 'Exam that morning', NOW);
+    assert.equal(db.shifts.find((s) => s.id === s1.id)!.status, 'DECLINED');
+    assert.match(notifications.admins.at(-1)!.message, /withdrew from .*Exam that morning/);
     await ops.declineShift(user.id, s2.id, 'Exam that morning', NOW);
     assert.equal(db.shifts.find((s) => s.id === s2.id)!.status, 'DECLINED');
     assert.match(notifications.admins.at(-1)!.message, /declined .*Exam that morning/);

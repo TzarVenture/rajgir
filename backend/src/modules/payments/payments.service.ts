@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'crypto';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { ChatGateway } from '../chat/chat.gateway';
+import { BibsService } from '../bibs/bibs.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PAYMENT_CONFIRMED, gstShareOfInclusive, isPaid } from '../../common/constants/payments';
@@ -80,6 +81,7 @@ export class PaymentsService {
     @Optional() private readonly tourism?: TourismPaymentsService,
     @Optional() private readonly sponsor?: SponsorPaymentsService,
     @Optional() private readonly chatGateway?: ChatGateway,
+    @Optional() private readonly bibs?: BibsService,
   ) {}
 
   private assertConfigured() {
@@ -262,6 +264,7 @@ export class PaymentsService {
         return {
           changed: true as const,
           duplicate,
+          registrationId: registration.id,
           userId: payer.userId,
           registrationNumber: registration.registrationNumber,
           distance: payer.raceCategory.distance,
@@ -269,6 +272,19 @@ export class PaymentsService {
         };
       }),
     );
+
+    if (outcome.changed && this.bibs && !outcome.duplicate) {
+      // Best-effort after payment commits: a bib failure must never roll back a confirmed payment.
+      try {
+        await this.prisma.$transaction((tx) =>
+          this.bibs!.autoAssignForRegistration(tx, outcome.registrationId, { note: 'Auto-assigned on payment confirmation' }),
+        );
+      } catch (err) {
+        this.logger.error(
+          `Bib auto-allocation failed after payment ${outcome.registrationNumber}: ${(err as Error).message}`,
+        );
+      }
+    }
 
     if (outcome.changed) {
       const href = `/dashboard/runner?reg=${encodeURIComponent(outcome.registrationNumber)}`;

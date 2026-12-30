@@ -336,7 +336,12 @@ export class AuthService {
       // Delete runner race results and registrations
       const runners = await tx.runnerRegistration.findMany({ where: { userId }, select: { id: true } });
       if (runners.length > 0) {
-        await tx.raceResult.deleteMany({ where: { registrationId: { in: runners.map((r) => r.id) } } });
+        const regIds = runners.map((r) => r.id);
+        await tx.bib.updateMany({
+          where: { registrationId: { in: regIds }, status: { in: ['ASSIGNED', 'ISSUED'] } },
+          data: { status: 'VOID', voidedAt: new Date(), notes: 'Runner deleted their own account' },
+        });
+        await tx.raceResult.deleteMany({ where: { registrationId: { in: regIds } } });
         await tx.runnerRegistration.deleteMany({ where: { userId } });
       }
       // Saved runner details of a runner who had not chosen a race yet.

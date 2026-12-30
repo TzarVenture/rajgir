@@ -24,7 +24,7 @@ describe('chat rules', () => {
     const volunteers = group({ kind: 'ROLE', allowedRoles: ['VOLUNTEER'] });
     assert.equal(canSeeGroupChannel(person('VOLUNTEER'), volunteers), true);
     assert.equal(canSeeGroupChannel(person('RUNNER'), volunteers), false);
-    assert.equal(canSeeGroupChannel(person('ORGANIZER'), volunteers), true);
+    assert.equal(canSeeGroupChannel(person('SUPER_ADMIN'), volunteers), true);
     assert.equal(canSeeGroupChannel(person('RUNNER'), group({ isArchived: true })), false);
     assert.equal(canSeeGroupChannel(person('RUNNER'), group({ kind: 'DIRECT' })), false);
   });
@@ -124,7 +124,7 @@ describe('ChatService', () => {
   it('only staff can post in a staff-only channel', async () => {
     const { db, chat } = setup();
     const runner = db.addUser('Asha');
-    const staff = db.addUser('Org', 'ORGANIZER');
+    const staff = db.addUser('Org', 'SUPER_ADMIN');
     const news = db.addChannel({ name: 'announcements', staffOnlyPost: true });
     await assert.rejects(chat.send(runner.id, news.id, 'hi'), ForbiddenException);
     assert.equal((await chat.send(staff.id, news.id, 'Expo opens at 10')).sender?.staff, true);
@@ -188,7 +188,7 @@ describe('ChatService', () => {
     const { db, chat } = setup();
     const a = db.addUser('Asha');
     const b = db.addUser('Bala');
-    const staff = db.addUser('Org', 'ORGANIZER');
+    const staff = db.addUser('Org', 'SUPER_ADMIN');
     const general = db.addChannel({ name: 'general' });
     const m = await chat.send(a.id, general.id, 'oops');
     await assert.rejects(chat.remove(b.id, m.id), ForbiddenException);
