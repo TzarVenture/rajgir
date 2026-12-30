@@ -77,7 +77,7 @@ describe('chat moderation notifications', () => {
 describe('runner self-service on multi-race accounts', () => {
   const make = (db: any) => {
     const users: any = { updateIdentity: async () => undefined };
-    const service = new RunnersService(db, users, new FakeNotifications().asService());
+    const service = new RunnersService(db, users, new FakeNotifications().asService(), {} as any);
     (service as any).getMine = async () => 'view';
     return service;
   };
@@ -87,10 +87,11 @@ describe('runner self-service on multi-race accounts', () => {
     await assert.rejects(service.revokeRace('u1'), BadRequestException);
   });
 
-  it('a printed bib keeps its name; other entries and personal details still update', async () => {
+  it('after the bib print cutoff, bib name is locked while T-shirt and personal details still update', async () => {
     const writes: any[] = [];
-    const existing = { id: 'g1', bibNumber: 'R1001', bibName: 'ASHA', tshirtSize: 'M', kitCollectedAt: null };
+    const existing = { id: 'g1', bibNumber: '20001', bibName: 'ASHA', tshirtSize: 'M', kitCollectedAt: null };
     const db: any = {
+      platformSetting: { findUnique: async () => ({ value: '2020-01-01' }) },
       runnerRegistration: { findFirst: async () => existing, updateMany: async (args: any) => (writes.push(args), { count: 1 }) },
     };
     db.$transaction = (fn: any) => fn(db);
@@ -101,14 +102,16 @@ describe('runner self-service on multi-race accounts', () => {
     assert.equal(writes.length, 0);
 
     await service.updateProfile('u1', dto);
-    const bibWrite = writes.find((w) => 'bibName' in w.data);
-    assert.deepEqual(bibWrite.where, { userId: 'u1', bibNumber: null, kitCollectedAt: null });
+    assert.equal(writes.find((w) => 'bibName' in w.data), undefined);
     assert.deepEqual(writes.find((w) => 'tshirtSize' in w.data).where, { userId: 'u1', kitCollectedAt: null });
     assert.equal(writes.find((w) => 'city' in w.data).where.userId, 'u1');
   });
 
   it('a collected kit keeps its T-shirt size', async () => {
-    const db: any = { runnerRegistration: { findFirst: async () => ({ bibNumber: null, bibName: 'ASHA', tshirtSize: 'M', kitCollectedAt: new Date() }) } };
+    const db: any = {
+      platformSetting: { findUnique: async () => null },
+      runnerRegistration: { findFirst: async () => ({ bibNumber: null, bibName: 'ASHA', tshirtSize: 'M', kitCollectedAt: new Date() }) },
+    };
     const dto: any = { firstName: 'Asha', lastName: 'V', phone: '9876543210', bibName: 'ASHA', tshirtSize: 'XL', city: 'Patna', state: 'Bihar', pincode: '800001' };
     await assert.rejects(make(db).updateProfile('u1', dto), BadRequestException);
   });
@@ -189,7 +192,7 @@ describe('approval decisions never lift an admin suspension', () => {
 
   it('approving an application lifts only a suspension that came from its own rejection', async () => {
     const users = new Users();
-    let profile = { id: 'p1', userId: 'pu', status: 'pending' };
+    let profile = { id: 'p1', userId: 'pu', status: 'pending', expoStalls: [] as Array<{ id: string }> };
     const db: any = {
       user: users.delegate,
       vendorProfile: {

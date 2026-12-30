@@ -1,26 +1,23 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { LuDownload, LuUpload } from "react-icons/lu";
+import { LuDownload } from "react-icons/lu";
 import {
-  adminAllotBibAction,
-  adminBulkAllotBibsAction,
   adminMarkKitCollectedAction,
   adminUndoKitCollectedAction,
 } from "@/app/actions/adminOps";
 import type { ApiRunnerRegistration } from "@/lib/api";
-import { Badge, Button, ChoiceChip, Field, Modal, Notice, TextInput } from "@/components/ui";
-import { AdminTable, FormActions, PersonCell, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
-import { downloadBibTemplate, downloadRunnersWorkbook, readBibRows } from "@/components/admin/exports";
+import { Badge, Button, ChoiceChip, Notice } from "@/components/ui";
+import { AdminTable, PersonCell, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
+import { downloadRunnersWorkbook } from "@/components/admin/exports";
 import { registeredToday } from "@/components/admin/sections/overview";
 import { isPaid } from "@/lib/payments";
 
 type KitFilter = "all" | "today" | "pending" | "collected" | "no-bib";
 
 /**
- * Registrations (all), Today's Registrations (created today) and Check-ins (kit pickup focus) share
- * this one table. Bib numbers are entered here (one by one, or a bulk upload) once the organisers have them at the
- * expo, and kit pickup is marked here too. Numbers are never generated automatically.
+ * Registrations (all), Today's Registrations (created today) and Check-ins (kit pickup focus).
+ * Bib assignment lives solely in /admin/bibs to avoid duplicate admin actions.
  */
 export function RegistrationsSection({
   slug,
@@ -32,66 +29,35 @@ export function RegistrationsSection({
   /** All registrations in the database; `runners` holds the most recent ones (capped). */
   total: number;
 }) {
-  const { run, confirmRun, pending, showError } = useAdminAction();
+  const { run, confirmRun, pending } = useAdminAction();
   const [search, setSearch] = useState("");
+  const [raceFilter, setRaceFilter] = useState<string>("all");
   const [kitFilter, setKitFilter] = useState<KitFilter>(
     slug === "check-ins" ? "pending" : slug === "todays-registrations" ? "today" : "all",
   );
-  const [bibTarget, setBibTarget] = useState<ApiRunnerRegistration | null>(null);
-  const [bibInput, setBibInput] = useState("");
-  const [bulkOpen, setBulkOpen] = useState(false);
-  const [bulkRows, setBulkRows] = useState<Array<{ registrationNumber: string; bibNumber: string }>>([]);
-  const [bulkFile, setBulkFile] = useState("");
 
   const base = useMemo(() => (slug === "todays-registrations" ? registeredToday(runners) : runners), [slug, runners]);
   const todaySet = useMemo(() => new Set(registeredToday(base).map((r) => r.id)), [base]);
   const collected = base.filter((r) => r.kitCollectedAt).length;
-  // Only a paid entry can get a bib, so "no bib yet" counts paid entries.
   const unassigned = base.filter((r) => isPaid(r.paymentStatus) && !r.bibNumber).length;
+  const raceOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of base) if (r.distance) set.add(r.distance);
+    return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }, [base]);
 
   const rows = useMemo(
     () =>
       base.filter((r) => {
+        if (raceFilter !== "all" && r.distance !== raceFilter) return false;
         if (kitFilter === "today" && !todaySet.has(r.id)) return false;
         if (kitFilter === "pending" && r.kitCollectedAt) return false;
         if (kitFilter === "collected" && !r.kitCollectedAt) return false;
         if (kitFilter === "no-bib" && !(isPaid(r.paymentStatus) && !r.bibNumber)) return false;
         return matches(search, r.fullName, r.registrationNumber, r.bibNumber, r.email, r.phone, r.distance);
       }),
-    [base, todaySet, kitFilter, search],
+    [base, raceFilter, todaySet, kitFilter, search],
   );
-
-  const onBulkFile = async (file: File | undefined) => {
-    setBulkRows([]);
-    setBulkFile(file?.name ?? "");
-    if (!file) return;
-    try {
-      const parsed = await readBibRows(file);
-      setBulkRows(parsed);
-      if (parsed.length === 0) showError("No rows found. The sheet needs RegistrationNumber and BibNumber columns.");
-    } catch {
-      showError("Could not read that file. Upload an .xlsx or .csv file.");
-    }
-  };
-
-  const submitBulk = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (bulkRows.length === 0) return;
-    run(
-      async () => {
-        const res = await adminBulkAllotBibsAction(bulkRows);
-        if (!res.success) return res;
-        const skipped = res.skippedCount ? ` ${res.skippedCount} skipped: ${(res.skipped ?? []).slice(0, 3).map((s) => `${s.registrationNumber} (${s.reason})`).join("; ")}${(res.skippedCount ?? 0) > 3 ? "; ..." : ""}` : "";
-        return { success: true, message: `Updated ${res.updatedCount ?? 0} bib numbers.${skipped}` };
-      },
-      "Bibs updated.",
-      () => {
-        setBulkOpen(false);
-        setBulkRows([]);
-        setBulkFile("");
-      },
-    );
-  };
 
   return (
     <div className="space-y-4">
@@ -108,32 +74,42 @@ export function RegistrationsSection({
       </div>
 
       <Toolbar search={search} onSearch={setSearch} placeholder="Search name, registration no., bib, phone...">
-        {slug !== "check-ins" ? (
-          <>
-            <Button type="button" size="sm" variant="secondary" icon={LuUpload} onClick={() => setBulkOpen(true)}>
-              Bulk upload bibs
-            </Button>
-          </>
-        ) : null}
         <Button type="button" size="sm" variant="secondary" icon={LuDownload} onClick={() => downloadRunnersWorkbook(rows, "rajgir_marathon_registrations.xlsx")}>
           Export shown (.xlsx)
         </Button>
       </Toolbar>
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter registrations">
-        {(
-          [
-            ["all", "All"],
-            ...(slug !== "todays-registrations" ? ([["today", "Registered today"]] as const) : []),
-            ["no-bib", "Paid, no bib yet"],
-            ["pending", "Kit pending"],
-            ["collected", "Kit collected"],
-          ] as const
-        ).map(([value, label]) => (
-          <ChoiceChip key={value} selected={kitFilter === value} onClick={() => setKitFilter(value)}>
-            {label}
-          </ChoiceChip>
-        ))}
+      <div className="flex flex-col gap-2.5 rounded-card border border-charcoal-200 bg-white px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter registrations by status">
+          <span className="w-14 shrink-0 text-[11px] font-bold uppercase tracking-wide text-charcoal-500">Status</span>
+          {(
+            [
+              ["all", "All"],
+              ...(slug !== "todays-registrations" ? ([["today", "Registered today"]] as const) : []),
+              ["no-bib", "Paid, no bib yet"],
+              ["pending", "Kit pending"],
+              ["collected", "Kit collected"],
+            ] as const
+          ).map(([value, label]) => (
+            <ChoiceChip key={value} selected={kitFilter === value} onClick={() => setKitFilter(value)}>
+              {label}
+            </ChoiceChip>
+          ))}
+        </div>
+
+        {raceOptions.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 border-t border-charcoal-100 pt-2.5" role="group" aria-label="Filter registrations by race category">
+            <span className="w-14 shrink-0 text-[11px] font-bold uppercase tracking-wide text-charcoal-500">Race</span>
+            <ChoiceChip selected={raceFilter === "all"} onClick={() => setRaceFilter("all")}>
+              All races
+            </ChoiceChip>
+            {raceOptions.map((dist) => (
+              <ChoiceChip key={dist} selected={raceFilter === dist} onClick={() => setRaceFilter(dist)}>
+                {dist}
+              </ChoiceChip>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       <AdminTable
@@ -169,17 +145,6 @@ export function RegistrationsSection({
             <td className={`${td} text-xs text-charcoal-600`}>{formatDateTime(r.createdAt)}</td>
             <td className={td}>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    setBibTarget(r);
-                    setBibInput(r.bibNumber ?? "");
-                  }}
-                >
-                  {r.bibNumber ? "Change bib" : "Set bib"}
-                </Button>
                 {!r.kitCollectedAt ? (
                   <Button type="button" size="sm" variant="primary" disabled={pending} onClick={() => run(() => adminMarkKitCollectedAction(r.registrationNumber, "SELF"), `Kit marked collected for ${r.fullName}.`)}>
                     Kit collected
@@ -200,55 +165,6 @@ export function RegistrationsSection({
           </tr>
         ))}
       </AdminTable>
-
-      <Modal open={Boolean(bibTarget)} onClose={() => setBibTarget(null)} title={`Bib number for ${bibTarget?.fullName ?? ""}`}>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!bibTarget) return;
-            const bib = bibInput.trim();
-            run(() => adminAllotBibAction(bibTarget.registrationNumber, bib), `Bib #${bib} allotted to ${bibTarget.fullName}.`, () => setBibTarget(null));
-          }}
-          className="space-y-4"
-        >
-          <Field htmlFor="adm-bib" label="Bib number" required hint={bibTarget ? `${bibTarget.registrationNumber} | ${bibTarget.distance}` : undefined}>
-            <TextInput id="adm-bib" value={bibInput} onChange={(e) => setBibInput(e.target.value)} required maxLength={12} autoFocus />
-          </Field>
-          <FormActions onCancel={() => setBibTarget(null)} pending={pending} />
-        </form>
-      </Modal>
-
-      <Modal open={bulkOpen} onClose={() => setBulkOpen(false)} title="Bulk upload bib numbers">
-        <form onSubmit={submitBulk} className="space-y-4">
-          <p className="text-sm text-charcoal-600">
-            Upload an .xlsx or .csv with the columns <strong>RegistrationNumber</strong> and <strong>BibNumber</strong>. Existing bibs for those
-            registrations are replaced.
-          </p>
-          <Button type="button" size="sm" variant="tertiary" icon={LuDownload} onClick={downloadBibTemplate}>
-            Download template
-          </Button>
-          <Field htmlFor="adm-bulk-file" label="Bib sheet" required>
-            <input
-              id="adm-bulk-file"
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={(e) => onBulkFile(e.target.files?.[0])}
-              className="block w-full text-sm text-charcoal-700 file:mr-3 file:rounded-btn file:border file:border-charcoal-300 file:bg-white file:px-3 file:py-2 file:text-sm file:font-semibold"
-            />
-          </Field>
-          {bulkFile && bulkRows.length > 0 ? (
-            <Notice tone="info">
-              {bulkFile}: {bulkRows.length} rows ready.
-            </Notice>
-          ) : null}
-          <FormActions
-            onCancel={() => setBulkOpen(false)}
-            submitLabel={bulkRows.length ? `Upload ${bulkRows.length} bibs` : "Upload bibs"}
-            pending={pending}
-            disabled={bulkRows.length === 0}
-          />
-        </form>
-      </Modal>
     </div>
   );
 }

@@ -114,8 +114,11 @@ export class RunnersController {
   @Roles(Role.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Bulk allot bib numbers from CSV/Excel sheet (staff only)' })
-  bulkAllotBibs(@Body() dto: BulkAllotBibsDto) {
-    return this.runnersService.bulkAllotBibs(dto);
+  bulkAllotBibs(@CurrentUser() auth: AuthContext, @Body() dto: BulkAllotBibsDto) {
+    return this.runnersService.bulkAllotBibs(dto, {
+      email: auth.dbUser.email ?? 'admin',
+      role: auth.dbUser.role ?? Role.SUPER_ADMIN,
+    });
   }
 
   @Get(':registrationNumber')
@@ -130,24 +133,33 @@ export class RunnersController {
   @Patch(':registrationNumber/bib')
   @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'Allot bib number (staff only)' })
-  allotBib(@Param('registrationNumber') registrationNumber: string, @Body() dto: AllotBibDto) {
-    return this.runnersService.allotBib(registrationNumber, dto);
+  allotBib(@CurrentUser() auth: AuthContext, @Param('registrationNumber') registrationNumber: string, @Body() dto: AllotBibDto) {
+    return this.runnersService.allotBib(registrationNumber, dto, {
+      email: auth.dbUser.email ?? 'admin',
+      role: auth.dbUser.role ?? Role.SUPER_ADMIN,
+    });
   }
 
   @Post(':registrationNumber/kit-collected')
   @Roles(Role.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark race kit as collected at the expo (staff only)' })
-  markKitCollected(@Param('registrationNumber') registrationNumber: string, @Body() dto: KitCollectedDto) {
-    return this.runnersService.markKitCollected(registrationNumber, dto);
+  markKitCollected(@CurrentUser() auth: AuthContext, @Param('registrationNumber') registrationNumber: string, @Body() dto: KitCollectedDto) {
+    return this.runnersService.markKitCollected(registrationNumber, dto, {
+      email: auth.dbUser.email ?? 'admin',
+      role: auth.dbUser.role ?? Role.SUPER_ADMIN,
+    });
   }
 
   @Delete(':registrationNumber/kit-collected')
   @Roles(Role.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Undo accidental race kit collection mark (staff only)' })
-  undoKitCollected(@Param('registrationNumber') registrationNumber: string) {
-    return this.runnersService.undoKitCollected(registrationNumber);
+  undoKitCollected(@CurrentUser() auth: AuthContext, @Param('registrationNumber') registrationNumber: string) {
+    return this.runnersService.undoKitCollected(registrationNumber, {
+      email: auth.dbUser.email ?? 'admin',
+      role: auth.dbUser.role ?? Role.SUPER_ADMIN,
+    });
   }
 
   @Put(':registrationNumber/result')

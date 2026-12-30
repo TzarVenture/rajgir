@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { LuCheck, LuX } from "react-icons/lu";
-import { adminReviewRunnerAppealAction } from "@/app/actions/adminOps";
+import { LuCheck, LuTrash2, LuX } from "react-icons/lu";
+import { adminDeleteRunnerAppealAction, adminReviewRunnerAppealAction } from "@/app/actions/adminOps";
 import type { ApiAdminRunnerAppeal, ApiRunnerRegistration } from "@/lib/api";
 import { Button, ChoiceChip } from "@/components/ui";
 import { AdminTable, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
@@ -110,7 +110,23 @@ function RunnerLateAppealsPanel({ appeals }: { appeals: ApiAdminRunnerAppeal[] }
                     </Button>
                   </div>
                 ) : (
-                  <span className="text-xs text-charcoal-400">Reviewed</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="tertiary"
+                    icon={LuTrash2}
+                    disabled={pending}
+                    className="text-red-700 hover:bg-red-50 hover:text-red-800"
+                    onClick={() =>
+                      confirmRun(
+                        `Delete this ${a.status.toLowerCase()} late-entry appeal from ${a.fullName || a.email} (${a.categoryDistance})? This permanently removes it from the database.`,
+                        () => adminDeleteRunnerAppealAction(a.id),
+                        `Deleted late-entry appeal from ${a.fullName || a.email}.`,
+                      )
+                    }
+                  >
+                    Delete
+                  </Button>
                 )}
               </td>
             </tr>
@@ -138,7 +154,7 @@ export function RunnersHub({
     <div className="space-y-5">
       <div className="flex flex-wrap gap-2" role="group" aria-label="Runner management sections">
         <ChoiceChip selected={tab === "registrations"} onClick={() => setTab("registrations")}>
-          Registrations &amp; Bibs ({total})
+          Registrations ({total})
         </ChoiceChip>
         <ChoiceChip selected={tab === "appeals"} onClick={() => setTab("appeals")}>
           Late-Entry Appeals ({waitingCount > 0 ? `${waitingCount} waiting` : appeals.length})

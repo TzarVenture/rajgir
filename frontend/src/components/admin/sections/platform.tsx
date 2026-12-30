@@ -1029,7 +1029,10 @@ export function SettingsSection({ settings }: { settings: ApiPlatformSetting[] }
 
   return (
     <div className="space-y-4">
-      <Notice tone="info">Runners see the event_name, expo_venue and expo_day settings on their pages. Other settings, including race_date, are stored for the team only and change nothing on the site.</Notice>
+      <Notice tone="info">
+        Runners see <code>event_name</code>, <code>expo_venue</code>, <code>expo_day</code>, and <code>bib_print_cutoff_date</code>. Before{" "}
+        <code>bib_print_cutoff_date</code> (YYYY-MM-DD), runners can edit their bib name and race category; after it, those edits are locked for printing.
+      </Notice>
       <Toolbar>
         <Button
           type="button"

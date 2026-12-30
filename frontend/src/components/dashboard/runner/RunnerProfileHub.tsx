@@ -46,10 +46,17 @@ export interface RunnerProfileData {
 export function RunnerProfileHub({
   initial,
   readOnly = false,
+  bibPrintCutoffDate = null,
+  cutoffPassed = false,
+  kitCollected = false,
 }: {
   initial: RunnerProfileData;
   readOnly?: boolean;
+  bibPrintCutoffDate?: string | null;
+  cutoffPassed?: boolean;
+  kitCollected?: boolean;
 }) {
+  const bibNameLocked = kitCollected || cutoffPassed;
   const router = useRouter();
 
   // Profile Edit State
@@ -399,7 +406,15 @@ export function RunnerProfileHub({
 
             <Field
               label="Name on Bib Pass"
-              hint="Printed on your bib"
+              hint={
+                kitCollected
+                  ? "Locked after race kit collection"
+                  : cutoffPassed
+                    ? `Locked after bib print cutoff (${bibPrintCutoffDate})`
+                    : bibPrintCutoffDate
+                      ? `Printed on your bib · editable until ${bibPrintCutoffDate}`
+                      : "Printed on your bib"
+              }
               error={fieldErrors.bibName}
               required
             >
@@ -407,7 +422,7 @@ export function RunnerProfileHub({
                 value={draft.bibName}
                 onChange={(e) => handleProfileChange("bibName", e.target.value.toUpperCase())}
                 maxLength={20}
-                disabled={profilePending}
+                disabled={profilePending || bibNameLocked}
                 required
               />
             </Field>

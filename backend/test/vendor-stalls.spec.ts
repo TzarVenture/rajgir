@@ -45,6 +45,7 @@ class FakeStallPrisma {
   vendors: Row[] = [];
   stalls: Row[] = [];
   orders: Row[] = [];
+  interests: Row[] = [];
   ledger: Row[] = [];
   products: Row[] = [];
   messages: Row[] = [];
@@ -188,6 +189,42 @@ class FakeStallPrisma {
       const o = this.orders.find((x) => x.id === where.id)!;
       Object.assign(o, data);
       return o;
+    },
+  };
+
+  expoStallInterest = {
+    findMany: async ({ where }: { where?: Row } = {}) =>
+      this.interests
+        .filter((i) => matches(where, i))
+        .map((i) => ({
+          ...i,
+          stall: this.stalls.find((s) => s.id === i.stallId) ?? null,
+          vendor: this.vendors.find((v) => v.id === i.vendorId) ?? null,
+        })),
+    findFirst: async ({ where }: { where?: Row } = {}) =>
+      this.interests
+        .filter((i) => matches(where, i))
+        .map((i) => ({
+          ...i,
+          stall: this.stalls.find((s) => s.id === i.stallId) ?? null,
+          vendor: this.vendors.find((v) => v.id === i.vendorId) ?? null,
+        }))[0] ?? null,
+    findUnique: async ({ where }: { where: Row }) => this.interests.find((i) => i.id === where.id) ?? null,
+    count: async ({ where }: { where?: Row } = {}) => this.interests.filter((i) => matches(where, i)).length,
+    create: async ({ data }: { data: Row }) => {
+      const row = { id: randomUUID(), status: 'INTERESTED', createdAt: this.stamp(), updatedAt: new Date(), ...data };
+      this.interests.push(row);
+      return row;
+    },
+    update: async ({ where, data }: { where: Row; data: Row }) => {
+      const row = this.interests.find((i) => i.id === where.id)!;
+      Object.assign(row, data, { updatedAt: this.stamp() });
+      return row;
+    },
+    updateMany: async ({ where, data }: { where: Row; data: Row }) => {
+      const hit = this.interests.filter((i) => matches(where, i));
+      hit.forEach((i) => Object.assign(i, data, { updatedAt: this.stamp() }));
+      return { count: hit.length };
     },
   };
 

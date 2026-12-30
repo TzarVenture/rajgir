@@ -1,4 +1,5 @@
 import React from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ApiRunnerRegistration } from "@/lib/api";
 import { loadRunnerDashboard } from "@/lib/dashboardData";
@@ -41,7 +42,8 @@ export default async function RunnerBibPage({ searchParams }: { searchParams?: P
   }
 
   const r: ApiRunnerRegistration = load.data;
-  const races = (r.registrations ?? [r]).map((e) => ({ registrationNumber: e.registrationNumber, label: e.distance }));
+  const allRegs = r.registrations ?? [r];
+  const races = allRegs.map((e) => ({ registrationNumber: e.registrationNumber, label: e.distance }));
   const category = runnerRaceDetails(r);
   const ops = category.ops;
   const fullName = `${r.firstName} ${r.lastName}`.trim();
@@ -68,10 +70,50 @@ export default async function RunnerBibPage({ searchParams }: { searchParams?: P
         actions={
           <>
             {races.length > 1 ? <RaceSwitcher races={races} active={r.registrationNumber} basePath="/dashboard/runner/bib" /> : null}
-            <PrintSectionButton targetId="bib-card-container" title={`Race Pass ${r.registrationNumber}`} label="Print Bib Pass" />
+            <PrintSectionButton targetId="bib-card-print-sheet" title={`Race Pass ${r.registrationNumber}`} label="Print Bib Pass" />
           </>
         }
       />
+
+      {allRegs.length > 1 ? (
+        <section aria-label="All your race bibs" className="rounded-card border border-charcoal-200 bg-white p-3 sm:p-4">
+          <p className="mb-2.5 text-xs font-bold uppercase tracking-wide text-charcoal-500">
+            Your registered races &amp; bibs ({allRegs.length})
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {allRegs.map((entry) => {
+              const active = entry.registrationNumber === r.registrationNumber;
+              return (
+                <Link
+                  key={entry.registrationNumber}
+                  href={`/dashboard/runner/bib?reg=${encodeURIComponent(entry.registrationNumber)}`}
+                  className={`flex items-center justify-between gap-3 rounded-btn border px-3 py-2.5 text-left transition ${
+                    active
+                      ? "border-brand-red bg-red-50/60 text-charcoal-900"
+                      : "border-charcoal-200 bg-charcoal-50/40 text-charcoal-700 hover:border-charcoal-400"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-charcoal-900">{entry.distance}</p>
+                    <p className="truncate font-mono text-[11px] text-charcoal-500">{entry.registrationNumber}</p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-xs font-bold ${
+                      entry.bibNumber
+                        ? active
+                          ? "bg-brand-red text-white"
+                          : "bg-charcoal-900 text-white"
+                        : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {entry.bibNumber ? `#${entry.bibNumber}` : "Pending"}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
       <div className="pt-bib-layout">
         <section aria-label="Your bib pass">
@@ -99,6 +141,22 @@ export default async function RunnerBibPage({ searchParams }: { searchParams?: P
               }}
             />
           </div>
+          {qr ? (
+            <div className="mt-4 flex items-center gap-4 rounded-card border border-charcoal-200 bg-white p-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={qr} alt={`Kit pickup QR code for ${r.registrationNumber}`} className="h-24 w-24 shrink-0 rounded-md border border-charcoal-100 bg-white p-1" />
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-charcoal-900">Expo kit-pickup QR code</p>
+                <p className="mt-0.5 text-xs text-charcoal-600">
+                  Show this QR code with your original photo ID at the bib counter.
+                </p>
+                <p className="mt-1 font-mono text-xs font-semibold text-charcoal-800">
+                  {r.registrationNumber}
+                  {r.bibNumber ? ` · Bib #${r.bibNumber}` : ""}
+                </p>
+              </div>
+            </div>
+          ) : null}
         </section>
 
         <div className="pt-stack" style={{ gap: 28 }}>

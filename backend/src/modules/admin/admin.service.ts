@@ -1,4 +1,5 @@
 import { EVENT_SETTING_DEFAULTS, eventSettingError } from '../../common/constants/event-settings';
+import { bibRangeKeyAliases, normalizeDistanceKey, resolveBibRange } from '../bibs/bib-ranges';
 import {
   BadRequestException,
   ConflictException,
@@ -424,6 +425,14 @@ export class AdminService {
       if (vendor) {
         refundsFlagged = (await releaseVendorStall(tx, vendor.id, { refundReason: 'Vendor account deleted — refund the stall fee.' })).refundsFlagged;
       }
+      // Void any active bibs owned by this runner before deleting the registration rows so history stays intact.
+      const userRegs = await tx.runnerRegistration.findMany({ where: { userId }, select: { id: true } });
+      if (userRegs.length > 0) {
+        await tx.bib.updateMany({
+          where: { registrationId: { in: userRegs.map((r) => r.id) }, status: { in: ['ASSIGNED', 'ISSUED'] } },
+          data: { status: 'VOID', voidedAt: new Date(), notes: `Runner account deleted by ${actor.email}` },
+        });
+      }
       await tx.runnerRegistration.deleteMany({ where: { userId } });
       await tx.runnerDraft.deleteMany({ where: { userId } });
       const vol = await tx.volunteer.findUnique({ where: { userId } });
@@ -811,6 +820,24 @@ export class AdminService {
       id,
     );
     return updated;
+  }
+
+  /** Deletes a late-entry appeal row from history (audit log entry retained). */
+  async deleteRunnerAppeal(id: string, actor: AdminActor) {
+    const appeal = await this.prisma.runnerLateAppeal.findUnique({
+      where: { id },
+      select: { id: true, fullName: true, email: true, status: true, category: { select: { distance: true } } },
+    });
+    if (!appeal) throw new NotFoundException('Late-entry appeal not found.');
+    await this.prisma.runnerLateAppeal.delete({ where: { id } });
+    await this.recordAuditLog(
+      actor,
+      'DELETE_RUNNER_APPEAL',
+      'RUNNER_APPEAL',
+      `Deleted ${appeal.status} late-entry appeal from ${appeal.fullName || appeal.email} (${appeal.category.distance})`,
+      id,
+    );
+    return { deleted: true, id };
   }
 
   /** Tells a sponsor what the organisers decided about one of their offers or giveaways (with the note, if any). */
@@ -1907,13 +1934,60 @@ export class AdminService {
   }
 
   async upsertSetting(dto: UpsertSettingDto, actor: AdminActor) {
-    const invalid = eventSettingError(dto.key, dto.value.trim());
+    const cleanKey = dto.key.trim();
+    const cleanValue = dto.value.trim();
+    const invalid = eventSettingError(cleanKey, cleanValue);
     if (invalid) throw new BadRequestException(invalid);
+
+    if (cleanKey.startsWith('bib_range_')) {
+      const targetDistance = cleanKey.slice('bib_range_'.length);
+      const targetNorm = normalizeDistanceKey(targetDistance);
+      const targetRange = resolveBibRange(targetDistance, cleanValue);
+
+      const [races, savedRanges] = await Promise.all([
+        this.prisma.eventCategoryConfig.findMany({ select: { distance: true } }),
+        this.prisma.platformSetting.findMany({ where: { key: { startsWith: 'bib_range_' } }, select: { key: true, value: true } }),
+      ]);
+      const matchesAnyRace =
+        races.length === 0 ||
+        races.some((r) => bibRangeKeyAliases(r.distance).some((alias) => alias.toUpperCase() === cleanKey.toUpperCase()));
+      if (!matchesAnyRace) {
+        throw new BadRequestException(
+          `Setting "${cleanKey}" does not match any race category. Use one of: ${races.map((r) => bibRangeKeyAliases(r.distance)[0]).join(', ')}.`,
+        );
+      }
+      const overrideMap = new Map(savedRanges.map((s) => [normalizeDistanceKey(s.key.slice('bib_range_'.length)), s.value]));
+
+      for (const r of races) {
+        const otherNorm = normalizeDistanceKey(r.distance);
+        if (otherNorm === targetNorm) continue;
+        const otherRange = resolveBibRange(r.distance, overrideMap.get(otherNorm));
+        const overlaps = targetRange.start <= otherRange.end && otherRange.start <= targetRange.end;
+        if (overlaps) {
+          throw new BadRequestException(
+            `${cleanKey} (${targetRange.start}–${targetRange.end}) overlaps with ${r.distance} (${otherRange.start}–${otherRange.end}).`,
+          );
+        }
+      }
+      for (const s of savedRanges) {
+        const otherDist = s.key.slice('bib_range_'.length);
+        const otherNorm = normalizeDistanceKey(otherDist);
+        if (otherNorm === targetNorm) continue;
+        const otherRange = resolveBibRange(otherDist, s.value);
+        const overlaps = targetRange.start <= otherRange.end && otherRange.start <= targetRange.end;
+        if (overlaps) {
+          throw new BadRequestException(
+            `${cleanKey} (${targetRange.start}–${targetRange.end}) overlaps with ${s.key} (${otherRange.start}–${otherRange.end}).`,
+          );
+        }
+      }
+    }
+
     const rec = await this.prisma.platformSetting.upsert({
-      where: { key: dto.key },
+      where: { key: cleanKey },
       create: {
-        key: dto.key,
-        value: dto.value.trim(),
+        key: cleanKey,
+        value: cleanValue,
         category: dto.category?.trim() || 'GENERAL',
         description: dto.description?.trim() || null,
       },

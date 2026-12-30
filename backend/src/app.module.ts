@@ -26,6 +26,7 @@ import { SponsorsModule } from './modules/sponsors/sponsors.module';
 import { FeedModule } from './modules/feed/feed.module';
 import { ConnectionsModule } from './modules/connections/connections.module';
 import { StatusesModule } from './modules/statuses/statuses.module';
+import { BibsModule } from './modules/bibs/bibs.module';
 
 @Module({
   imports: [
@@ -59,6 +60,7 @@ import { StatusesModule } from './modules/statuses/statuses.module';
     FeedModule,
     ConnectionsModule,
     StatusesModule,
+    BibsModule,
   ],
   // Rate limit -> authentication (unless @Public) -> roles, for every route.
   providers: [...GLOBAL_GUARDS],

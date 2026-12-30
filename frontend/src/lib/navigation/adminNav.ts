@@ -49,6 +49,7 @@ export const ADMIN_NAV: DashNavItem[] = [
   ]),
   ...group("Participants")([
     ["registrations", "Runners", "registration", "Registrations, edits, bibs, kit check-ins and late-entry appeals."],
+    ["bibs", "Bibs & RFID", "check", "Dedicated 4–6 digit numeric bib table, RFID tags, auto-allocation, exports and bulk CSV upload."],
     ["influencers", "Influencers", "camera", "Applications, social accounts, approval, referral links and their results."],
   ]),
   // One unified Volunteers link in the sidebar; People, Stations & Staffing, and Race-day Roster are tabs inside.

@@ -247,6 +247,13 @@ export async function adminReviewRunnerAppealAction(
   );
 }
 
+export async function adminDeleteRunnerAppealAction(id: string): Promise<ActionResult> {
+  return adminAction(
+    (ctx) => api.admin.deleteRunnerAppeal(id, ctx),
+    "Could not delete the late-entry appeal.",
+  );
+}
+
 export async function adminReviewSponsorOfferAction(
   id: string,
   decision: "approve" | "discuss" | "reject",

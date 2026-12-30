@@ -165,6 +165,12 @@ export class AdminController {
     return this.adminService.reviewRunnerAppeal(id, body.decision, body.hoursValid, body.note, actorOf(auth));
   }
 
+  @Delete('runner-appeals/:id')
+  @ApiOperation({ summary: 'Delete a runner late-entry appeal from history' })
+  deleteRunnerAppeal(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.adminService.deleteRunnerAppeal(id, actorOf(auth));
+  }
+
   @Get('sponsor-submissions')
   @ApiOperation({ summary: 'List all sponsor offers and giveaways for admin review' })
   listSponsorSubmissions() {
