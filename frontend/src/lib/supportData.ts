@@ -183,7 +183,7 @@ export const INFLUENCER_CATEGORIES = [
   { id: "all", label: "All Topics" },
   { id: "pass", label: "Media Pass & Access" },
   { id: "deliverables", label: "Deliverables & Clearance" },
-  { id: "promo", label: "Promo Codes & Tracking" },
+  { id: "promo", label: "Referral Links" },
   { id: "equipment", label: "Drones & Camera Gear" },
   { id: "interviews", label: "Interviews & Press Conf" },
 ] as const;
@@ -192,7 +192,7 @@ export const INFLUENCER_SUPPORT_TOPICS = [
   { id: "PRESS_PASS", label: "Media Pass & VIP Zone Clearance" },
   { id: "DRONE_EQUIPMENT", label: "Drone & Camera Equipment Clearance" },
   { id: "DELIVERABLES_CONTENT", label: "Campaign Deliverables & Clearance" },
-  { id: "PROMO_AFFILIATE", label: "Custom Creator Promo Code" },
+  { id: "PROMO_AFFILIATE", label: "Referral Links" },
   { id: "ATHLETE_INTERVIEWS", label: "Elite Runner / VIP Interview Request" },
   { id: "OTHER", label: "Other PR & Media Inquiry" },
 ] as const;
@@ -225,10 +225,10 @@ export const INFLUENCER_FAQS: SupportFaq[] = [
   {
     id: "inf-faq-promo-code",
     category: "promo",
-    categoryLabel: "Promo Codes & Tracking",
-    question: "How does my creator promo code work and how do I track usage?",
+    categoryLabel: "Referral Links",
+    question: "How do my referral links work and where do I see the results?",
     answer:
-      "Your exclusive code gives your followers 10% off registration fees across all timed categories. Live registration usage and referral milestones can be monitored directly in the 'Brand Kit & Promo Code' section of your creator dashboard.",
+      "After approval, open 'Referral links' in your dashboard and request access. Once the organisers switch it on, create a link for each place you share it. The same page shows clicks, visitors, signups and paid registrations for every link.",
   },
   {
     id: "inf-faq-mandatory-tags",
@@ -244,7 +244,7 @@ export const INFLUENCER_FAQS: SupportFaq[] = [
     categoryLabel: "Deliverables & Clearance",
     question: "How do I submit my published content links for campaign clearance?",
     answer:
-      "Navigate to the 'Campaign Deliverables' tab on your dashboard. Click 'Submit Post Link' next to the corresponding milestone (Course Preview, Unboxing, Race Day Story, or Recap) and paste your public video URL for immediate PR verification.",
+      "Send the public link to your post in a ticket on this page, with the topic 'Campaign Deliverables & Clearance'.",
   },
   {
     id: "inf-faq-athlete-interviews",

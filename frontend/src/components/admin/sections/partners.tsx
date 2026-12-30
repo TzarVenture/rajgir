@@ -14,8 +14,9 @@ import {
   adminReviewSponsorGiveawayAction,
   adminReviewSponsorOfferAction,
 } from "@/app/actions/adminOps";
-import type { ApiAdminApplications, ApiAdminRunnerAppeal, ApiAdminSponsorSubmissions, ApiQuotaAppeal, ApiVolunteer } from "@/lib/api";
-import type { AdminInfluencer } from "@/lib/admin/sectionData";
+import type { ApiAdminApplications, ApiAdminInfluencer, ApiAdminRunnerAppeal, ApiAdminSponsorSubmissions, ApiQuotaAppeal, ApiVolunteer } from "@/lib/api";
+import { accountSummary, mainAccount } from "@/lib/influencers";
+import { ReasonModal } from "@/components/admin/influencers/ReasonModal";
 import { Badge, Button, ChoiceChip } from "@/components/ui";
 import Link from "next/link";
 import { AdminTable, EmptyRow, Panel, PersonCell, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
@@ -236,6 +237,8 @@ interface UnifiedApprovalItem {
   typeLabel: string;
   title: string;
   subtitle: string;
+  /** Page with the full application. */
+  href?: string;
   contactName: string;
   contactMeta: string;
   submittedAt?: string | null;
@@ -261,12 +264,13 @@ export function ApprovalsSection({
   sponsorSubmissions?: ApiAdminSponsorSubmissions;
   applications: ApiAdminApplications;
   volunteers?: ApiVolunteer[];
-  influencers?: AdminInfluencer[];
+  influencers?: ApiAdminInfluencer[];
 }) {
   const { run, confirmRun, pending } = useAdminAction();
   const [tab, setTab] = useState<ApprovalTab>("all");
   const [statusFilter, setStatusFilter] = useState<ApprovalStatusFilter>("waiting");
   const [search, setSearch] = useState("");
+  const [rejecting, setRejecting] = useState<ApiAdminInfluencer | null>(null);
 
   const items = useMemo<UnifiedApprovalItem[]>(() => {
     const partnerItems: UnifiedApprovalItem[] = (["corporate", "school", "sponsor", "vendor", "tourism"] as PartnerType[]).flatMap((type) =>
@@ -349,20 +353,16 @@ export function ApprovalsSection({
         key: `influencer-${inf.id}`,
         category: "influencers",
         typeLabel: "Influencer",
-        title: inf.stageName ? `${inf.fullName} (${String(inf.stageName)})` : inf.fullName,
-        subtitle: `${inf.primaryPlatform} | ${inf.followerCount} followers`,
+        title: inf.stageName ? `${inf.fullName} (${inf.stageName})` : inf.fullName,
+        subtitle: accountSummary(mainAccount(inf.socialAccounts)),
+        href: `/admin/influencers/${inf.id}`,
         contactName: inf.fullName,
         contactMeta: inf.email,
-        submittedAt: typeof inf.createdAt === "string" ? inf.createdAt : undefined,
+        submittedAt: inf.submittedAt,
         status: st,
         isWaiting: st === "pending",
         onApprove: () => run(() => adminReviewInfluencerAction(inf.id, "approve"), `${inf.fullName} approved.`),
-        onReject: () =>
-          confirmRun(
-            `Reject ${inf.fullName}? Their account will be suspended.`,
-            () => adminReviewInfluencerAction(inf.id, "reject"),
-            `${inf.fullName} rejected.`,
-          ),
+        onReject: () => setRejecting(inf),
       };
     });
 
@@ -514,7 +514,15 @@ export function ApprovalsSection({
               <Badge tone="neutral">{item.typeLabel}</Badge>
             </td>
             <td className={td}>
-              <p className="font-semibold text-charcoal-900">{item.title}</p>
+              <p className="font-semibold text-charcoal-900">
+                {item.href ? (
+                  <Link href={item.href} className="hover:underline">
+                    {item.title}
+                  </Link>
+                ) : (
+                  item.title
+                )}
+              </p>
               {item.subtitle ? <p className="text-xs text-charcoal-500">{item.subtitle}</p> : null}
             </td>
             <td className={`${td} text-xs`}>
@@ -547,6 +555,18 @@ export function ApprovalsSection({
           </tr>
         ))}
       </AdminTable>
+
+      {rejecting ? (
+        <ReasonModal
+          title={`Reject ${rejecting.fullName}`}
+          submitLabel="Reject"
+          onClose={() => setRejecting(null)}
+          onSubmit={(reason) => {
+            setRejecting(null);
+            run(() => adminReviewInfluencerAction(rejecting.id, "reject", reason), `${rejecting.fullName} rejected.`);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -807,73 +827,6 @@ function TeamsDirectoryPanel({ teams }: { teams: NonNullable<ApiAdminApplication
             </td>
           </tr>
         ))}
-      </AdminTable>
-    </div>
-  );
-}
-
-/** Influencer applications. Rejecting also suspends the creator's account (backend rule). */
-export function InfluencersSection({ influencers }: { influencers: AdminInfluencer[] }) {
-  const { run, confirmRun, pending } = useAdminAction();
-  const [search, setSearch] = useState("");
-  const rows = influencers.filter((i) => matches(search, i.fullName, i.email, i.primaryPlatform, String(i.stageName ?? "")));
-
-  return (
-    <div className="space-y-3">
-      <Toolbar search={search} onSearch={setSearch} placeholder="Search creator, email, platform..." />
-      <AdminTable columns={["Creator", "Platform", "Followers", "Status", "Actions"]} isEmpty={rows.length === 0} empty="No influencer applications yet." caption="Influencers">
-        {rows.map((inf) => {
-          const status = inf.status ?? "pending";
-          return (
-            <tr key={inf.id}>
-              <td className={td}>
-                <PersonCell name={inf.fullName} src={inf.avatarUrl}>
-                  <p className="font-semibold text-charcoal-900">
-                    {inf.fullName}
-                    {inf.stageName ? <span className="font-normal text-charcoal-500"> ({String(inf.stageName)})</span> : null}
-                  </p>
-                  <p className="text-xs text-charcoal-500">{inf.email}</p>
-                </PersonCell>
-              </td>
-              <td className={`${td} text-xs`}>
-                {inf.primaryPlatform}
-                {inf.profileUrl ? (
-                  <>
-                    <br />
-                    <a href={String(inf.profileUrl)} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-brand-red hover:underline">
-                      Profile
-                    </a>
-                  </>
-                ) : null}
-              </td>
-              <td className={`${td} text-xs`}>{inf.followerCount}</td>
-              <td className={td}>
-                <StatusBadge status={status} />
-              </td>
-              <td className={td}>
-                {status === "pending" ? (
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="primary" icon={LuCheck} disabled={pending} onClick={() => run(() => adminReviewInfluencerAction(inf.id, "approve"), `${inf.fullName} approved.`)}>
-                      Approve
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      icon={LuX}
-                      disabled={pending}
-                      onClick={() =>
-                        confirmRun(`Reject ${inf.fullName}? Their account will be suspended.`, () => adminReviewInfluencerAction(inf.id, "reject"), `${inf.fullName} rejected.`)
-                      }
-                    >
-                      Reject
-                    </Button>
-                  </div>
-                ) : null}
-              </td>
-            </tr>
-          );
-        })}
       </AdminTable>
     </div>
   );

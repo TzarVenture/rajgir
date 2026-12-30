@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -6,6 +6,7 @@ import { Role } from '@prisma/client';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/guards/roles.guard';
 import { MAX_UPLOAD_BYTES } from '../content/content.util';
+import { ApprovedInfluencerGuard } from '../influencers/approved-influencer.guard';
 import { displayName } from '../users/users.service';
 import { CreateCommentDto, CreatePostDto, CursorQueryDto, FeedQueryDto, ReportPostDto, UpdatePostDto, UploadFeedMediaDto } from './dto/feed.dto';
 import { FeedMediaService } from './feed-media.service';
@@ -14,7 +15,7 @@ import { FeedService } from './feed.service';
 const perMinute = (limit: number) => ({ default: { limit, ttl: 60_000 } });
 const viewer = (auth: AuthContext) => ({ id: auth.dbUser.id, role: auth.dbUser.role });
 
-/** The member feed. Signed-in members only; publishing needs the influencer role. */
+/** The member feed. Signed-in members only; publishing needs an influencer profile approved by staff. */
 @ApiTags('Feed')
 @ApiBearerAuth()
 @Controller('feed')
@@ -32,6 +33,7 @@ export class FeedController {
 
   @Post()
   @Roles(Role.INFLUENCER)
+  @UseGuards(ApprovedInfluencerGuard)
   @Throttle(perMinute(10))
   @ApiOperation({ summary: 'Publish a post (influencers)' })
   create(@CurrentUser() auth: AuthContext, @Body() dto: CreatePostDto) {
@@ -40,6 +42,7 @@ export class FeedController {
 
   @Post('media')
   @Roles(Role.INFLUENCER)
+  @UseGuards(ApprovedInfluencerGuard)
   @Throttle(perMinute(30))
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Upload a photo or video for a post being written (influencers)' })

@@ -1016,6 +1016,145 @@ export interface ApiVolunteerTaskAssignee {
   note: string | null;
 }
 
+// ---------- Influencers and referral links ----------
+
+export type ApiSocialPlatform = "INSTAGRAM" | "YOUTUBE" | "FACEBOOK" | "X" | "STRAVA" | "WEBSITE";
+export type ApiInfluencerStatus = "pending" | "approved" | "rejected" | "suspended" | "removed";
+export type ApiReferralAccess = "none" | "requested" | "enabled" | "disabled";
+
+export interface ApiSocialAccount {
+  id: string;
+  platform: ApiSocialPlatform;
+  handle: string;
+  url: string;
+  displayName: string | null;
+  followers: number | null;
+  avgReach: number | null;
+  totalViews: number | null;
+  videoCount: number | null;
+  /** Where the follower number came from. */
+  source: "auto" | "influencer" | "admin";
+  isPrimary: boolean;
+  /** Set when staff opened the profile and confirmed it. */
+  checkedAt: string | null;
+  fetchedAt: string | null;
+  fetchError: string | null;
+  /** Staff only: other influencers with the same profile. */
+  alsoClaimedBy?: string[];
+}
+
+export interface ApiSocialAccountInput {
+  platform: ApiSocialPlatform;
+  /** Link or username. */
+  profile: string;
+  followers?: number | null;
+  avgReach?: number | null;
+  isPrimary?: boolean;
+}
+
+export interface ApiInfluencerProfileInput {
+  stageName: string;
+  city: string;
+  country: string;
+  bio: string;
+  languages: string;
+  targetNiche: string;
+  collaborationDeliverables: string;
+}
+
+interface ApiInfluencerBase {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  avatarUrl?: string | null;
+  stageName: string | null;
+  city: string | null;
+  country: string | null;
+  bio: string | null;
+  languages: string | null;
+  targetNiche: string;
+  collaborationDeliverables: string;
+  status: ApiInfluencerStatus | null;
+  /** Why staff rejected or suspended the profile. */
+  statusReason: string | null;
+  referralStatus: ApiReferralAccess;
+  referralNote: string | null;
+  submittedAt: string;
+  reviewedAt: string | null;
+  socialAccounts: ApiSocialAccount[];
+}
+
+export interface ApiInfluencerMe extends ApiInfluencerBase {
+  youtubeAuto: boolean;
+}
+
+export interface ApiReferralTotals {
+  clicks: number;
+  visitors: number;
+  signups: number;
+  paid: number;
+}
+
+export interface ApiReferralLink extends ApiReferralTotals {
+  id: string;
+  code: string;
+  label: string;
+  destination: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface ApiReferralOverview {
+  links: ApiReferralLink[];
+  totals: ApiReferralTotals;
+  /** The last 30 days, oldest first. */
+  daily: { date: string; clicks: number; signups: number }[];
+}
+
+export interface ApiMyReferrals extends ApiReferralOverview {
+  access: ApiReferralAccess;
+  maxLinks: number;
+}
+
+export interface ApiReferralLinkInput {
+  label: string;
+  code?: string;
+  destination?: string;
+}
+
+export interface ApiReferralLinkUpdate {
+  label?: string;
+  destination?: string;
+  isActive?: boolean;
+}
+
+export interface ApiAdminInfluencer extends ApiInfluencerBase {
+  adminNotes: string | null;
+  maxReferralLinks: number;
+  clicks: number;
+  signups: number;
+}
+
+export interface ApiAdminInfluencerDetail extends Omit<ApiAdminInfluencer, "clicks" | "signups"> {
+  referrals: ApiReferralOverview;
+  youtubeAuto: boolean;
+}
+
+export interface ApiReferralSignup {
+  userId: string;
+  name: string;
+  email: string;
+  role: string | null;
+  code: string;
+  label: string;
+  /** Confirmed race registrations. */
+  paid: number;
+  createdAt: string;
+}
+
+export type ApiInfluencerDecision = "approve" | "reject" | "suspend" | "restore";
+
 export interface ApiSession {
   accessToken: string;
   refreshToken: string;
@@ -1900,6 +2039,26 @@ export const api = {
 
     register: (payload: unknown, ctx: CallContext) =>
       post<{ success: boolean; id: string; fullName: string; status: string }>("influencers/register", payload, ctx),
+
+    options: () => publicGet<{ youtubeAuto: boolean }>("influencers/options"),
+    me: (ctx: CallContext) => get<ApiInfluencerMe>("influencers/me", ctx),
+    updateMe: (payload: ApiInfluencerProfileInput, ctx: CallContext) => send<ApiInfluencerMe>("PATCH", "influencers/me", payload, ctx),
+    resubmit: (ctx: CallContext) => post<ApiInfluencerMe>("influencers/me/resubmit", {}, ctx),
+    addAccount: (payload: ApiSocialAccountInput, ctx: CallContext) => post<ApiSocialAccount>("influencers/me/social-accounts", payload, ctx),
+    updateAccount: (id: string, payload: Partial<ApiSocialAccountInput>, ctx: CallContext) =>
+      send<ApiSocialAccount>("PATCH", `influencers/me/social-accounts/${id}`, payload, ctx),
+    removeAccount: (id: string, ctx: CallContext) => remove<{ deleted: boolean }>(`influencers/me/social-accounts/${id}`, ctx),
+    referrals: (ctx: CallContext) => get<ApiMyReferrals>("influencers/me/referrals", ctx),
+    requestReferrals: (note: string | undefined, ctx: CallContext) => post<ApiMyReferrals>("influencers/me/referral-request", { note }, ctx),
+    createLink: (payload: ApiReferralLinkInput, ctx: CallContext) => post<{ id: string; code: string }>("influencers/me/referral-links", payload, ctx),
+    updateLink: (id: string, payload: ApiReferralLinkUpdate, ctx: CallContext) =>
+      send<{ id: string }>("PATCH", `influencers/me/referral-links/${id}`, payload, ctx),
+  },
+
+  referrals: {
+    /** Someone opened /r/CODE. 404 when the link does not work (any more). */
+    click: (payload: { code: string; visitorId: string; userAgent?: string }, ctx: CallContext) =>
+      post<{ destination: string; counted: boolean }>("referrals/click", payload, ctx),
   },
 
   groups: {
@@ -2213,9 +2372,29 @@ export const api = {
     reviewVolunteerAppeal: (id: string, payload: { decision: "approve" | "reject"; note?: string }, ctx: CallContext) =>
       post(`admin/volunteer-appeals/${id}/review`, payload, ctx),
     influencers: (ctx: CallContext, limit = 200) =>
-      get<{ total: number; count: number; influencers: Array<Record<string, unknown> & { id: string; fullName: string; email: string; avatarUrl?: string | null; primaryPlatform: string; followerCount: string; status: string | null }> }>(`influencers?limit=${limit}`, ctx),
-    reviewInfluencer: (id: string, decision: "approve" | "reject", ctx: CallContext) =>
-      post(`admin/influencers/${id}/review`, { decision }, ctx),
+      get<{ total: number; count: number; influencers: ApiAdminInfluencer[] }>(`admin/influencers?limit=${limit}`, ctx),
+    influencer: (id: string, ctx: CallContext) => get<ApiAdminInfluencerDetail>(`admin/influencers/${id}`, ctx),
+    influencerSignups: (id: string, ctx: CallContext) => get<ApiReferralSignup[]>(`admin/influencers/${id}/signups`, ctx),
+    createInfluencer: (payload: { account: unknown; registration: unknown }, ctx: CallContext) => post<{ id: string }>("admin/influencers", payload, ctx),
+    updateInfluencer: (id: string, payload: Partial<ApiInfluencerProfileInput> & { adminNotes?: string }, ctx: CallContext) =>
+      send<{ success: boolean }>("PATCH", `admin/influencers/${id}`, payload, ctx),
+    deleteInfluencer: (id: string, ctx: CallContext) => remove<{ deleted: boolean }>(`admin/influencers/${id}`, ctx),
+    addInfluencerAccount: (id: string, payload: ApiSocialAccountInput, ctx: CallContext) =>
+      post<ApiSocialAccount>(`admin/influencers/${id}/social-accounts`, payload, ctx),
+    updateInfluencerAccount: (id: string, accountId: string, payload: Partial<ApiSocialAccountInput> & { checked?: boolean }, ctx: CallContext) =>
+      send<ApiSocialAccount>("PATCH", `admin/influencers/${id}/social-accounts/${accountId}`, payload, ctx),
+    deleteInfluencerAccount: (id: string, accountId: string, ctx: CallContext) =>
+      remove<{ deleted: boolean }>(`admin/influencers/${id}/social-accounts/${accountId}`, ctx),
+    refreshInfluencerAccount: (id: string, accountId: string, ctx: CallContext) =>
+      post<ApiSocialAccount>(`admin/influencers/${id}/social-accounts/${accountId}/refresh`, {}, ctx),
+    setReferralAccess: (id: string, payload: { enabled?: boolean; maxLinks?: number }, ctx: CallContext) =>
+      send<{ success: boolean }>("PATCH", `admin/influencers/${id}/referral-access`, payload, ctx),
+    createReferralLink: (id: string, payload: ApiReferralLinkInput, ctx: CallContext) =>
+      post<{ id: string; code: string }>(`admin/influencers/${id}/referral-links`, payload, ctx),
+    updateReferralLink: (linkId: string, payload: ApiReferralLinkUpdate, ctx: CallContext) =>
+      send<{ id: string }>("PATCH", `admin/influencers/referral-links/${linkId}`, payload, ctx),
+    reviewInfluencer: (id: string, decision: ApiInfluencerDecision, reason: string | undefined, ctx: CallContext) =>
+      post(`admin/influencers/${id}/review`, { decision, reason }, ctx),
     incidents: (ctx: CallContext) => get<Array<ApiIncident & { volunteer?: { assignedStation: string | null; user?: { firstName: string; lastName: string; phone: string | null } } }>>("incidents", ctx),
     updateIncident: (id: string, payload: { status: "OPEN" | "ACKNOWLEDGED" | "RESOLVED"; resolutionNote?: string; version?: string }, ctx: CallContext) =>
       send<ApiIncident>("PATCH", `incidents/${id}`, payload, ctx),

@@ -2,6 +2,7 @@ import React from "react";
 import { LuMapPin } from "react-icons/lu";
 import RegistrationPageShell from "@/components/registration/RegistrationPageShell";
 import { Badge } from "@/components/ui";
+import { api } from "@/lib/api";
 import { guardRegistration } from "@/lib/auth/registrationGate";
 import InfluencerRegisterForm from "./InfluencerRegisterForm";
 
@@ -13,6 +14,7 @@ export const metadata = {
 export default async function InfluencerRegisterPage() {
   const { user, notice } = await guardRegistration("INFLUENCER");
   if (notice) return notice;
+  const options = await api.influencers.options();
 
   return (
     <RegistrationPageShell
@@ -25,7 +27,7 @@ export default async function InfluencerRegisterPage() {
         </Badge>
       }
     >
-      <InfluencerRegisterForm user={user} />
+      <InfluencerRegisterForm user={user} youtubeAuto={options.data?.youtubeAuto ?? false} />
     </RegistrationPageShell>
   );
 }

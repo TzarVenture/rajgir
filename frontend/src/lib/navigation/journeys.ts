@@ -75,17 +75,16 @@ export const JOURNEYS: Record<AudienceId, Journey> = {
   },
   influencer: {
     audience: "influencer",
-    headline: "From application to performance report",
-    summary: "Apply as a creator, get your media pass and brand kit, deliver content and track performance.",
+    headline: "From application to results",
+    summary: "Apply as a creator, get approved, share your referral links and see how many people sign up.",
     steps: [
       s("Download media assets", "Logos, photos and brand guidelines.", "download", "/media/downloads", "planned", "account"),
       s("Create your account", "Sign up with email and verify it.", "key", "/signup", "live", "account"),
       s("Apply as a creator", "Share your channels, audience and ideas.", "registration", "/register/influencer", "live", "registered"),
-      s("Approval", "Organizers review the application.", "check", "/dashboard/influencer/application", "live", "approved"),
+      s("Approval", "Organizers review the application.", "check", "/dashboard/influencer/application", "live"),
       s("Media accreditation pass", "QR pass for expo and race-day media zones.", "pass", "/dashboard/influencer/pass", "live"),
-      s("Brand kit & promo code", "Assets and your referral code for followers.", "brand", "/dashboard/influencer/brand-kit", "live"),
-      s("Deliver campaign content", "Submit posts and reels against the deliverables list.", "deliverables", "/dashboard/influencer/deliverables", "live"),
-      s("Performance & payments", "Clicks, signups, reports and payouts.", "chart", "/dashboard/influencer/reports", "planned", undefined, "Phase 2"),
+      s("Share your referral links", "Create links and see clicks, signups and paid registrations.", "link", "/dashboard/influencer/referrals", "live"),
+      s("Post in the feed", "Share photos, videos and tips with marathon members.", "camera", "/feed", "live"),
     ],
   },
   team: {

@@ -4,6 +4,7 @@ import FeedView from "@/components/feed/FeedView";
 import SiteFooter from "@/components/layout/SiteFooter";
 import SiteHeader from "@/components/layout/SiteHeader";
 import { Avatar } from "@/components/profile/Avatar";
+import { Notice } from "@/components/ui";
 import StatusStrip from "@/components/status/StatusStrip";
 import { api, type ApiFeedFilter } from "@/lib/api";
 import { authContext, requireUser } from "@/lib/auth/session";
@@ -20,18 +21,22 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
   const user = await requireUser("/feed");
   const ctx = await authContext();
   const { tab } = await searchParams;
-  const canPost = user.role === "INFLUENCER";
-  const filter: ApiFeedFilter | undefined = tab === "saved" ? "saved" : tab === "mine" && canPost ? "mine" : undefined;
+  const isInfluencer = user.role === "INFLUENCER";
+  const filter: ApiFeedFilter | undefined = tab === "saved" ? "saved" : tab === "mine" && isInfluencer ? "mine" : undefined;
 
   const isRunner = user.role === "RUNNER";
   // The strip is an extra: when it cannot be loaded the feed is shown without it.
-  const [feed, statuses] = ctx ? await Promise.all([api.feed.list({ filter }, ctx), isRunner ? api.statuses.list(ctx) : null]) : [null, null];
+  const [feed, statuses, influencer] = ctx
+    ? await Promise.all([api.feed.list({ filter }, ctx), isRunner ? api.statuses.list(ctx) : null, isInfluencer ? api.influencers.me(ctx) : null])
+    : [null, null, null];
+  // Posting opens when the organisers approve the influencer (the API enforces it).
+  const canPost = influencer?.data?.status === "approved";
   const error = feed?.success ? null : feedError(feed ?? {}, FEED_ERRORS.feed);
 
   const tabs = [
     { href: "/feed", label: "All posts", active: !filter },
     { href: "/feed?tab=saved", label: "Saved", active: filter === "saved" },
-    ...(canPost ? [{ href: "/feed?tab=mine", label: "My posts", active: filter === "mine" }] : []),
+    ...(isInfluencer ? [{ href: "/feed?tab=mine", label: "My posts", active: filter === "mine" }] : []),
   ];
 
   return (
@@ -63,6 +68,14 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
 
             <div className="mx-auto w-full max-w-[600px]">
               {statuses?.success && statuses.data ? <StatusStrip me={{ name: user.name, avatarUrl: user.avatarUrl }} initial={statuses.data} /> : null}
+              {influencer?.data && !canPost ? (
+                <Notice tone="info" className="mb-4">
+                  You can post here once the organisers approve your influencer profile.{" "}
+                  <Link href="/dashboard/influencer" className="font-semibold underline">
+                    See your status
+                  </Link>
+                </Notice>
+              ) : null}
               {/* A new tab starts a new list. */}
               <FeedView
                 key={filter ?? "all"}

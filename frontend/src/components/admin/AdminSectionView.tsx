@@ -7,7 +7,8 @@ import { DashboardSection, ReportsSection } from "@/components/admin/sections/ov
 import { AnalyticsSection, RevenueSection } from "@/components/admin/sections/finance";
 import { RegistrationsSection } from "@/components/admin/sections/registrations";
 import { LiveRaceSection } from "@/components/admin/sections/operations";
-import { ApprovalsSection, InfluencersSection, PartnerSection } from "@/components/admin/sections/partners";
+import { InfluencersSection } from "@/components/admin/influencers/InfluencersSection";
+import { ApprovalsSection, PartnerSection } from "@/components/admin/sections/partners";
 import { ExpoStallsSection, StallPaymentsSection } from "@/components/admin/sections/vendors";
 import { VendorsHub } from "@/components/admin/vendors/VendorsHub";
 import { RunnersHub } from "@/components/admin/runners/RunnersHub";

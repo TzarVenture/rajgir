@@ -1,55 +1,22 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import {
-  LuGlobe,
   LuKey,
   LuLock,
-  LuMegaphone,
   LuShieldAlert,
   LuTrash2,
   LuTriangleAlert,
-  LuUserRound,
 } from "react-icons/lu";
 import {
   changeAccountPassword,
   deleteAccountAction,
   type PasswordChangeInput,
 } from "@/app/actions/dashboard";
-import { Badge, Button, Field, Modal, Notice, TextInput } from "@/components/ui";
-import { DetailList } from "@/components/dashboard/DashboardParts";
+import { Button, Field, Modal, Notice, TextInput } from "@/components/ui";
 
-export interface InfluencerProfileData {
-  fullName: string;
-  stageName: string | null;
-  email: string;
-  phone: string;
-  creatorId: string;
-  city: string | null;
-  country: string | null;
-  primaryPlatform: string;
-  profileUrl: string;
-  followerCount: string;
-  engagementRate: string | null;
-  targetNiche: string;
-  collaborationDeliverables: string;
-  submittedAt: string;
-  status: string | null;
-  promoCode: string;
-  mediaPassNumber: string;
-}
-
-export function InfluencerProfileHub({
-  initial,
-  readOnly = false,
-}: {
-  initial: InfluencerProfileData;
-  readOnly?: boolean;
-}) {
-  const router = useRouter();
-  const [profile] = useState<InfluencerProfileData>(initial);
-
+/** Password change and account deletion on the influencer's profile page. */
+export function InfluencerAccountSettings() {
   // Password Change State
   const [passwordDraft, setPasswordDraft] = useState<PasswordChangeInput>({
     currentPassword: "",
@@ -110,59 +77,6 @@ export function InfluencerProfileHub({
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      {/* ---------- Section 1: Creator & Channel Details ---------- */}
-      <div className="rounded-card border border-charcoal-200 bg-white p-5 sm:p-6 shadow-2xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-charcoal-100 pb-4">
-          <div>
-            <span className="text-xs font-semibold text-charcoal-500 uppercase tracking-wider">
-              Channel Information
-            </span>
-            <h2 className="font-barlow text-xl sm:text-2xl font-bold text-charcoal-900 flex items-center gap-2">
-              <LuMegaphone className="h-5 w-5 text-brand-red" aria-hidden />
-              <span>Creator Profile & Media Accreditation</span>
-            </h2>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-brand-red-light px-3 py-1 font-mono text-xs font-bold text-brand-red-dark">
-              Ref: {profile.creatorId}
-            </span>
-            <Badge tone="info">Pass: {profile.mediaPassNumber}</Badge>
-          </div>
-        </div>
-
-        <div className="mt-5">
-          <DetailList
-            rows={[
-              { label: "Legal Full Name", value: profile.fullName },
-              { label: "Handle / Stage Name", value: profile.stageName || "—" },
-              { label: "Registered Email", value: profile.email },
-              { label: "Contact Phone", value: profile.phone },
-              { label: "Primary Platform", value: profile.primaryPlatform },
-              {
-                label: "Profile / Channel URL",
-                value: (
-                  <a
-                    href={profile.profileUrl.startsWith("http") ? profile.profileUrl : `https://${profile.profileUrl}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-brand-red hover:underline font-mono text-xs break-all flex items-center gap-1"
-                  >
-                    <span>{profile.profileUrl}</span>
-                    <LuGlobe className="h-3 w-3 shrink-0" />
-                  </a>
-                ),
-              },
-              { label: "Follower Count", value: profile.followerCount },
-              { label: "Engagement Rate", value: profile.engagementRate || "—" },
-              { label: "Content Niche", value: profile.targetNiche },
-              { label: "City & Region", value: `${profile.city || "Patna"}, ${profile.country || "India"}` },
-              { label: "Assigned Promo Code", value: <span className="font-mono font-bold text-brand-red">{profile.promoCode}</span> },
-              { label: "Accreditation Status", value: profile.status ? profile.status.toUpperCase() : "PENDING" },
-            ]}
-          />
-        </div>
-      </div>
-
       {/* ---------- Section 2: Account Login & Password Management ---------- */}
       <div className="rounded-card border border-charcoal-200 bg-white p-5 sm:p-6 shadow-2xs">
         <div className="border-b border-charcoal-100 pb-4">
@@ -199,7 +113,7 @@ export function InfluencerProfileHub({
               value={passwordDraft.currentPassword}
               onChange={(e) => setPasswordDraft({ ...passwordDraft, currentPassword: e.target.value })}
               required
-              disabled={passwordPending || readOnly}
+              disabled={passwordPending}
             />
           </Field>
 
@@ -216,7 +130,7 @@ export function InfluencerProfileHub({
               value={passwordDraft.newPassword}
               onChange={(e) => setPasswordDraft({ ...passwordDraft, newPassword: e.target.value })}
               required
-              disabled={passwordPending || readOnly}
+              disabled={passwordPending}
             />
           </Field>
 
@@ -232,7 +146,7 @@ export function InfluencerProfileHub({
               value={passwordDraft.confirmPassword}
               onChange={(e) => setPasswordDraft({ ...passwordDraft, confirmPassword: e.target.value })}
               required
-              disabled={passwordPending || readOnly}
+              disabled={passwordPending}
             />
           </Field>
 
@@ -245,7 +159,6 @@ export function InfluencerProfileHub({
               loading={passwordPending}
               disabled={
                 passwordPending ||
-                readOnly ||
                 !passwordDraft.currentPassword ||
                 passwordDraft.newPassword.length < 8 ||
                 passwordDraft.newPassword !== passwordDraft.confirmPassword
@@ -266,7 +179,7 @@ export function InfluencerProfileHub({
               <span>Danger Zone: Withdraw & Delete Account</span>
             </h3>
             <p className="text-xs sm:text-sm text-charcoal-700 max-w-xl leading-relaxed">
-              Permanently delete your influencer profile, accreditation passes, and login credentials. This action is irreversible.
+              Permanently delete your influencer profile, social accounts, referral links and login. This cannot be undone.
             </p>
           </div>
 
@@ -281,7 +194,6 @@ export function InfluencerProfileHub({
               setDeleteError("");
               setDeleteConfirmOpen(true);
             }}
-            disabled={readOnly}
           >
             Delete Account
           </Button>
@@ -296,7 +208,7 @@ export function InfluencerProfileHub({
       >
         <form onSubmit={handleDeleteAccount} className="space-y-4">
           <p className="text-xs text-charcoal-600">
-            Deleting your account removes all creator records, media passes, and promo codes from our database.
+            Deleting your account removes your influencer profile, social accounts and referral links from our database.
           </p>
           <div className="rounded-btn border border-red-200 bg-red-50 p-3.5 text-xs text-red-800 space-y-1">
             <p className="font-semibold flex items-center gap-1.5">
@@ -304,7 +216,7 @@ export function InfluencerProfileHub({
               <span>Warning: This action cannot be undone.</span>
             </p>
             <p>
-              Your creator profile, active press credentials, and audience discount codes will be permanently deleted.
+              Your referral links stop working at once.
             </p>
           </div>
 

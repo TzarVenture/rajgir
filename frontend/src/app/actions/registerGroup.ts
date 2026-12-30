@@ -2,6 +2,7 @@
 
 import { api, type CallContext } from "@/lib/api";
 import { authContext, clearPendingRegistration, getPendingRegistration, saveSession } from "@/lib/auth/session";
+import { signupAccount } from "@/lib/auth/signupAccount";
 
 /**
  * Group and partner registrations. Thin calls to the NestJS API: the backend identifies the user from the
@@ -25,13 +26,7 @@ async function submit<T>(
 
   if (pending) {
     const res = await api.registrations.registerGroupWithAccount(type, {
-      account: {
-        firstName: pending.firstName,
-        lastName: pending.lastName,
-        email: pending.email,
-        mobile: pending.mobile,
-        password: pending.password,
-      },
+      account: await signupAccount(pending),
       registration: payload,
     });
     if (!res.success) {

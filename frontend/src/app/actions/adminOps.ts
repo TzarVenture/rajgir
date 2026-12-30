@@ -1,7 +1,15 @@
 "use server";
 
 import { revalidatePath, updateTag } from "next/cache";
-import { api, type CallContext } from "@/lib/api";
+import {
+  api,
+  type ApiInfluencerDecision,
+  type ApiInfluencerProfileInput,
+  type ApiReferralLinkInput,
+  type ApiReferralLinkUpdate,
+  type ApiSocialAccountInput,
+  type CallContext,
+} from "@/lib/api";
 import { authContext } from "@/lib/auth/session";
 import { CONTENT_CACHE_TAG } from "@/lib/api";
 import { RACE_CATEGORIES_TAG } from "@/lib/raceCategories.server";
@@ -75,8 +83,56 @@ export async function adminRejectVolunteerAction(id: string, note?: string, vers
   return adminAction((ctx) => api.admin.rejectVolunteer(id, ctx, reason, version), "Could not reject volunteer.");
 }
 
-export async function adminReviewInfluencerAction(id: string, decision: "approve" | "reject"): Promise<ActionResult> {
-  return adminAction((ctx) => api.admin.reviewInfluencer(id, decision, ctx), "Could not review influencer.");
+/** The influencer sees the reason; the API requires one to reject or suspend. */
+export async function adminReviewInfluencerAction(id: string, decision: ApiInfluencerDecision, reason?: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.reviewInfluencer(id, decision, reason?.trim() || undefined, ctx), "Could not review influencer.");
+}
+
+export async function adminCreateInfluencerAction(payload: {
+  account: { firstName: string; lastName: string; email: string; mobile: string; password: string };
+  registration: ApiInfluencerProfileInput & { socialAccounts: ApiSocialAccountInput[] };
+}): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.createInfluencer(payload, ctx), "Could not add the influencer.");
+}
+
+export async function adminUpdateInfluencerAction(id: string, payload: Partial<ApiInfluencerProfileInput> & { adminNotes?: string }): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.updateInfluencer(id, payload, ctx), "Could not save the influencer.");
+}
+
+export async function adminDeleteInfluencerAction(id: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.deleteInfluencer(id, ctx), "Could not remove the influencer.");
+}
+
+export async function adminAddInfluencerAccountAction(id: string, payload: ApiSocialAccountInput): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.addInfluencerAccount(id, payload, ctx), "Could not add the social account.");
+}
+
+export async function adminUpdateInfluencerAccountAction(
+  id: string,
+  accountId: string,
+  payload: Partial<ApiSocialAccountInput> & { checked?: boolean },
+): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.updateInfluencerAccount(id, accountId, payload, ctx), "Could not save the social account.");
+}
+
+export async function adminDeleteInfluencerAccountAction(id: string, accountId: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.deleteInfluencerAccount(id, accountId, ctx), "Could not remove the social account.");
+}
+
+export async function adminRefreshInfluencerAccountAction(id: string, accountId: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.refreshInfluencerAccount(id, accountId, ctx), "Could not fetch the numbers.");
+}
+
+export async function adminSetReferralAccessAction(id: string, payload: { enabled?: boolean; maxLinks?: number }): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.setReferralAccess(id, payload, ctx), "Could not change referral access.");
+}
+
+export async function adminCreateReferralLinkAction(id: string, payload: ApiReferralLinkInput): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.createReferralLink(id, payload, ctx), "Could not create the link.");
+}
+
+export async function adminUpdateReferralLinkAction(linkId: string, payload: ApiReferralLinkUpdate): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.updateReferralLink(linkId, payload, ctx), "Could not save the link.");
 }
 
 export async function adminUpdateIncidentAction(id: string, status: "OPEN" | "ACKNOWLEDGED" | "RESOLVED", resolutionNote?: string, version?: string): Promise<ActionResult> {

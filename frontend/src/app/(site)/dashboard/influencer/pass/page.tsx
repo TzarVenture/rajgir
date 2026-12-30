@@ -1,25 +1,16 @@
 import React from "react";
-import Link from "next/link";
 import {
-  LuBadgeCheck,
   LuCamera,
-  LuCheck,
-  LuCircleAlert,
-  LuCircleCheck,
-  LuCompass,
-  LuIdCard,
-  LuMapPin,
   LuRadio,
-  LuShieldAlert,
-  LuVideo,
 } from "react-icons/lu";
 import { getInfluencerDashboardContext } from "@/lib/influencerDashboard";
-import { RegistrationMissing } from "@/components/dashboard/ActionItems";
+import { ApplicationStatus } from "@/components/dashboard/influencer/ApplicationStatus";
+import { InfluencerLoadProblem } from "@/components/dashboard/influencer/InfluencerLoadProblem";
 import { Badge, Notice } from "@/components/ui";
-import { SectionCard } from "@/components/dashboard/DashboardParts";
+import { DashboardHeading, SectionCard } from "@/components/dashboard/DashboardParts";
 import { InfluencerSubpageHeader } from "@/components/dashboard/influencer/InfluencerSubpageHeader";
 import { MediaPassCard } from "@/components/dashboard/influencer/MediaPassCard";
-import { EVENT } from "@/lib/event";
+import { platformLabel } from "@/lib/influencers";
 
 export const metadata = {
   title: "Media Pass & VIP Press Accreditation | Rajgir Marathon 2027",
@@ -28,20 +19,17 @@ export const metadata = {
 export default async function InfluencerMediaPassPage() {
   const { load, data } = await getInfluencerDashboardContext("/dashboard/influencer/pass");
 
-  if (load.kind === "not-registered") {
-    return <RegistrationMissing roleLabel="Influencer / Content Creator" registerHref="/register/influencer" />;
-  }
+  if (!data) return <InfluencerLoadProblem load={load} />;
 
-  if (load.kind !== "ok" || !data) {
+  const { inf, status, approved, main, summary, creatorId, mediaPassNumber, badgeQr } = data;
+  if (!approved) {
     return (
-      <Notice tone="error" title="We could not load your media pass">
-        {load.kind === "error" ? load.message : "This account holds a different registration."} If this keeps happening, contact{" "}
-        {EVENT.contacts.helpEmail}.
-      </Notice>
+      <div className="space-y-6">
+        <DashboardHeading title="Media pass" subtitle="Your pass appears here once the organisers approve you." />
+        <ApplicationStatus status={status} reason={inf.statusReason} />
+      </div>
     );
   }
-
-  const { inf, approved, creatorId, promoCode, mediaPassNumber, badgeQr } = data;
 
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -49,12 +37,9 @@ export default async function InfluencerMediaPassPage() {
       <InfluencerSubpageHeader
         title="Official Media Pass & VIP Accreditation"
         description="Your verified press credential for race day filming zones, media lounge entry, elevated photo platforms, and athlete mixed zones."
-        creatorName={inf.fullName}
         stageName={inf.stageName}
-        primaryPlatform={inf.primaryPlatform}
-        followerCount={inf.followerCount}
-        approved={approved}
-        activeHref="/dashboard/influencer/pass"
+        summary={summary}
+        status={status}
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -68,7 +53,7 @@ export default async function InfluencerMediaPassPage() {
             <MediaPassCard
               creatorName={inf.fullName}
               stageName={inf.stageName}
-              platform={inf.primaryPlatform}
+              platform={platformLabel(main?.platform ?? "")}
               creatorId={creatorId}
               mediaPassNumber={mediaPassNumber}
               badgeQr={badgeQr}

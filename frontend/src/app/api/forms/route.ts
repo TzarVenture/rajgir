@@ -6,11 +6,11 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { formType, formData } = body;
 
-    if (!formType || (formType !== "volunteer" && formType !== "influencer")) {
+    if (!formType || formType !== "volunteer") {
       return NextResponse.json(
         {
           success: false,
-          error: "Invalid or missing formType. Must be 'volunteer' or 'influencer'.",
+          error: "Invalid or missing formType. Must be 'volunteer'.",
         },
         { status: 400 }
       );
@@ -63,35 +63,6 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
-    }
-
-    // Validation for Influencer / Ambassador Form
-    if (formType === "influencer") {
-      const requiredFields = [
-        "fullName",
-        "email",
-        "phone",
-        "country",
-        "primaryPlatform",
-        "profileUrl",
-        "followerCount",
-        "targetNiche",
-        "collaborationDeliverables",
-      ];
-
-      for (const field of requiredFields) {
-        if (!formData[field] || String(formData[field]).trim() === "") {
-          return NextResponse.json(
-            { success: false, error: `Missing required field: ${field}` },
-            { status: 400 }
-          );
-        }
-      }
-
-      // Security check: Strictly strip any running background fields if inadvertently passed
-      delete formData.runningExperience;
-      delete formData.pastMarathons;
-      delete formData.runningCategory;
     }
 
     // Save entry into local db.json

@@ -38,6 +38,10 @@ const EXPECTED_PUBLIC = [
   'POST /volunteers/register-with-account',
   'POST /influencers/register-with-account',
   'POST /registrations/:type/register-with-account',
+  // Only says whether YouTube numbers are fetched automatically (no data, no key).
+  'GET /influencers/options',
+  // Counts an opened influencer link (/r/CODE) and returns the page on this site it leads to.
+  'POST /referrals/click',
   // Published results, photos, videos, press releases and press kit for the public website (read-only;
   // the services return only PUBLISHED content and nothing internal).
   'GET /content/event',

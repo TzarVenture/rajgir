@@ -22,6 +22,7 @@ import {
   type ApiQuotaAppeal,
   type ApiAdminRunnerAppeal,
   type ApiRunnerRegistration,
+  type ApiAdminInfluencer,
   type ApiSupportTicket,
   type ApiVolunteer,
   type CallContext,
@@ -32,23 +33,13 @@ import {
  * admin page fetched all 17 admin endpoints), and a failed load is reported instead of silently
  * rendering as an empty table.
  */
-export type AdminInfluencer = Record<string, unknown> & {
-  id: string;
-  fullName: string;
-  email: string;
-  avatarUrl?: string | null;
-  primaryPlatform: string;
-  followerCount: string;
-  status: string | null;
-};
-
 export interface AdminSectionData {
   overview: ApiAdminOverview;
   runners: ApiRunnerRegistration[];
   /** Total registrations in the database (the list above is capped at ADMIN_LIST_LIMIT). */
   runnersTotal: number;
   volunteers: ApiVolunteer[];
-  influencers: AdminInfluencer[];
+  influencers: ApiAdminInfluencer[];
   incidents: ApiIncident[];
   appeals: ApiQuotaAppeal[];
   runnerAppeals: ApiAdminRunnerAppeal[];

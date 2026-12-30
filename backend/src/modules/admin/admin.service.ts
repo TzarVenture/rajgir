@@ -120,6 +120,9 @@ async function applyReviewToUser(
   });
 }
 
+/** Profile of an influencer whose details staff or the influencer still have to fill in. */
+const EMPTY_INFLUENCER = { primaryPlatform: '', profileUrl: '', followerCount: '', targetNiche: '', collaborationDeliverables: '', status: 'pending' };
+
 @Injectable()
 export class AdminService {
   private readonly logger = new Logger(AdminService.name);
@@ -247,7 +250,8 @@ export class AdminService {
     return users.map(({ avatarKey, ...user }) => ({ ...user, avatarUrl: publicFileUrl(avatarKey) }));
   }
 
-  async createUser(dto: CreateAdminUserDto, actor: AdminActor) {
+  /** An influencer also gets a profile: the given one, or an empty one waiting for review in the Influencers section. */
+  async createUser(dto: CreateAdminUserDto, actor: AdminActor, influencer?: Omit<Prisma.InfluencerUncheckedCreateInput, 'userId'>) {
     const firstName = cleanNamePart(dto.firstName);
     const lastName = cleanNamePart(dto.lastName);
     const email = normalizeEmail(dto.email);
@@ -309,6 +313,7 @@ export class AdminService {
             createdAt: true,
           },
         });
+        if (role === Role.INFLUENCER) await tx.influencer.create({ data: { ...(influencer ?? EMPTY_INFLUENCER), userId: user.id } });
 
         return user;
       });
@@ -376,6 +381,9 @@ export class AdminService {
             createdAt: true,
           },
         });
+        if (dto.role === Role.INFLUENCER) {
+          await tx.influencer.upsert({ where: { userId }, update: {}, create: { ...EMPTY_INFLUENCER, userId } });
+        }
         return user;
       });
 
@@ -478,31 +486,6 @@ export class AdminService {
     const verb = status === 'SUSPENDED' ? 'Suspended' : 'Reactivated';
     if (status === 'SUSPENDED') this.disconnectChat(userId);
     await this.recordAuditLog(actor, status === 'SUSPENDED' ? 'SUSPEND_USER' : 'REACTIVATE_USER', 'USER', `${verb} ${displayName(existing)} (${existing.email})`, userId);
-    return updated;
-  }
-
-  async reviewInfluencer(id: string, decision: Decision, actor: AdminActor) {
-    const existing = await this.prisma.influencer.findUnique({ where: { id }, include: { user: { select: IDENTITY_SELECT } } });
-    if (!existing) throw new NotFoundException('Influencer not found');
-    const status = decision === 'approve' ? 'approved' : 'rejected';
-    const userStatus = decision === 'approve' ? ('ACTIVE' as const) : ('SUSPENDED' as const);
-
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const rec = await tx.influencer.update({ where: { id }, data: { status } });
-      await applyReviewToUser(tx, existing.userId, userStatus, existing.status === 'rejected');
-      return rec;
-    });
-    await this.recordAuditLog(actor, decision === 'approve' ? 'APPROVE_INFLUENCER' : 'REJECT_INFLUENCER', 'INFLUENCER', `Influencer ${displayName(existing.user)} ${status}`, id);
-    await this.notifications?.notifyUser({
-      userId: existing.userId,
-      category: 'APPROVAL',
-      title: decision === 'approve' ? 'Influencer application approved' : 'Influencer application rejected',
-      message:
-        decision === 'approve'
-          ? 'Your creator/influencer application has been approved.'
-          : 'Your influencer application was not approved. Contact support if you need assistance.',
-      href: '/dashboard/influencer',
-    });
     return updated;
   }
 
@@ -2035,12 +2018,6 @@ export class AdminService {
   async deleteSupportTicket(id: string, actor: AdminActor) {
     const rec = await orNotFound('Support ticket', this.prisma.supportTicket.delete({ where: { id } }));
     await this.recordAuditLog(actor, 'DELETE_SUPPORT_TICKET', 'SUPPORT', `Deleted ticket ${rec.ticketNumber} (${rec.subject})`, id);
-    return { deleted: true };
-  }
-
-  async deleteInfluencer(id: string, actor: AdminActor) {
-    const rec = await orNotFound('Influencer', this.prisma.influencer.delete({ where: { id } }));
-    await this.recordAuditLog(actor, 'DELETE_INFLUENCER', 'INFLUENCER', `Deleted influencer record ${id}`, id);
     return { deleted: true };
   }
 }
