@@ -7,6 +7,7 @@ import {
   QuickActionsCard,
 } from "@/components/dashboard/overview/OverviewWidgets";
 import { Badge, Notice, StatCard } from "@/components/ui";
+import { orgStatusBadge } from "@/lib/groupStatusBadge";
 
 export const metadata = {
   title: "Corporate Delegation Dashboard | Rajgir Marathon 2027",
@@ -15,6 +16,7 @@ export const metadata = {
 export default async function CorporateOverviewPage() {
   const data = await requireGroupDashboard("CORPORATE_MANAGER");
   const p = data.profile;
+  const badge = orgStatusBadge(data.accountStatus, p.status);
 
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -22,7 +24,7 @@ export default async function CorporateOverviewPage() {
         eyebrow={
           <>
             <Badge tone="brand">Corporate Wellness Delegation</Badge>
-            <Badge tone="success">Active</Badge>
+            <Badge tone={badge.tone}>{badge.label}</Badge>
           </>
         }
         title={String(p.companyName ?? "Corporate Delegation")}

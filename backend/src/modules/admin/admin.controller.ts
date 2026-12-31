@@ -116,6 +116,34 @@ export class AdminController {
     return this.adminService.listQuotaAppeals();
   }
 
+  @Get('groups/:orgUserId/runners')
+  @ApiOperation({ summary: 'List all runners registered by a Team, School, or Corporate account' })
+  getGroupRunners(@Param('orgUserId', uuid) orgUserId: string) {
+    return this.adminService.getGroupRunners(orgUserId);
+  }
+
+  @Patch('groups/:orgUserId/quota')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Directly update max runner quota for a Team, School, or Corporate account (no appeal required)' })
+  updateGroupQuota(
+    @CurrentUser() auth: AuthContext,
+    @Param('orgUserId', uuid) orgUserId: string,
+    @Body() body: { maxRunnerQuota: number },
+  ) {
+    return this.adminService.updateGroupQuota(orgUserId, Number(body?.maxRunnerQuota), actorOf(auth));
+  }
+
+  @Patch('groups/:orgUserId/status')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Suspend or reactivate a Team, School, or Corporate account' })
+  updateGroupStatus(
+    @CurrentUser() auth: AuthContext,
+    @Param('orgUserId', uuid) orgUserId: string,
+    @Body() body: { status: 'ACTIVE' | 'SUSPENDED'; reason?: string },
+  ) {
+    return this.adminService.updateGroupStatus(orgUserId, body?.status, body?.reason, actorOf(auth));
+  }
+
   @Post('quota-appeals/:type/:id/review')
   @HttpCode(HttpStatus.OK)
   @ApiParam({ name: 'type', enum: APPEAL_TYPES })

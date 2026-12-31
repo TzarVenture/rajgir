@@ -23,6 +23,7 @@ import {
 import { stallMirror } from '../registrations/vendor-stalls.util';
 import { TourismPaymentsService } from './tourism-payments.service';
 import { SponsorPaymentsService } from './sponsor-payments.service';
+import { GroupPaymentsService } from './group-payments.service';
 
 /** What the browser needs to open Razorpay Checkout. */
 export interface RunnerOrderResponse {
@@ -80,6 +81,7 @@ export class PaymentsService {
     private readonly notifications: NotificationsService,
     @Optional() private readonly tourism?: TourismPaymentsService,
     @Optional() private readonly sponsor?: SponsorPaymentsService,
+    @Optional() private readonly group?: GroupPaymentsService,
     @Optional() private readonly chatGateway?: ChatGateway,
     @Optional() private readonly bibs?: BibsService,
   ) {}
@@ -366,7 +368,13 @@ export class PaymentsService {
                 await this.sponsor.markPaid(orderId, paymentId, payment?.method ?? null);
               } catch (sponsorErr) {
                 if (!(sponsorErr instanceof NotFoundException)) throw sponsorErr;
-                this.logger.warn(`Webhook ${type} for unknown order ${orderId}; ignored.`);
+                try {
+                  if (!this.group) throw new NotFoundException();
+                  await this.group.markPaid(orderId, paymentId, payment?.method ?? null);
+                } catch (groupErr) {
+                  if (!(groupErr instanceof NotFoundException)) throw groupErr;
+                  this.logger.warn(`Webhook ${type} for unknown order ${orderId}; ignored.`);
+                }
               }
             }
           }
@@ -379,6 +387,10 @@ export class PaymentsService {
         await this.prisma.paymentOrder.updateMany({
           where: { providerOrderId: orderId, status: 'CREATED' },
           data: { failureReason },
+        });
+        await this.prisma.groupPaymentOrder.updateMany({
+          where: { providerOrderId: orderId, status: 'CREATED' },
+          data: { status: 'FAILED', failureReason },
         });
         await this.tourism?.markFailed(orderId, failureReason);
         await this.sponsor?.markFailed(orderId, failureReason);

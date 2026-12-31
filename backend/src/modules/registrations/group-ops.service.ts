@@ -152,13 +152,31 @@ export class GroupOpsService {
         passwordChangedAt: true,
         registrationSource: true,
         createdAt: true,
+        runnerDraft: {
+          select: {
+            id: true,
+            dateOfBirth: true,
+            gender: true,
+            bibName: true,
+            bloodGroup: true,
+            tshirtSize: true,
+            emergencyName: true,
+            emergencyRelation: true,
+            emergencyPhone: true,
+            medicalNotes: true,
+            city: true,
+            state: true,
+            pincode: true,
+            createdAt: true,
+          },
+        },
         runnerRegistrations: {
           take: 1,
           orderBy: { createdAt: 'desc' },
           select: {
             id: true,
             registrationNumber: true,
-            raceCategory: { select: { distance: true, title: true } },
+            raceCategory: { select: { distance: true, title: true, fee: true } },
             dateOfBirth: true,
             ageOnRaceDay: true,
             gender: true,
@@ -176,6 +194,7 @@ export class GroupOpsService {
             estimatedFinishTime: true,
             kitCollectedAt: true,
             paymentStatus: true,
+            netAmount: true,
             qrCodeToken: true,
             createdAt: true,
           },
@@ -184,18 +203,56 @@ export class GroupOpsService {
     });
 
     const runners = managedUsers
-      .filter((u) => u.runnerRegistrations.length > 0)
+      .filter((u) => u.runnerRegistrations.length > 0 || Boolean(u.runnerDraft))
       .map((u) => {
-        const { raceCategory, ...regRest } = u.runnerRegistrations[0];
+        if (u.runnerRegistrations.length > 0) {
+          const { raceCategory, ...regRest } = u.runnerRegistrations[0];
+          const paid = regRest.paymentStatus === 'CONFIRMED';
+          return {
+            userId: u.id,
+            ...identityOf(u),
+            initialTempPassword: u.passwordChangedAt ? null : u.initialTempPassword,
+            passwordChangedAt: u.passwordChangedAt,
+            registrationSource: u.registrationSource,
+            entryStatus: paid ? ('PAID' as const) : ('PAYMENT_PENDING' as const),
+            ...regRest,
+            distance: raceCategory.distance,
+            raceTitle: raceCategory.title,
+            netAmount: regRest.netAmount || raceCategory.fee || 0,
+          };
+        }
+        const d = u.runnerDraft!;
         return {
           userId: u.id,
+          id: d.id,
           ...identityOf(u),
           initialTempPassword: u.passwordChangedAt ? null : u.initialTempPassword,
           passwordChangedAt: u.passwordChangedAt,
           registrationSource: u.registrationSource,
-          ...regRest,
-          distance: raceCategory.distance,
-          raceTitle: raceCategory.title,
+          entryStatus: 'NOT_ENTERED' as const,
+          registrationNumber: '',
+          distance: '',
+          raceTitle: '',
+          dateOfBirth: d.dateOfBirth,
+          ageOnRaceDay: ageOnRaceDay(d.dateOfBirth),
+          gender: d.gender,
+          bibName: d.bibName,
+          bibNumber: null,
+          bloodGroup: d.bloodGroup,
+          tshirtSize: d.tshirtSize,
+          emergencyName: d.emergencyName,
+          emergencyRelation: d.emergencyRelation,
+          emergencyPhone: d.emergencyPhone,
+          medicalNotes: d.medicalNotes,
+          city: d.city,
+          state: d.state,
+          pincode: d.pincode,
+          estimatedFinishTime: null,
+          kitCollectedAt: null,
+          paymentStatus: null,
+          netAmount: 0,
+          qrCodeToken: null,
+          createdAt: d.createdAt,
         };
       });
 
@@ -204,6 +261,7 @@ export class GroupOpsService {
 
     return {
       role: ctx.role,
+      accountStatus: ctx.user.status,
       identity: identityOf(ctx.user),
       profile: ctx.profile,
       quota: {
@@ -240,78 +298,98 @@ export class GroupOpsService {
       });
     }
 
+    const isBulk = inputs.length > 1;
+    const rowErrors: Array<{ row: number; email: string; reason: string }> = [];
     const seenEmails = new Set<string>();
     const seenPhones = new Set<string>();
-    // Categories taking entries now: active and inside their registration window.
-    const activeCategories = (
-      await this.prisma.eventCategoryConfig.findMany({
-        where: { isActive: true },
-        orderBy: { fee: 'desc' },
-      })
-    ).filter((c) => registrationState(c) === 'OPEN');
-    const availableLabels = activeCategories.map((c) => c.distance).join(', ') || 'none';
 
-    const prepared = inputs.map((dto, index) => {
+    const prepared: Array<{
+      rowNum: number;
+      firstName: string;
+      lastName: string;
+      email: string;
+      phone: string;
+      password: string;
+      dob: Date;
+      age: number;
+      gender: string;
+      bloodGroup: string;
+      tshirtSize: string;
+      bibName: string;
+      emergencyName: string;
+      emergencyRelation: string;
+      emergencyPhone: string;
+      medicalNotes: string | null;
+      city: string;
+      state: string;
+      pincode: string;
+    }> = [];
+
+    for (let index = 0; index < inputs.length; index++) {
+      const dto = inputs[index];
       const rowNum = index + 1;
       const firstName = cleanNamePart(dto.firstName);
       const lastName = cleanNamePart(dto.lastName);
-      if (!firstName || !lastName) {
-        throw new BadRequestException(`Row ${rowNum}: First name and last name are required.`);
-      }
+      const rawEmail = String(dto.email ?? '').trim();
+      const fail = (reason: string) => {
+        if (!isBulk) throw new BadRequestException(reason);
+        rowErrors.push({ row: rowNum, email: rawEmail || '—', reason });
+      };
 
-      const cat = activeCategories.find((c) => c.distance.toLowerCase() === dto.categoryDistance.trim().toLowerCase());
-      if (!cat) {
-        throw new BadRequestException(`Row ${rowNum}: Invalid or inactive race category "${dto.categoryDistance}". Available: ${availableLabels}.`);
+      if (!firstName || !lastName) {
+        fail(`Row ${rowNum}: First name and last name are required.`);
+        continue;
       }
-      const quote = quoteCategory({ distance: cat.distance, title: cat.title, fee: cat.fee, minAge: cat.minAge }, [], undefined);
 
       const dob = new Date(dto.dateOfBirth);
       if (isNaN(dob.getTime())) {
-        throw new BadRequestException(`Row ${rowNum} (${firstName} ${lastName}): Invalid date of birth "${dto.dateOfBirth}". Use YYYY-MM-DD.`);
+        fail(`Row ${rowNum} (${firstName} ${lastName}): Invalid date of birth "${dto.dateOfBirth}". Use YYYY-MM-DD.`);
+        continue;
       }
 
       const age = ageOnRaceDay(dob);
-      if (age < quote.category.minAge) {
-        throw new BadRequestException(
-          `Row ${rowNum} (${firstName} ${lastName}): Must be at least ${quote.category.minAge} years old on race day for ${quote.category.distance}.`,
-        );
-      }
 
       const email = normalizeEmail(dto.email ?? '');
       if (!email) {
-        throw new BadRequestException(`Row ${rowNum} (${firstName} ${lastName}): Email is required for runner login.`);
+        fail(`Row ${rowNum} (${firstName} ${lastName}): Email is required for runner login.`);
+        continue;
       }
       if (seenEmails.has(email)) {
-        throw new BadRequestException(`Row ${rowNum}: Duplicate email "${email}" in upload.`);
+        fail(`Row ${rowNum}: Duplicate email "${email}" in upload.`);
+        continue;
       }
-      seenEmails.add(email);
 
       const phone = normalizeMobile(dto.phone ?? '');
       if (!phone) {
-        throw new BadRequestException(`Row ${rowNum} (${firstName} ${lastName}): Valid 10-digit mobile is required.`);
+        fail(`Row ${rowNum} (${firstName} ${lastName}): Valid 10-digit mobile is required.`);
+        continue;
       }
       if (seenPhones.has(phone)) {
-        throw new BadRequestException(`Row ${rowNum}: Duplicate mobile "${phone}" in upload.`);
+        fail(`Row ${rowNum}: Duplicate mobile "${phone}" in upload.`);
+        continue;
       }
-      seenPhones.add(phone);
 
       const password = dto.password?.trim() ?? '';
       if (password.length < 8) {
-        throw new BadRequestException(`Row ${rowNum} (${firstName} ${lastName}): Password must be at least 8 characters.`);
+        fail(`Row ${rowNum} (${firstName} ${lastName}): Password must be at least 8 characters.`);
+        continue;
       }
 
       const emergencyPhone = normalizeMobile(dto.emergencyPhone);
       if (!emergencyPhone) {
-        throw new BadRequestException(`Row ${rowNum} (${firstName} ${lastName}): Emergency phone must be 10 digits.`);
+        fail(`Row ${rowNum} (${firstName} ${lastName}): Emergency phone must be 10 digits.`);
+        continue;
       }
 
-      return {
+      seenEmails.add(email);
+      seenPhones.add(phone);
+      prepared.push({
+        rowNum,
         firstName,
         lastName,
         email,
         phone,
         password,
-        quote,
         dob,
         age,
         gender: dto.gender.trim(),
@@ -325,57 +403,93 @@ export class GroupOpsService {
         city: dto.city?.trim() || ctx.city || 'Rajgir',
         state: dto.state?.trim() || 'Bihar',
         pincode: dto.pincode?.trim() || '803116',
-        estimatedFinishTime: cat.isTimed ? dto.estimatedFinishTime?.trim() || null : null,
-        categoryId: cat.id,
-      };
-    });
-
-    // Check existing email/phone collisions in DB before creating auth users
-    const existingEmail = await this.prisma.user.findFirst({
-      where: { email: { in: Array.from(seenEmails) } },
-      select: { email: true },
-    });
-    if (existingEmail) {
-      throw new ConflictException(`Email "${existingEmail.email}" is already registered on the platform.`);
-    }
-    const existingPhone = await this.prisma.user.findFirst({
-      where: { phone: { in: Array.from(seenPhones) } },
-      select: { phone: true },
-    });
-    if (existingPhone) {
-      throw new ConflictException(`Mobile "${existingPhone.phone}" is already linked to an existing account.`);
+      });
     }
 
-    // Create Supabase Auth users via standard signUp (same as regular runner registration; works with anon/publishable key)
+    // Check existing email/phone collisions in DB before creating auth users.
+    const [takenEmailRows, takenPhoneRows] = await Promise.all([
+      prepared.length > 0
+        ? this.prisma.user.findMany({ where: { email: { in: prepared.map((p) => p.email) } }, select: { email: true } })
+        : Promise.resolve([]),
+      prepared.length > 0
+        ? this.prisma.user.findMany({ where: { phone: { in: prepared.map((p) => p.phone) } }, select: { phone: true } })
+        : Promise.resolve([]),
+    ]);
+    const takenEmails = new Set(takenEmailRows.map((u) => u.email.toLowerCase()));
+    const takenPhones = new Set(takenPhoneRows.map((u) => u.phone ?? ''));
+
+    const validPrepared = prepared.filter((item) => {
+      if (takenEmails.has(item.email)) {
+        const msg = `Email "${item.email}" is already registered on the platform.`;
+        if (!isBulk) throw new ConflictException(msg);
+        rowErrors.push({ row: item.rowNum, email: item.email, reason: msg });
+        return false;
+      }
+      if (takenPhones.has(item.phone)) {
+        const msg = `Mobile "${item.phone}" is already linked to an existing account.`;
+        if (!isBulk) throw new ConflictException(msg);
+        rowErrors.push({ row: item.rowNum, email: item.email, reason: msg });
+        return false;
+      }
+      return true;
+    });
+
+    if (validPrepared.length === 0) {
+      if (!isBulk) {
+        throw new BadRequestException(rowErrors[0]?.reason ?? 'No valid rows to import.');
+      }
+      return { success: true, count: 0, runners: [], skipped: rowErrors.length, errors: rowErrors };
+    }
+
+    // Create Supabase Auth users via the Admin API (bypasses public signUp/SMTP rate limits and
+    // marks emails confirmed immediately so managed runners can log in with their temporary password).
     const createdAuthIds: string[] = [];
     const authIdByEmail = new Map<string, string>();
+    const authSucceeded: typeof validPrepared = [];
     try {
-      for (let i = 0; i < prepared.length; i += 5) {
-        const chunk = prepared.slice(i, i + 5);
+      for (let i = 0; i < validPrepared.length; i += 5) {
+        const chunk = validPrepared.slice(i, i + 5);
         await Promise.all(
           chunk.map(async (item) => {
-            const { data, error } = await this.supabase.anon.auth.signUp({
+            const { data, error } = await this.supabase.admin.auth.admin.createUser({
               email: item.email,
               password: item.password,
-              options: {
-                data: {
-                  first_name: item.firstName,
-                  last_name: item.lastName,
-                  full_name: `${item.firstName} ${item.lastName}`,
-                  phone: item.phone,
-                },
+              email_confirm: true,
+              user_metadata: {
+                first_name: item.firstName,
+                last_name: item.lastName,
+                full_name: `${item.firstName} ${item.lastName}`,
+                phone: item.phone,
               },
             });
             if (error) {
-              throw new BadRequestException(`${item.email}: ${error.message}`);
+              const msg = error.message ?? 'Could not create auth account.';
+              const friendly = /already (registered|exists|been registered)/i.test(msg)
+                ? `An account with email "${item.email}" already exists.`
+                : `${item.email}: ${msg}`;
+              if (!isBulk) {
+                throw /already (registered|exists|been registered)/i.test(msg)
+                  ? new ConflictException(friendly)
+                  : new BadRequestException(friendly);
+              }
+              rowErrors.push({ row: item.rowNum, email: item.email, reason: friendly });
+              return;
             }
-            if (!data.user || data.user.identities?.length === 0) {
-              throw new ConflictException(`An account with email "${item.email}" already exists.`);
+            if (!data.user) {
+              const friendly = `${item.email}: Could not create auth account.`;
+              if (!isBulk) throw new BadRequestException(friendly);
+              rowErrors.push({ row: item.rowNum, email: item.email, reason: friendly });
+              return;
             }
             createdAuthIds.push(data.user.id);
             authIdByEmail.set(item.email, data.user.id);
+            authSucceeded.push(item);
           }),
         );
+      }
+
+      if (authSucceeded.length === 0) {
+        return { success: true, count: 0, runners: [], skipped: rowErrors.length, errors: rowErrors };
       }
 
       const created = await this.prisma.$transaction(async (tx) => {
@@ -383,7 +497,7 @@ export class GroupOpsService {
         // same time queue here, so together they can never go past the quota.
         await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
         const usedNow = await tx.user.count({ where: { registeredByUserId: userId, role: Role.RUNNER } });
-        if (usedNow + prepared.length > maxQuota) {
+        if (usedNow + authSucceeded.length > maxQuota) {
           throw new ForbiddenException({
             code: 'QUOTA_EXCEEDED',
             message: `Quota limit reached (${usedNow}/${maxQuota} runners). Submit an appeal to Admin to add more than ${maxQuota} runners.`,
@@ -392,14 +506,8 @@ export class GroupOpsService {
           });
         }
 
-        // Capacity per race category, checked under a row lock (admin-set capacity in race_categories).
-        const addingPerCategory = new Map<string, number>();
-        for (const item of prepared) addingPerCategory.set(item.categoryId, (addingPerCategory.get(item.categoryId) ?? 0) + 1);
-        for (const [categoryId, adding] of addingPerCategory) await reserveCategoryPlaces(tx, categoryId, adding);
-
         const results = [];
-        const usedNumbers = new Set<string>();
-        for (const item of prepared) {
+        for (const item of authSucceeded) {
           const runnerUser = await tx.user.create({
             data: {
               firstName: item.firstName,
@@ -416,14 +524,12 @@ export class GroupOpsService {
             },
           });
 
-          const reg = await tx.runnerRegistration.create({
+          // Managed runners start as RunnerDraft (same state as self-registered "Skip for now").
+          // Race category & payment are handled by the organiser in Races & Payments.
+          const draft = await tx.runnerDraft.create({
             data: {
               userId: runnerUser.id,
-              registrationNumber: await this.freeRegNumber(tx, item.quote.category.distance, usedNumbers),
-              raceCategoryId: item.categoryId,
-              baseFee: item.quote.category.fee,
               dateOfBirth: item.dob,
-              ageOnRaceDay: item.age,
               gender: item.gender,
               bibName: item.bibName,
               bloodGroup: item.bloodGroup,
@@ -437,49 +543,55 @@ export class GroupOpsService {
               pincode: item.pincode,
               country: 'India',
               runningClub: ctx.orgName,
-              estimatedFinishTime: item.estimatedFinishTime,
-              selectedAddons: [],
-              grossAmount: item.quote.category.fee,
-              discountAmount: 0,
-              netAmount: item.quote.category.fee,
               waiverAgreed: true,
-              paymentStatus: 'CONFIRMED',
             },
           });
           results.push({
             userId: runnerUser.id,
+            id: draft.id,
             ...identityOf(runnerUser),
             initialTempPassword: runnerUser.initialTempPassword,
             passwordChangedAt: runnerUser.passwordChangedAt,
             registrationSource: runnerUser.registrationSource,
-            ...reg,
-            distance: item.quote.category.distance,
-            raceTitle: item.quote.category.title,
+            entryStatus: 'NOT_ENTERED' as const,
+            registrationNumber: '',
+            distance: '',
+            raceTitle: '',
+            dateOfBirth: draft.dateOfBirth,
+            ageOnRaceDay: item.age,
+            gender: draft.gender,
+            bibName: draft.bibName,
+            bibNumber: null,
+            bloodGroup: draft.bloodGroup,
+            tshirtSize: draft.tshirtSize,
+            emergencyName: draft.emergencyName,
+            emergencyRelation: draft.emergencyRelation,
+            emergencyPhone: draft.emergencyPhone,
+            medicalNotes: draft.medicalNotes,
+            city: draft.city,
+            state: draft.state,
+            pincode: draft.pincode,
+            estimatedFinishTime: null,
+            kitCollectedAt: null,
+            paymentStatus: null,
+            netAmount: 0,
+            qrCodeToken: null,
+            createdAt: draft.createdAt,
           });
         }
         return results;
       });
 
-      // Best-effort after commit: a bib error or full range must never block group registration.
-      if (this.bibs) {
-        for (const row of created) {
-          try {
-            const bib = await this.prisma.$transaction((tx) =>
-              this.bibs!.autoAssignForRegistration(tx, row.id, { note: 'Auto-assigned on group runner registration' }),
-            );
-            if (bib?.bibNumber) row.bibNumber = bib.bibNumber;
-          } catch (bibErr) {
-            this.logger.error(
-              `Bib auto-allocation failed for group runner ${row.registrationNumber}: ${(bibErr as Error).message}`,
-            );
-          }
-        }
-      }
-
       this.logger.log(`${ctx.role} (${userId}) registered ${created.length} managed runner(s)`);
       // Organisers own several communities, so new runners are not added to any automatically: the organiser
       // picks them from the roster picker on the community page.
-      return { success: true, count: created.length, runners: created };
+      return {
+        success: true,
+        count: created.length,
+        runners: created,
+        skipped: rowErrors.length,
+        errors: rowErrors,
+      };
     } catch (err) {
       // Roll back any Supabase Auth accounts created before the error
       await Promise.all(
@@ -494,10 +606,95 @@ export class GroupOpsService {
     await this.resolveGroupContext(orgUserId);
     const runnerUser = await this.prisma.user.findUnique({
       where: { id: runnerUserId },
-      include: { runnerRegistrations: { take: 1, orderBy: { createdAt: 'desc' }, include: { raceCategory: { select: { id: true, distance: true, title: true, isTimed: true, minAge: true } } } } },
+      include: {
+        runnerDraft: true,
+        runnerRegistrations: { take: 1, orderBy: { createdAt: 'desc' }, include: { raceCategory: { select: { id: true, distance: true, title: true, isTimed: true, minAge: true } } } },
+      },
     });
-    if (!runnerUser || runnerUser.registeredByUserId !== orgUserId || runnerUser.runnerRegistrations.length === 0) {
+    if (!runnerUser || runnerUser.registeredByUserId !== orgUserId) {
       throw new NotFoundException('Runner not found in your organization roster.');
+    }
+
+    // Draft runner (no race selected yet): update RunnerDraft directly.
+    if (runnerUser.runnerRegistrations.length === 0) {
+      if (!runnerUser.runnerDraft) throw new NotFoundException('Runner not found in your organization roster.');
+      const d = runnerUser.runnerDraft;
+      let nextPhoneDraft: string | undefined;
+      if (dto.phone !== undefined) {
+        const normalized = normalizeMobile(dto.phone);
+        if (!normalized) throw new BadRequestException('Enter a valid 10-digit mobile number.');
+        if (normalized !== runnerUser.phone) {
+          const clash = await this.prisma.user.findUnique({ where: { phone: normalized }, select: { id: true } });
+          if (clash && clash.id !== runnerUserId) throw new ConflictException(`Mobile "${normalized}" is already linked to another account.`);
+        }
+        nextPhoneDraft = normalized;
+      }
+      let nextDobDraft = d.dateOfBirth;
+      if (dto.dateOfBirth) {
+        const parsed = new Date(dto.dateOfBirth);
+        if (isNaN(parsed.getTime())) throw new BadRequestException('Invalid date of birth.');
+        nextDobDraft = parsed;
+      }
+      const updatedDraft = await this.prisma.$transaction(async (tx) => {
+        const u = await tx.user.update({
+          where: { id: runnerUserId },
+          data: {
+            ...(dto.firstName ? { firstName: cleanNamePart(dto.firstName) } : {}),
+            ...(dto.lastName ? { lastName: cleanNamePart(dto.lastName) } : {}),
+            ...(nextPhoneDraft ? { phone: nextPhoneDraft } : {}),
+          },
+        });
+        const dr = await tx.runnerDraft.update({
+          where: { id: d.id },
+          data: {
+            dateOfBirth: nextDobDraft,
+            ...(dto.gender ? { gender: dto.gender.trim() } : {}),
+            ...(dto.bloodGroup ? { bloodGroup: dto.bloodGroup.trim() } : {}),
+            ...(dto.tshirtSize ? { tshirtSize: dto.tshirtSize.trim().toUpperCase() } : {}),
+            ...(dto.bibName ? { bibName: dto.bibName.trim().toUpperCase().slice(0, 20) } : {}),
+            ...(dto.emergencyName ? { emergencyName: dto.emergencyName.trim() } : {}),
+            ...(dto.emergencyRelation ? { emergencyRelation: dto.emergencyRelation.trim() } : {}),
+            ...(dto.emergencyPhone ? { emergencyPhone: normalizeMobile(dto.emergencyPhone) ?? dto.emergencyPhone.trim() } : {}),
+            ...(dto.medicalNotes !== undefined ? { medicalNotes: dto.medicalNotes.trim() || null } : {}),
+            ...(dto.city ? { city: dto.city.trim() } : {}),
+            ...(dto.state ? { state: dto.state.trim() } : {}),
+            ...(dto.pincode ? { pincode: dto.pincode.trim() } : {}),
+          },
+        });
+        return {
+          userId: u.id,
+          id: dr.id,
+          ...identityOf(u),
+          initialTempPassword: u.passwordChangedAt ? null : u.initialTempPassword,
+          passwordChangedAt: u.passwordChangedAt,
+          registrationSource: u.registrationSource,
+          entryStatus: 'NOT_ENTERED' as const,
+          registrationNumber: '',
+          distance: '',
+          raceTitle: '',
+          dateOfBirth: dr.dateOfBirth,
+          ageOnRaceDay: ageOnRaceDay(dr.dateOfBirth),
+          gender: dr.gender,
+          bibName: dr.bibName,
+          bibNumber: null,
+          bloodGroup: dr.bloodGroup,
+          tshirtSize: dr.tshirtSize,
+          emergencyName: dr.emergencyName,
+          emergencyRelation: dr.emergencyRelation,
+          emergencyPhone: dr.emergencyPhone,
+          medicalNotes: dr.medicalNotes,
+          city: dr.city,
+          state: dr.state,
+          pincode: dr.pincode,
+          estimatedFinishTime: null,
+          kitCollectedAt: null,
+          paymentStatus: null,
+          netAmount: 0,
+          qrCodeToken: null,
+          createdAt: dr.createdAt,
+        };
+      });
+      return { success: true, runner: updatedDraft };
     }
 
     const reg = runnerUser.runnerRegistrations[0];
@@ -616,16 +813,63 @@ export class GroupOpsService {
     return { success: true, runner: updated };
   }
 
-  /** Delete a managed runner owned by this organization (blocked after bib/kit issue). */
+  /** Delete a managed runner owned by this organization (supports drafts; blocked after payment/bib/kit or open order). */
   async deleteManagedRunner(orgUserId: string, runnerUserId: string) {
     await this.resolveGroupContext(orgUserId);
     const runnerUser = await this.prisma.user.findUnique({
       where: { id: runnerUserId },
-      include: { runnerRegistrations: { include: { _count: { select: { paymentOrders: { where: { status: 'PAID' } } } } } } },
+      include: {
+        runnerDraft: { select: { id: true } },
+        runnerRegistrations: { include: { _count: { select: { paymentOrders: { where: { status: 'PAID' } } } } } },
+      },
     });
-    if (!runnerUser || runnerUser.registeredByUserId !== orgUserId || runnerUser.runnerRegistrations.length === 0) {
+    if (!runnerUser || runnerUser.registeredByUserId !== orgUserId || (runnerUser.runnerRegistrations.length === 0 && !runnerUser.runnerDraft)) {
       throw new NotFoundException('Runner not found in your organization roster.');
     }
+
+    // Auto-expire abandoned group payment orders older than 30 minutes before checking delete locks.
+    await this.prisma.groupPaymentOrder.updateMany({
+      where: { orgUserId, status: 'CREATED', createdAt: { lt: new Date(Date.now() - 30 * 60_000) } },
+      data: { status: 'EXPIRED', failureReason: 'Payment checkout expired after 30 minutes without completion.' },
+    });
+
+    // Block deleting if this runner is part of an open or paid bulk group payment order.
+    const activeOrder = await this.prisma.groupPaymentOrder.findFirst({
+      where: {
+        orgUserId,
+        status: { in: ['CREATED', 'PAID'] },
+        OR: [
+          { draftUserIds: { has: runnerUserId } },
+          ...(runnerUser.runnerRegistrations[0] ? [{ registrationIds: { has: runnerUser.runnerRegistrations[0].id } }] : []),
+        ],
+      },
+      select: { receipt: true, status: true },
+    });
+    if (activeOrder) {
+      throw new ConflictException(
+        activeOrder.status === 'PAID'
+          ? `This runner is part of a paid group order (${activeOrder.receipt}) and cannot be deleted. Contact the organisers.`
+          : `This runner is part of an open payment order (${activeOrder.receipt}). Complete or cancel that payment before deleting.`,
+      );
+    }
+
+    // Draft runner (no race selected yet): safe to remove cleanly.
+    if (runnerUser.runnerRegistrations.length === 0) {
+      await this.prisma.$transaction(async (tx) => {
+        if (runnerUser.runnerDraft) {
+          await tx.runnerDraft.delete({ where: { id: runnerUser.runnerDraft.id } });
+        }
+        await tx.user.delete({ where: { id: runnerUserId } });
+      });
+
+      if (runnerUser.supabaseAuthId) {
+        await this.supabase.admin.auth.admin.deleteUser(runnerUser.supabaseAuthId).catch((e) => {
+          this.logger.warn(`Failed to delete Supabase auth user ${runnerUser.supabaseAuthId}: ${String(e)}`);
+        });
+      }
+      return { success: true, deletedUserId: runnerUserId };
+    }
+
     // Only an untouched roster entry can be removed: deleting the account would also take any
     // race entry the runner booked for themselves, and any payment history (orders cascade).
     if (runnerUser.runnerRegistrations.length > 1) {

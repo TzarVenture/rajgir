@@ -36,6 +36,21 @@ export default async function ChooseRacePage({ searchParams }: { searchParams?: 
   }
 
   const existingRegs = load.kind === "ok" ? (load.data.registrations ?? [load.data]) : [];
+  const managedByOrg = Boolean(load.data.managedByOrg);
+  if (managedByOrg) {
+    return (
+      <div className="pt-stack" style={{ gap: 24 }}>
+        <PageHeader
+          title="Race registration"
+          subtitle="Your race entry and payment are managed by your team, school, or company organiser."
+          actions={<PortalLinkButton href="/dashboard/runner" icon="overview">Overview</PortalLinkButton>}
+        />
+        <PortalNotice tone="info" title="Managed by your organiser">
+          Your organiser handles race category registration and payment for your account. Once payment is completed, your bib number and QR pass will appear automatically on your dashboard.
+        </PortalNotice>
+      </div>
+    );
+  }
   const registeredCategoryIds = existingRegs.map((r) => r.raceCategory?.id).filter((id): id is string => Boolean(id));
   const registeredDistances = existingRegs.map((r) => r.distance).filter(Boolean);
   const registeredEntries = existingRegs.map((r) => ({

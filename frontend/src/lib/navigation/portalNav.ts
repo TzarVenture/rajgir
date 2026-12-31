@@ -25,6 +25,7 @@ export interface PortalNav {
 const NOTIFICATIONS: PortalNavItem = { href: "/dashboard/notifications", label: "Notifications", icon: "bell" };
 const MY_BOOKINGS: PortalNavItem = { href: "/dashboard/bookings", label: "My bookings", icon: "bookings" };
 const MY_PAYMENTS: PortalNavItem = { href: "/dashboard/payments", label: "Payments", icon: "payment" };
+const REGISTER_RACE: PortalNavItem = { href: "/register/runner", label: "Race registration", icon: "flag" };
 const COMMUNITIES: PortalNavItem = { href: "/dashboard/communities", label: "Communities", icon: "community" };
 const NEW_COMMUNITY: PortalNavItem = { href: "/dashboard/communities/new", label: "Create community", icon: "userplus" };
 const HOME: PortalNavItem = { href: "/", label: "Marathon home", icon: "home" };
@@ -124,13 +125,15 @@ export function portalNavForRole(role: string): PortalNav {
     case "TEAM_CAPTAIN":
       return {
         roleLabel: "Team captain",
-        helpdeskHref: "/dashboard/runner/support",
+        helpdeskHref: "/dashboard/team/support",
         groups: [
           {
             label: "Team",
             items: [
               { href: "/dashboard/team", label: "Overview", icon: "overview" },
               { href: "/dashboard/team/roster", label: "Squad roster", icon: "users" },
+              { href: "/dashboard/team/races", label: "Races & Payments", icon: "flag" },
+              { href: "/tourism", label: "Tourism Packages", icon: "map" },
               MY_BOOKINGS,
               MY_PAYMENTS,
               COMMUNITIES,
@@ -143,14 +146,16 @@ export function portalNavForRole(role: string): PortalNav {
     case "CORPORATE_MANAGER":
       return {
         roleLabel: "Corporate manager",
-        helpdeskHref: "/dashboard/runner/support",
+        helpdeskHref: "/dashboard/corporate/support",
         groups: [
           {
             label: "Company",
             items: [
               { href: "/dashboard/corporate", label: "Overview", icon: "overview" },
               { href: "/dashboard/corporate/roster", label: "Employee roster", icon: "users" },
+              { href: "/dashboard/corporate/races", label: "Races & Payments", icon: "flag" },
               { href: "/dashboard/corporate/billing", label: "GST and billing", icon: "invoice" },
+              { href: "/tourism", label: "Tourism Packages", icon: "map" },
               MY_BOOKINGS,
               MY_PAYMENTS,
               COMMUNITIES,
@@ -163,14 +168,15 @@ export function portalNavForRole(role: string): PortalNav {
     case "SCHOOL_COORDINATOR":
       return {
         roleLabel: "School coordinator",
-        helpdeskHref: "/dashboard/runner/support",
+        helpdeskHref: "/dashboard/school/support",
         groups: [
           {
             label: "School",
             items: [
               { href: "/dashboard/school", label: "Overview", icon: "overview" },
               { href: "/dashboard/school/roster", label: "Student roster", icon: "users" },
-              { href: "/dashboard/school/compliance", label: "Consent and compliance", icon: "checklist" },
+              { href: "/dashboard/school/races", label: "Races & Payments", icon: "flag" },
+              { href: "/tourism", label: "Tourism Packages", icon: "map" },
               MY_BOOKINGS,
               MY_PAYMENTS,
               COMMUNITIES,

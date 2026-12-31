@@ -24,9 +24,15 @@ export default async function SchoolCompliancePage() {
         }
       />
 
-      <Notice tone="success">
-        Guardian &amp; institutional consent declaration is <strong>on file</strong> for {String(p.schoolName ?? "your school")}.
-      </Notice>
+      {p.parentalConsentAgreed ? (
+        <Notice tone="success">
+          Guardian &amp; institutional consent declaration is <strong>on file</strong> for {String(p.schoolName ?? "your school")}.
+        </Notice>
+      ) : (
+        <Notice tone="warning" title="Parental consent pending">
+          Guardian &amp; institutional consent declaration has not been confirmed yet for {String(p.schoolName ?? "your school")}.
+        </Notice>
+      )}
 
       <SectionCard title="Compliance Record">
         <DetailList

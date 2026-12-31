@@ -7,6 +7,7 @@ import {
   QuickActionsCard,
 } from "@/components/dashboard/overview/OverviewWidgets";
 import { Badge, Notice, StatCard } from "@/components/ui";
+import { orgStatusBadge } from "@/lib/groupStatusBadge";
 
 export const metadata = {
   title: "School & College Dashboard | Rajgir Marathon 2027",
@@ -15,6 +16,7 @@ export const metadata = {
 export default async function SchoolOverviewPage() {
   const data = await requireGroupDashboard("SCHOOL_COORDINATOR");
   const p = data.profile;
+  const badge = orgStatusBadge(data.accountStatus, p.status);
 
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -22,7 +24,7 @@ export default async function SchoolOverviewPage() {
         eyebrow={
           <>
             <Badge tone="brand">School / College Contingent</Badge>
-            <Badge tone="success">Active</Badge>
+            <Badge tone={badge.tone}>{badge.label}</Badge>
           </>
         }
         title={String(p.schoolName ?? "School Contingent")}

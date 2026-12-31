@@ -70,3 +70,60 @@ export async function confirmVendorStallPayment(raw: unknown): Promise<ConfirmVe
   revalidatePath("/dashboard/vendor", "layout");
   return { ok: true, status: res.data.status, stallNumber: res.data.stallNumber, expoZone: res.data.expoZone, message: res.data.message };
 }
+
+export async function startGroupPayment(payload: {
+  registrationIds?: string[];
+  draftUserIds?: string[];
+  raceCategoryId?: string;
+}): Promise<
+  | {
+      ok: true;
+      order: {
+        orderId: string;
+        amountPaise: number;
+        currency: string;
+        keyId: string;
+        runnerCount: number;
+        receipt: string;
+        prefill: { name: string; email: string; contact: string };
+      };
+    }
+  | { ok: false; error: string }
+> {
+  const ctx = await authContext();
+  if (!ctx) return { ok: false, error: "Your session has expired. Please sign in again." };
+  const res = await api.payments.createGroupOrder(payload, ctx);
+  if (res.success && res.data) return { ok: true, order: res.data };
+  return { ok: false, error: res.error ?? "Could not start bulk payment." };
+}
+
+export async function confirmGroupPayment(raw: unknown): Promise<
+  | { ok: true; status: "CONFIRMED" | "REFUND_DUE"; confirmedCount: number; bibsAssigned: number; reason?: string }
+  | { ok: false; error: string }
+> {
+  if (!isCheckoutResponse(raw)) return { ok: false, error: "The payment details were incomplete." };
+  const ctx = await authContext();
+  if (!ctx) return { ok: false, error: "Your session has expired. Please sign in again." };
+  const res = await api.payments.verifyGroupPayment(
+    { razorpay_order_id: raw.razorpay_order_id, razorpay_payment_id: raw.razorpay_payment_id, razorpay_signature: raw.razorpay_signature },
+    ctx,
+  );
+  if (!res.success || !res.data) return { ok: false, error: res.error ?? "Could not confirm bulk payment yet." };
+  revalidatePath("/dashboard", "layout");
+  return {
+    ok: true,
+    status: res.data.status,
+    confirmedCount: res.data.confirmedCount,
+    bibsAssigned: res.data.bibsAssigned,
+    reason: res.data.reason,
+  };
+}
+
+export async function cancelGroupOrderAction(orderId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const ctx = await authContext();
+  if (!ctx) return { ok: false, error: "Your session has expired. Please sign in again." };
+  const res = await api.payments.cancelGroupOrder(orderId, ctx);
+  if (!res.success) return { ok: false, error: res.error ?? "Could not cancel open payment order." };
+  revalidatePath("/dashboard", "layout");
+  return { ok: true };
+}

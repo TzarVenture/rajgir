@@ -565,19 +565,34 @@ export class RunnersService {
 
   /** The signed-in runner's own registration(s) with result (if published) and identity. */
   async getMine(userId: string, registrationNumber?: string) {
-    const rows = await this.prisma.runnerRegistration.findMany({
+    let rows = await this.prisma.runnerRegistration.findMany({
       where: { userId, paymentStatus: PAYMENT_CONFIRMED },
       orderBy: { createdAt: 'desc' },
       include: RUNNER_READ_INCLUDE,
     });
+    const userMeta = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { registeredByUserId: true },
+    });
+    const managedByOrg = Boolean(userMeta?.registeredByUserId);
     if (rows.length === 0) {
-      const draft = await this.prisma.runnerDraft.findUnique({ where: { userId }, select: { id: true } });
-      if (draft) throw new NotFoundException({ code: 'RACE_NOT_CHOSEN', message: 'You have not chosen your race yet.' });
-      throw new NotFoundException('You do not have a runner registration.');
+      // A runner created by a Team / School / Corporate IS registered even while payment is PENDING.
+      if (managedByOrg) {
+        rows = await this.prisma.runnerRegistration.findMany({
+          where: { userId, paymentStatus: 'PENDING' },
+          orderBy: { createdAt: 'desc' },
+          include: RUNNER_READ_INCLUDE,
+        });
+      }
+      if (rows.length === 0) {
+        const draft = await this.prisma.runnerDraft.findUnique({ where: { userId }, select: { id: true } });
+        if (draft) throw new NotFoundException({ code: 'RACE_NOT_CHOSEN', message: 'You have not chosen your race yet.' });
+        throw new NotFoundException('You do not have a runner registration.');
+      }
     }
     const active = (registrationNumber ? rows.find((r) => r.registrationNumber === registrationNumber) : undefined) ?? rows[0];
-    const mapped = rows.map((r) => withIdentity(withRaceCategory(hideQrUntilPaid(withReleasedResult(r)))));
-    const primary = withIdentity(withRaceCategory(hideQrUntilPaid(withReleasedResult(active))));
+    const mapped = rows.map((r) => ({ ...withIdentity(withRaceCategory(hideQrUntilPaid(withReleasedResult(r)))), managedByOrg }));
+    const primary = { ...withIdentity(withRaceCategory(hideQrUntilPaid(withReleasedResult(active)))), managedByOrg };
     return { ...primary, registrations: mapped };
   }
 
@@ -601,7 +616,7 @@ export class RunnersService {
       bloodGroup: dto.bloodGroup,
       medicalNotes: dto.medicalNotes?.trim() || null,
     };
-    const existing = await this.prisma.runnerRegistration.findFirst({ where: { userId, paymentStatus: PAYMENT_CONFIRMED }, orderBy: { createdAt: 'desc' } });
+    const existing = await this.prisma.runnerRegistration.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' } });
     if (!existing) {
       // Race not chosen yet: the details live on the draft and move to the registration later.
       await this.findDraftOrThrow(userId);
@@ -633,7 +648,7 @@ export class RunnersService {
       runningClub: dto.runningClub?.trim() || null,
     };
     const identity = { firstName: dto.firstName, lastName: dto.lastName, phone: dto.phone };
-    const existing = await this.prisma.runnerRegistration.findFirst({ where: { userId, paymentStatus: PAYMENT_CONFIRMED }, orderBy: { createdAt: 'desc' } });
+    const existing = await this.prisma.runnerRegistration.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' } });
     if (!existing) {
       // Race not chosen yet: update the saved details on the draft.
       await this.findDraftOrThrow(userId);

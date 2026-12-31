@@ -5,9 +5,9 @@ import Link from "next/link";
 import { LuCreditCard, LuExternalLink, LuSearch } from "react-icons/lu";
 import { Badge, ChoiceChip, EmptyState, TextInput } from "@/components/ui";
 import { PortalMyPayments } from "@/components/tourism/PortalMyPayments";
-import type { ApiSponsorPaymentsPage, ApiTourismGuestBooking, ApiVendorStallReceipt } from "@/lib/api";
+import type { ApiGroupPaymentOrder, ApiSponsorPaymentsPage, ApiTourismGuestBooking, ApiVendorStallReceipt } from "@/lib/api";
 
-type TypeFilter = "ALL" | "TOURISM" | "VENDOR_STALL" | "SPONSORSHIP";
+type TypeFilter = "ALL" | "TOURISM" | "GROUP_RACES" | "VENDOR_STALL" | "SPONSORSHIP";
 type StatusFilter = "ALL" | "PENDING" | "PAID" | "REFUND_DUE" | "REFUNDED" | "CANCELLED";
 
 interface UnifiedPaymentRow {
@@ -28,6 +28,44 @@ const fmtDate = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium" });
 
 const fmtInr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+
+function normalizeGroupOrders(orders: ApiGroupPaymentOrder[], href: string): UnifiedPaymentRow[] {
+  return orders.map((o) => {
+    const status: Exclude<StatusFilter, "ALL"> =
+      o.status === "PAID"
+        ? "PAID"
+        : o.status === "REFUND_DUE"
+          ? "REFUND_DUE"
+          : o.status === "FAILED"
+            ? "CANCELLED"
+            : "PENDING";
+    return {
+      id: `group-${o.id}`,
+      source: "GROUP_RACES",
+      sourceLabel: "Group Races",
+      title: `Bulk race payment (${o.runnerCount} runner${o.runnerCount === 1 ? "" : "s"})`,
+      subtitle: `${o.receipt}${o.failureReason ? ` · ${o.failureReason}` : ""}`,
+      amount: o.amountInr,
+      status,
+      statusLabel:
+        o.status === "PAID"
+          ? "Paid"
+          : o.status === "REFUND_DUE"
+            ? "Refund due"
+            : o.status === "FAILED"
+              ? "Failed"
+              : "Pending",
+      statusTone:
+        o.status === "PAID"
+          ? "success"
+          : o.status === "REFUND_DUE" || o.status === "FAILED"
+            ? "error"
+            : "warning",
+      dateIso: o.paidAt ?? o.createdAt,
+      href,
+    };
+  });
+}
 
 function normalizeVendorOrders(orders: ApiVendorStallReceipt[]): UnifiedPaymentRow[] {
   return orders.map((o) => {
@@ -81,24 +119,33 @@ export function AllPortalPayments({
   tourismBookings,
   vendorOrders = [],
   sponsorPayments = null,
+  groupOrders = [],
+  groupHref = "/dashboard/team/races",
 }: {
   tourismBookings: ApiTourismGuestBooking[];
   vendorOrders?: ApiVendorStallReceipt[];
   sponsorPayments?: ApiSponsorPaymentsPage | null;
+  groupOrders?: ApiGroupPaymentOrder[];
+  groupHref?: string;
 }) {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("ALL");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [query, setQuery] = useState("");
 
   const extraRows = useMemo(
-    () => [...normalizeVendorOrders(vendorOrders), ...normalizeSponsorPayments(sponsorPayments)],
-    [vendorOrders, sponsorPayments],
+    () => [
+      ...normalizeGroupOrders(groupOrders, groupHref),
+      ...normalizeVendorOrders(vendorOrders),
+      ...normalizeSponsorPayments(sponsorPayments),
+    ],
+    [groupOrders, groupHref, vendorOrders, sponsorPayments],
   );
 
   // If the user has only tourism bookings (e.g., standard runner), reuse PortalMyPayments cleanly with type chip.
+  const hasGroup = groupOrders.length > 0;
   const hasVendor = vendorOrders.length > 0;
   const hasSponsor = (sponsorPayments?.payments?.length ?? 0) > 0;
-  const showTypeTabs = hasVendor || hasSponsor;
+  const showTypeTabs = hasGroup || hasVendor || hasSponsor;
 
   const filteredExtra = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -126,6 +173,11 @@ export function AllPortalPayments({
               Tourism ({tourismBookings.length})
             </ChoiceChip>
           ) : null}
+          {hasGroup ? (
+            <ChoiceChip selected={typeFilter === "GROUP_RACES"} onClick={() => setTypeFilter("GROUP_RACES")}>
+              Group Races ({groupOrders.length})
+            </ChoiceChip>
+          ) : null}
           {hasVendor ? (
             <ChoiceChip selected={typeFilter === "VENDOR_STALL"} onClick={() => setTypeFilter("VENDOR_STALL")}>
               Expo Stalls ({vendorOrders.length})
@@ -142,7 +194,7 @@ export function AllPortalPayments({
       {/* Vendor & Sponsorship unified ledger */}
       {typeFilter !== "TOURISM" && filteredExtra.length >= 0 && (typeFilter !== "ALL" || extraRows.length > 0) ? (
         <div className="space-y-3">
-          {typeFilter === "ALL" ? <h2 className="text-sm font-bold text-charcoal-900">Stall &amp; Sponsorship Payments</h2> : null}
+          {typeFilter === "ALL" ? <h2 className="text-sm font-bold text-charcoal-900">Group, Stall &amp; Sponsorship Payments</h2> : null}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-2">
               {(["ALL", "PENDING", "PAID", "REFUND_DUE", "REFUNDED", "CANCELLED"] as const).map((s) => (

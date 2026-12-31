@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { LuArrowLeft, LuReceipt, LuAward, LuBadgeCheck } from "react-icons/lu";
 import type { ApiRunnerRegistration } from "@/lib/api";
 import { loadRunnerDashboard } from "@/lib/dashboardData";
-import { ChooseRaceFirst } from "@/components/dashboard/runner/RaceNotChosen";
+import { ChooseRaceFirst, PaymentPendingGate } from "@/components/dashboard/runner/RaceNotChosen";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { authContext, requireUser } from "@/lib/auth/session";
 import {
@@ -41,7 +41,7 @@ export default async function RunnerInvoicePage({ searchParams }: { searchParams
     : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
 
   if (load.kind === "not-registered") return <RegistrationMissing roleLabel="Runner" registerHref="/register/runner" />;
-  if (load.kind === "awaiting-race") return <ChooseRaceFirst feature="invoice and finisher certificate" />;
+  if (load.kind === "awaiting-race") return <ChooseRaceFirst feature="invoice and finisher certificate" managedByOrg={load.data.managedByOrg} />;
   if (load.kind !== "ok") {
     return (
       <Notice tone="error" title="We could not load your invoice details">
@@ -52,6 +52,16 @@ export default async function RunnerInvoicePage({ searchParams }: { searchParams
   }
 
   const r: ApiRunnerRegistration = load.data;
+  if (r.paymentStatus !== "CONFIRMED") {
+    return (
+      <PaymentPendingGate
+        feature="tax invoice and finisher certificate"
+        distance={r.distance}
+        registrationNumber={r.registrationNumber}
+        managedByOrg={r.managedByOrg}
+      />
+    );
+  }
   const races = (r.registrations ?? [r]).map((e) => ({ registrationNumber: e.registrationNumber, label: e.distance }));
   const ops = runnerRaceDetails(r).ops;
   const fullName = `${r.firstName} ${r.lastName}`.trim();

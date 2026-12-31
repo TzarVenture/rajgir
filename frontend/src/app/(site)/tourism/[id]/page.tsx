@@ -46,6 +46,14 @@ export default async function TourismPackagePage({ params }: { params: Promise<{
       </div>
     );
   }
+  const isGroupRole =
+    user?.role === "TEAM_CAPTAIN" || user?.role === "SCHOOL_COORDINATOR" || user?.role === "CORPORATE_MANAGER";
+  const groupRes = isGroupRole && ctx ? await api.groups.dashboard(ctx) : null;
+  const rosterRunners =
+    groupRes?.success && groupRes.data
+      ? groupRes.data.runners.map((r) => ({ userId: r.userId, fullName: r.fullName, email: r.email }))
+      : [];
+
   const pkg = res.data;
   const activeStatuses = new Set(["REQUESTED", "AWAITING_PAYMENT", "CONFIRMED", "CHECKED_IN"]);
   const myBookingsRes = user && ctx ? await api.tourism.myBookings(ctx) : null;
@@ -195,6 +203,7 @@ export default async function TourismPackagePage({ params }: { params: Promise<{
                 loginHref={`/login?redirect=${encodeURIComponent(`/tourism/${pkg.id}`)}`}
                 existingBooking={existingBooking}
                 isOwner={Boolean(user?.id && pkg.ownerUserId && user.id === pkg.ownerUserId)}
+                rosterRunners={rosterRunners}
               />
             </div>
           </div>

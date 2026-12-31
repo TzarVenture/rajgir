@@ -151,6 +151,13 @@ export class CreateTourismBookingDto {
   @Max(MAX_UNITS_PER_BOOKING * 20)
   guests?: number;
 
+  @ApiPropertyOptional({ description: 'Team / School / Corporate only: roster runner user IDs covered by this booking.' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsUUID('all', { each: true })
+  runnerUserIds?: string[];
+
   @ApiProperty({ example: 'Asha Verma' })
   @IsString()
   @MinLength(2)

@@ -51,11 +51,11 @@ export class AddManagedRunnerDto {
   @MaxLength(128)
   password: string;
 
-  @ApiProperty({ example: '10 KM' })
+  @ApiPropertyOptional({ example: '10 KM' })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(16)
-  categoryDistance: string;
+  categoryDistance?: string;
 
   @ApiProperty({ example: '2006-05-12' })
   @IsString()
