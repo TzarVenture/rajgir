@@ -7,6 +7,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { PaymentGateway, type GatewayOrder } from '../src/modules/payments/payment.gateway';
 import { PaymentsController } from '../src/modules/payments/payments.controller';
 import { PaymentsService } from '../src/modules/payments/payments.service';
+import { GroupPaymentsService } from '../src/modules/payments/group-payments.service';
 import { TourismPaymentsService } from '../src/modules/payments/tourism-payments.service';
 import { SponsorPaymentsService } from '../src/modules/payments/sponsor-payments.service';
 import { RazorpayGateway } from '../src/modules/payments/razorpay.gateway';
@@ -509,11 +510,19 @@ describe('payments HTTP layer', () => {
     return res.body.session.accessToken as string;
   }
 
+  const groupRecorder = {
+    listMyOrders: async () => [],
+    cancelOrder: async () => ({ status: 'CANCELLED' }),
+    createOrder: async () => ({ orderId: 'order_group_test' }),
+    verify: async () => ({ status: 'CONFIRMED', confirmedCount: 0, bibsAssigned: 0 }),
+  };
+
   before(async () => {
     app = await startTestApp({
       controllers: [PaymentsController],
       providers: [
         { provide: PaymentsService, useValue: recorder },
+        { provide: GroupPaymentsService, useValue: groupRecorder },
         { provide: TourismPaymentsService, useValue: tourismRecorder },
         { provide: SponsorPaymentsService, useValue: sponsorRecorder },
       ],

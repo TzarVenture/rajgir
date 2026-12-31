@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ApiRunnerRegistration } from "@/lib/api";
 import { loadRunnerDashboard } from "@/lib/dashboardData";
-import { ChooseRaceFirst } from "@/components/dashboard/runner/RaceNotChosen";
+import { ChooseRaceFirst, PaymentPendingGate } from "@/components/dashboard/runner/RaceNotChosen";
 import { RegistrationMissing } from "@/components/dashboard/ActionItems";
 import { authContext, requireUser } from "@/lib/auth/session";
 import { EVENT, formatClock, formatDate, formatDateTime } from "@/lib/event";
@@ -31,7 +31,7 @@ export default async function RunnerBibPage({ searchParams }: { searchParams?: P
     : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
 
   if (load.kind === "not-registered") return <RegistrationMissing roleLabel="Runner" registerHref="/register/runner" />;
-  if (load.kind === "awaiting-race") return <ChooseRaceFirst feature="digital bib pass" />;
+  if (load.kind === "awaiting-race") return <ChooseRaceFirst feature="digital bib pass" managedByOrg={load.data.managedByOrg} />;
   if (load.kind !== "ok") {
     return (
       <PortalNotice tone="err" title="We could not load your bib pass">
@@ -42,6 +42,16 @@ export default async function RunnerBibPage({ searchParams }: { searchParams?: P
   }
 
   const r: ApiRunnerRegistration = load.data;
+  if (r.paymentStatus !== "CONFIRMED") {
+    return (
+      <PaymentPendingGate
+        feature="digital bib pass and QR code"
+        distance={r.distance}
+        registrationNumber={r.registrationNumber}
+        managedByOrg={r.managedByOrg}
+      />
+    );
+  }
   const allRegs = r.registrations ?? [r];
   const races = allRegs.map((e) => ({ registrationNumber: e.registrationNumber, label: e.distance }));
   const category = runnerRaceDetails(r);

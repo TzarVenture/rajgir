@@ -49,7 +49,7 @@ export class GroupOpsController {
   @ApiOperation({ summary: 'Update a managed runner owned by this organization' })
   updateOneRunner(
     @CurrentUser() auth: AuthContext,
-    @Param('runnerUserId') runnerUserId: string,
+    @Param('runnerUserId', uuid) runnerUserId: string,
     @Body() dto: UpdateManagedRunnerDto,
   ) {
     return this.groupOps.updateManagedRunner(auth.dbUser.id, runnerUserId, dto);
@@ -58,7 +58,7 @@ export class GroupOpsController {
   @Delete('groups/runners/:runnerUserId')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete a managed runner owned by this organization (blocked after bib/kit issue)' })
-  deleteOneRunner(@CurrentUser() auth: AuthContext, @Param('runnerUserId') runnerUserId: string) {
+  deleteOneRunner(@CurrentUser() auth: AuthContext, @Param('runnerUserId', uuid) runnerUserId: string) {
     return this.groupOps.deleteManagedRunner(auth.dbUser.id, runnerUserId);
   }
 

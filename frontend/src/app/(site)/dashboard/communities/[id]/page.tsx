@@ -45,8 +45,7 @@ export default async function ManageCommunityPage({
   if (community.myRole !== "OWNER" && community.myRole !== "ADMIN") redirect(`/community/${id}`);
 
   const [members, requests] = await Promise.all([api.community.members(id, ctx), api.community.requests(id, ctx)]);
-  // Attendance is what a manager comes back for; a community just created starts on its members.
-  const tab: ManageTab = TABS.includes(query.tab as ManageTab) ? (query.tab as ManageTab) : query.created === "1" ? "members" : "attendance";
+  const tab: ManageTab = TABS.includes(query.tab as ManageTab) ? (query.tab as ManageTab) : "members";
   const added = Math.max(Number.parseInt(query.added ?? "0", 10) || 0, 0);
   const days = Math.min(Math.max(Number.parseInt(query.days ?? "30", 10) || 30, 1), 400);
   const report = tab === "attendance" ? await api.training.report(id, days, ctx) : null;

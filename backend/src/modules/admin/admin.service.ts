@@ -1067,6 +1067,203 @@ export class AdminService {
     };
   }
 
+  /** Lists every runner created by a Team, School, or Corporate account (both RunnerDraft and RunnerRegistration). */
+  async getGroupRunners(orgUserId: string) {
+    const org = await this.prisma.user.findUnique({
+      where: { id: orgUserId },
+      select: {
+        id: true,
+        role: true,
+        status: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        teamProfile: { select: { teamName: true, maxRunnerQuota: true } },
+        schoolProfile: { select: { schoolName: true, maxRunnerQuota: true } },
+        corporateProfile: { select: { companyName: true, maxRunnerQuota: true } },
+      },
+    });
+    if (!org || (!org.teamProfile && !org.schoolProfile && !org.corporateProfile)) {
+      throw new NotFoundException('Team, school, or corporate organisation not found.');
+    }
+
+    const orgName =
+      org.teamProfile?.teamName ||
+      org.schoolProfile?.schoolName ||
+      org.corporateProfile?.companyName ||
+      `${org.firstName} ${org.lastName}`.trim();
+    const maxRunnerQuota =
+      org.teamProfile?.maxRunnerQuota ??
+      org.schoolProfile?.maxRunnerQuota ??
+      org.corporateProfile?.maxRunnerQuota ??
+      50;
+
+    const rows = await this.prisma.user.findMany({
+      where: { registeredByUserId: orgUserId, role: Role.RUNNER },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        phone: true,
+        status: true,
+        createdAt: true,
+        runnerDraft: { select: { id: true, bibName: true, tshirtSize: true, gender: true } },
+        runnerRegistrations: {
+          take: 1,
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            registrationNumber: true,
+            paymentStatus: true,
+            bibNumber: true,
+            bibName: true,
+            tshirtSize: true,
+            gender: true,
+            netAmount: true,
+            kitCollectedAt: true,
+            raceCategory: { select: { distance: true, title: true } },
+          },
+        },
+      },
+    });
+
+    const runners = rows.map((u) => {
+      const reg = u.runnerRegistrations[0];
+      if (reg) {
+        const entryStatus = reg.paymentStatus === 'CONFIRMED' ? ('PAID' as const) : ('PAYMENT_PENDING' as const);
+        return {
+          userId: u.id,
+          fullName: `${u.firstName} ${u.lastName}`.trim(),
+          email: u.email,
+          phone: u.phone,
+          entryStatus,
+          registrationNumber: reg.registrationNumber,
+          distance: reg.raceCategory.distance,
+          raceTitle: reg.raceCategory.title,
+          bibNumber: reg.bibNumber,
+          bibName: reg.bibName,
+          tshirtSize: reg.tshirtSize,
+          gender: reg.gender,
+          netAmount: reg.netAmount,
+          paymentStatus: reg.paymentStatus,
+          kitCollectedAt: reg.kitCollectedAt ? reg.kitCollectedAt.toISOString() : null,
+          createdAt: u.createdAt.toISOString(),
+        };
+      }
+      return {
+        userId: u.id,
+        fullName: `${u.firstName} ${u.lastName}`.trim(),
+        email: u.email,
+        phone: u.phone,
+        entryStatus: 'NOT_ENTERED' as const,
+        registrationNumber: null,
+        distance: null,
+        raceTitle: null,
+        bibNumber: null,
+        bibName: u.runnerDraft?.bibName ?? '',
+        tshirtSize: u.runnerDraft?.tshirtSize ?? '',
+        gender: u.runnerDraft?.gender ?? '',
+        netAmount: 0,
+        paymentStatus: null,
+        kitCollectedAt: null,
+        createdAt: u.createdAt.toISOString(),
+      };
+    });
+
+    return {
+      organisation: {
+        userId: org.id,
+        name: orgName,
+        role: org.role,
+        accountStatus: org.status,
+        maxRunnerQuota,
+      },
+      summary: {
+        total: runners.length,
+        notEntered: runners.filter((r) => r.entryStatus === 'NOT_ENTERED').length,
+        paymentPending: runners.filter((r) => r.entryStatus === 'PAYMENT_PENDING').length,
+        paid: runners.filter((r) => r.entryStatus === 'PAID').length,
+      },
+      runners,
+    };
+  }
+
+  /** Directly update maxRunnerQuota for a Team, School, or Corporate account without requiring an appeal. */
+  async updateGroupQuota(orgUserId: string, maxRunnerQuota: number, actor: AdminActor) {
+    if (!Number.isInteger(maxRunnerQuota) || maxRunnerQuota < 1 || maxRunnerQuota > 5000) {
+      throw new BadRequestException('Max runner quota must be a whole number between 1 and 5000.');
+    }
+    const org = await this.prisma.user.findUnique({
+      where: { id: orgUserId },
+      select: {
+        id: true,
+        teamProfile: { select: { id: true, teamName: true, maxRunnerQuota: true } },
+        schoolProfile: { select: { id: true, schoolName: true, maxRunnerQuota: true } },
+        corporateProfile: { select: { id: true, companyName: true, maxRunnerQuota: true } },
+      },
+    });
+    if (!org || (!org.teamProfile && !org.schoolProfile && !org.corporateProfile)) {
+      throw new NotFoundException('Team, school, or corporate organisation not found.');
+    }
+    let orgName = '';
+    if (org.teamProfile) {
+      orgName = org.teamProfile.teamName;
+      await this.prisma.teamProfile.update({ where: { id: org.teamProfile.id }, data: { maxRunnerQuota } });
+    } else if (org.schoolProfile) {
+      orgName = org.schoolProfile.schoolName;
+      await this.prisma.schoolProfile.update({ where: { id: org.schoolProfile.id }, data: { maxRunnerQuota } });
+    } else if (org.corporateProfile) {
+      orgName = org.corporateProfile.companyName;
+      await this.prisma.corporateProfile.update({ where: { id: org.corporateProfile.id }, data: { maxRunnerQuota } });
+    }
+    await this.recordAuditLog(actor, 'UPDATE_GROUP_QUOTA', 'GROUP', `Set runner quota for ${orgName} to ${maxRunnerQuota}`, orgUserId);
+    await this.notifications?.notifyUser({
+      userId: org.id,
+      category: 'APPROVAL',
+      title: 'Runner quota updated',
+      message: `Your organisation's runner limit has been set to ${maxRunnerQuota} by Admin.`,
+      href: '/dashboard',
+    });
+    return { userId: org.id, maxRunnerQuota };
+  }
+
+  /** Suspend or reactivate a Team, School, or Corporate account. */
+  async updateGroupStatus(orgUserId: string, status: 'ACTIVE' | 'SUSPENDED', reason: string | undefined, actor: AdminActor) {
+    if (status !== 'ACTIVE' && status !== 'SUSPENDED') {
+      throw new BadRequestException('Status must be ACTIVE or SUSPENDED.');
+    }
+    const org = await this.prisma.user.findUnique({
+      where: { id: orgUserId },
+      select: {
+        id: true,
+        status: true,
+        teamProfile: { select: { teamName: true } },
+        schoolProfile: { select: { schoolName: true } },
+        corporateProfile: { select: { companyName: true } },
+      },
+    });
+    if (!org || (!org.teamProfile && !org.schoolProfile && !org.corporateProfile)) {
+      throw new NotFoundException('Team, school, or corporate organisation not found.');
+    }
+    const orgName = org.teamProfile?.teamName || org.schoolProfile?.schoolName || org.corporateProfile?.companyName || orgUserId;
+    await this.prisma.user.update({ where: { id: orgUserId }, data: { status } });
+    const note = reason?.trim() ? ` (${reason.trim()})` : '';
+    await this.recordAuditLog(actor, status === 'SUSPENDED' ? 'SUSPEND_GROUP' : 'REACTIVATE_GROUP', 'GROUP', `${orgName} set to ${status}${note}`, orgUserId);
+    await this.notifications?.notifyUser({
+      userId: org.id,
+      category: 'SYSTEM',
+      title: status === 'SUSPENDED' ? 'Organisation account suspended' : 'Organisation account reactivated',
+      message:
+        status === 'SUSPENDED'
+          ? `Your organisation account has been suspended by Admin${note}. Contact support if you need help.`
+          : `Your organisation account is active again.`,
+      href: '/dashboard',
+    });
+    return { userId: org.id, status };
+  }
+
   /**
    * A sponsor application the organisers want to talk about before deciding: it becomes "discussion", the sponsor
    * keeps portal access and can message the organisers and receive terms. The account status is not changed.

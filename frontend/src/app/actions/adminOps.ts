@@ -252,6 +252,34 @@ export async function adminReviewQuotaAppealAction(
   return adminAction((ctx) => api.admin.reviewQuotaAppeal(type, id, { decision, approvedQuota }, ctx), "Could not review the quota appeal.");
 }
 
+export async function adminGetGroupRunnersAction(orgUserId: string) {
+  const ctx = await authContext();
+  if (!ctx) return { ok: false as const, error: "Your session has expired. Please sign in again." };
+  const res = await api.admin.groupRunners(orgUserId, ctx);
+  if (!res.success || !res.data) {
+    return { ok: false as const, error: res.error ?? "Could not load runners for this organisation." };
+  }
+  return { ok: true as const, data: res.data };
+}
+
+export async function adminUpdateGroupQuotaAction(orgUserId: string, maxRunnerQuota: number): Promise<ActionResult> {
+  return adminAction(
+    (ctx) => api.admin.updateGroupQuota(orgUserId, maxRunnerQuota, ctx),
+    "Could not update runner quota.",
+  );
+}
+
+export async function adminUpdateGroupStatusAction(
+  orgUserId: string,
+  status: "ACTIVE" | "SUSPENDED",
+  reason?: string,
+): Promise<ActionResult> {
+  return adminAction(
+    (ctx) => api.admin.updateGroupStatus(orgUserId, status, ctx, reason),
+    "Could not update organisation status.",
+  );
+}
+
 export async function adminReviewRunnerAppealAction(
   id: string,
   decision: "approve" | "reject",

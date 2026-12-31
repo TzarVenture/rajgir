@@ -1,12 +1,13 @@
-import { Body, Controller, ParseUUIDPipe, Headers, HttpCode, HttpStatus, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Headers, HttpCode, HttpStatus, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
 import { AuthContext, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/guards/roles.guard';
-import { CreateVendorStallOrderDto, VerifyPaymentDto } from './dto/payments.dto';
+import { CreateGroupOrderDto, CreateVendorStallOrderDto, VerifyPaymentDto } from './dto/payments.dto';
 import { PaymentsService } from './payments.service';
+import { GroupPaymentsService } from './group-payments.service';
 import { SponsorPaymentsService } from './sponsor-payments.service';
 import { TourismPaymentsService } from './tourism-payments.service';
 import { SponsorPaymentOrderDto } from '../sponsors/dto/sponsors.dto';
@@ -18,6 +19,7 @@ import { TourismBookingOrderDto } from '../tourism/dto/tourism.dto';
 export class PaymentsController {
   constructor(
     private readonly payments: PaymentsService,
+    private readonly group: GroupPaymentsService,
     private readonly tourism: TourismPaymentsService,
     private readonly sponsor: SponsorPaymentsService,
   ) {}
@@ -36,6 +38,37 @@ export class PaymentsController {
   @ApiOperation({ summary: 'Verify the payment Checkout reported and confirm my registration' })
   verifyRunnerPayment(@CurrentUser() auth: AuthContext, @Body() dto: VerifyPaymentDto) {
     return this.payments.verifyRunnerPayment(auth.dbUser.id, dto);
+  }
+
+  @Get('group/orders')
+  @Roles(Role.TEAM_CAPTAIN, Role.SCHOOL_COORDINATOR, Role.CORPORATE_MANAGER)
+  @ApiOperation({ summary: 'List bulk race payment orders for the signed-in Team, School, or Corporate account' })
+  listGroupOrders(@CurrentUser() auth: AuthContext) {
+    return this.group.listMyOrders(auth.dbUser.id);
+  }
+
+  @Post('group/orders/:orderId/cancel')
+  @Roles(Role.TEAM_CAPTAIN, Role.SCHOOL_COORDINATOR, Role.CORPORATE_MANAGER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cancel an open (unpaid) group bulk payment order to release its runners immediately' })
+  cancelGroupOrder(@CurrentUser() auth: AuthContext, @Param('orderId', new ParseUUIDPipe()) orderId: string) {
+    return this.group.cancelOrder(auth.dbUser.id, orderId);
+  }
+
+  @Post('group/order')
+  @Roles(Role.TEAM_CAPTAIN, Role.SCHOOL_COORDINATOR, Role.CORPORATE_MANAGER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Create one Razorpay order for draft and/or unpaid roster runners' })
+  createGroupOrder(@CurrentUser() auth: AuthContext, @Body() dto: CreateGroupOrderDto) {
+    return this.group.createOrder(auth.dbUser.id, dto.registrationIds ?? [], dto.draftUserIds ?? [], dto.raceCategoryId);
+  }
+
+  @Post('group/verify')
+  @Roles(Role.TEAM_CAPTAIN, Role.SCHOOL_COORDINATOR, Role.CORPORATE_MANAGER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify bulk group payment, confirm all runners, and issue bib numbers' })
+  verifyGroupPayment(@CurrentUser() auth: AuthContext, @Body() dto: VerifyPaymentDto) {
+    return this.group.verify(auth.dbUser.id, dto);
   }
 
   @Post('vendor/stall-order')

@@ -20,6 +20,7 @@ export function BookingPanel({
   loginHref,
   existingBooking = null,
   isOwner = false,
+  rosterRunners = [],
 }: {
   pkg: ApiTourismPackageDetail;
   signedIn: boolean;
@@ -28,6 +29,7 @@ export function BookingPanel({
   loginHref: string;
   existingBooking?: ApiTourismGuestBooking | null;
   isOwner?: boolean;
+  rosterRunners?: Array<{ userId: string; fullName: string; email: string }>;
 }) {
   const stay = pkg.kind === "STAY";
   const left = useMemo(() => new Map(pkg.availability.map((a) => [a.date, a.remaining])), [pkg.availability]);
@@ -45,6 +47,7 @@ export function BookingPanel({
   const [nights, setNights] = useState(pkg.minNights);
   const [units, setUnits] = useState(1);
   const [guests, setGuests] = useState(stay ? Math.min(2, pkg.maxGuestsPerUnit) : 1);
+  const [selectedRunnerIds, setSelectedRunnerIds] = useState<string[]>([]);
   const [guestName, setGuestName] = useState(defaultName);
   const [guestPhone, setGuestPhone] = useState(defaultPhone);
   const [specialRequests, setSpecialRequests] = useState("");
@@ -127,7 +130,8 @@ export function BookingPanel({
     const res = await requestTourismBookingAction({
       packageId: pkg.id,
       startDate,
-      ...(stay ? { endDate, guests } : {}),
+      ...(stay ? { endDate, guests: selectedRunnerIds.length > 0 ? selectedRunnerIds.length : guests } : {}),
+      ...(selectedRunnerIds.length > 0 ? { runnerUserIds: selectedRunnerIds } : {}),
       units,
       guestName: guestName.trim(),
       guestPhone: guestPhone.trim(),
@@ -213,6 +217,67 @@ export function BookingPanel({
               </Field>
             ) : null}
           </div>
+
+          {rosterRunners.length > 0 ? (
+            <div className="space-y-2 rounded-btn border border-charcoal-200 bg-charcoal-50/50 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wide text-charcoal-700">
+                  Book for your runners ({selectedRunnerIds.length}/{rosterRunners.length})
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next =
+                      selectedRunnerIds.length === rosterRunners.length
+                        ? []
+                        : rosterRunners.map((r) => r.userId);
+                    setSelectedRunnerIds(next);
+                    if (next.length > 0 && stay) {
+                      const roomsNeeded = Math.max(1, Math.min(maxUnits, Math.ceil(next.length / Math.max(1, pkg.maxGuestsPerUnit))));
+                      setUnits(roomsNeeded);
+                      setGuests(next.length);
+                    } else if (next.length > 0 && !stay) {
+                      setUnits(Math.min(maxUnits, next.length));
+                    }
+                  }}
+                  className="text-xs font-semibold text-brand-red hover:underline"
+                >
+                  {selectedRunnerIds.length === rosterRunners.length ? "Clear all" : "Select all"}
+                </button>
+              </div>
+              <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+                {rosterRunners.map((r) => {
+                  const checked = selectedRunnerIds.includes(r.userId);
+                  return (
+                    <label key={r.userId} className="flex cursor-pointer items-center gap-2 text-xs text-charcoal-800">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          const next = checked
+                            ? selectedRunnerIds.filter((id) => id !== r.userId)
+                            : [...selectedRunnerIds, r.userId];
+                          setSelectedRunnerIds(next);
+                          if (next.length > 0 && stay) {
+                            const roomsNeeded = Math.max(1, Math.min(maxUnits, Math.ceil(next.length / Math.max(1, pkg.maxGuestsPerUnit))));
+                            setUnits(roomsNeeded);
+                            setGuests(next.length);
+                          } else if (next.length > 0 && !stay) {
+                            setUnits(Math.min(maxUnits, next.length));
+                          }
+                        }}
+                        className="h-3.5 w-3.5 rounded border-charcoal-300 accent-brand-red"
+                      />
+                      <span className="truncate font-medium">{r.fullName}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-charcoal-500">
+                Selected runners will see this booking under their My bookings tab automatically.
+              </p>
+            </div>
+          ) : null}
 
           <Field label="Lead guest name" htmlFor="tb-name" required>
             <TextInput id="tb-name" value={guestName} onChange={(e) => setGuestName(e.target.value)} maxLength={120} required autoComplete="name" />

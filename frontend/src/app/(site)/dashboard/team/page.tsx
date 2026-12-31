@@ -7,6 +7,7 @@ import {
   QuickActionsCard,
 } from "@/components/dashboard/overview/OverviewWidgets";
 import { Badge, StatCard } from "@/components/ui";
+import { orgStatusBadge } from "@/lib/groupStatusBadge";
 
 export const metadata = {
   title: "Team & Running Club Dashboard | Rajgir Marathon 2027",
@@ -16,6 +17,7 @@ export default async function TeamOverviewPage() {
   const data = await requireGroupDashboard("TEAM_CAPTAIN");
   const p = data.profile;
   const est = Number(p.estimatedMembers) || 0;
+  const badge = orgStatusBadge(data.accountStatus, p.status);
 
   return (
     <div className="space-y-6 lg:space-y-8">
@@ -23,7 +25,7 @@ export default async function TeamOverviewPage() {
         eyebrow={
           <>
             <Badge tone="brand">Running Club / Team Captain</Badge>
-            <Badge tone="success">Active</Badge>
+            <Badge tone={badge.tone}>{badge.label}</Badge>
           </>
         }
         title={String(p.teamName ?? "Your Running Club")}

@@ -19,13 +19,20 @@ import { accountSummary, mainAccount } from "@/lib/influencers";
 import { ReasonModal } from "@/components/admin/influencers/ReasonModal";
 import { Badge, Button, ChoiceChip } from "@/components/ui";
 import Link from "next/link";
+import { OrgRunnersModal } from "@/components/admin/OrgRunnersModal";
 import { AdminTable, EmptyRow, Panel, PersonCell, StatusBadge, Toolbar, formatDateTime, matches, td, useAdminAction } from "@/components/admin/shared";
 
-export type PartnerType = "corporate" | "school" | "sponsor" | "vendor" | "tourism";
+export type PartnerType = "team" | "corporate" | "school" | "sponsor" | "vendor" | "tourism";
 type AppRow = ApiAdminApplications["corporates"][number];
 
 /** How each application type is named and summarised. */
 const PARTNER_META: Record<PartnerType, { label: string; list: keyof ApiAdminApplications; name: (r: AppRow) => string; detail: (r: AppRow) => string }> = {
+  team: {
+    label: "Team",
+    list: "teams",
+    name: (r) => String(r.teamName ?? "Running Club"),
+    detail: (r) => [r.teamJoinCode ? `Code ${r.teamJoinCode}` : "", r.city, r.estimatedMembers ? `${r.estimatedMembers} members` : ""].filter(Boolean).map(String).join(" | "),
+  },
   corporate: {
     label: "Corporate",
     list: "corporates",
@@ -89,6 +96,7 @@ export function ApplicationsPanel({
   const { run, confirmRun, pending } = useAdminAction();
   const [status, setStatus] = useState<StatusFilter>(defaultStatus);
   const [search, setSearch] = useState("");
+  const [viewOrg, setViewOrg] = useState<{ userId: string; name: string } | null>(null);
 
   const all = useMemo(
     () =>
@@ -103,6 +111,7 @@ export function ApplicationsPanel({
   const shown = all.filter((a) => (status === "all" || a.row.status === "pending") && matches(search, a.name, a.detail, a.row.contact.fullName, a.row.contact.email));
 
   const review = (type: PartnerType, id: string, name: string, decision: "approve" | "reject") => {
+    if (type === "team") return;
     const action = () => adminReviewApplicationAction(type, id, decision);
     if (decision === "approve") run(action, `${name} approved.`);
     else confirmRun(`Reject ${name}? Their account will be suspended and they will no longer be able to sign in.`, action, `${name} rejected.`);
@@ -152,20 +161,33 @@ export function ApplicationsPanel({
               <StatusBadge status={row.status} />
             </td>
             <td className={td}>
-              {row.status === "pending" ? (
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" variant="primary" icon={LuCheck} disabled={pending} onClick={() => review(type, row.id, name, "approve")}>
-                    Approve
+              <div className="flex flex-wrap gap-2">
+                {type !== "team" && row.status === "pending" ? (
+                  <>
+                    <Button type="button" size="sm" variant="primary" icon={LuCheck} disabled={pending} onClick={() => review(type, row.id, name, "approve")}>
+                      Approve
+                    </Button>
+                    <Button type="button" size="sm" variant="secondary" icon={LuX} disabled={pending} onClick={() => review(type, row.id, name, "reject")}>
+                      Reject
+                    </Button>
+                  </>
+                ) : null}
+                {(type === "team" || type === "corporate" || type === "school") && row.userId ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setViewOrg({ userId: String(row.userId), name })}
+                  >
+                    View runners
                   </Button>
-                  <Button type="button" size="sm" variant="secondary" icon={LuX} disabled={pending} onClick={() => review(type, row.id, name, "reject")}>
-                    Reject
-                  </Button>
-                </div>
-              ) : null}
+                ) : null}
+              </div>
             </td>
           </tr>
         ))}
       </AdminTable>
+      <OrgRunnersModal orgUserId={viewOrg?.userId ?? null} orgName={viewOrg?.name ?? ""} onClose={() => setViewOrg(null)} />
     </div>
   );
 }
@@ -273,7 +295,7 @@ export function ApprovalsSection({
   const [rejecting, setRejecting] = useState<ApiAdminInfluencer | null>(null);
 
   const items = useMemo<UnifiedApprovalItem[]>(() => {
-    const partnerItems: UnifiedApprovalItem[] = (["corporate", "school", "sponsor", "vendor", "tourism"] as PartnerType[]).flatMap((type) =>
+    const partnerItems: UnifiedApprovalItem[] = (["corporate", "school", "sponsor", "vendor", "tourism"] as Array<Exclude<PartnerType, "team">>).flatMap((type) =>
       (applications[PARTNER_META[type].list] ?? []).map((row) => {
         const name = PARTNER_META[type].name(row);
         const st = row.status ?? "pending";
@@ -704,8 +726,8 @@ function renderPartnerView(
     case "all":
       return (
         <div className="space-y-6">
-          <ApplicationsPanel applications={applications} types={["corporate", "school", "sponsor", "vendor", "tourism"]} title="All partner & group accounts" defaultStatus="all" />
-          <QuotaAppealsPanel appeals={appeals} types={["corporate", "school"]} />
+          <ApplicationsPanel applications={applications} types={["team", "corporate", "school", "sponsor", "vendor", "tourism"]} title="All partner & group accounts" defaultStatus="all" />
+          <QuotaAppealsPanel appeals={appeals} types={["team", "corporate", "school"]} />
           <SponsorSubmissionsAdminPanel sponsorSubmissions={sponsorSubmissions} />
         </div>
       );
@@ -778,6 +800,7 @@ export function PartnerSection({
 
 function TeamsDirectoryPanel({ teams }: { teams: NonNullable<ApiAdminApplications["teams"]> }) {
   const [search, setSearch] = useState("");
+  const [viewOrg, setViewOrg] = useState<{ userId: string; name: string } | null>(null);
   const shown = teams.filter((t) =>
     matches(
       search,
@@ -799,7 +822,7 @@ function TeamsDirectoryPanel({ teams }: { teams: NonNullable<ApiAdminApplication
       <Toolbar search={search} onSearch={setSearch} placeholder="Search team name, join code, city, captain..." />
       <AdminTable
         caption="Teams & running clubs"
-        columns={["Team / Club", "Captain / Contact", "Join Code", "Quota", "Status"]}
+        columns={["Team / Club", "Captain / Contact", "Join Code", "Quota", "Status", "Actions"]}
         empty="No teams registered yet."
         isEmpty={shown.length === 0}
       >
@@ -825,9 +848,22 @@ function TeamsDirectoryPanel({ teams }: { teams: NonNullable<ApiAdminApplication
             <td className={td}>
               <StatusBadge status={t.status} />
             </td>
+            <td className={td}>
+              {t.userId ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setViewOrg({ userId: String(t.userId), name: String(t.teamName ?? "Running Club") })}
+                >
+                  View runners
+                </Button>
+              ) : null}
+            </td>
           </tr>
         ))}
       </AdminTable>
+      <OrgRunnersModal orgUserId={viewOrg?.userId ?? null} orgName={viewOrg?.name ?? ""} onClose={() => setViewOrg(null)} />
     </div>
   );
 }

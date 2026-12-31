@@ -45,15 +45,6 @@ export default async function DashboardCommunitiesPage() {
           >
             <span>Discover communities</span>
           </Link>
-          {canCreate ? (
-            <Link
-              href="/dashboard/communities/new"
-              className="inline-flex items-center justify-center gap-2 rounded-btn bg-brand-red px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-brand-red-dark sm:text-sm"
-            >
-              <LuPlus className="h-4 w-4" aria-hidden />
-              <span>{atLimit ? "Request higher limit" : "Create Community"}</span>
-            </Link>
-          ) : null}
         </div>
       </div>
 
@@ -147,15 +138,7 @@ export default async function DashboardCommunitiesPage() {
                   </div>
 
                   <div className="relative z-10 flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-                    {isManager ? (
-                      <Link
-                        href={`/dashboard/communities/${c.id}?tab=attendance`}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-btn border border-charcoal-300 bg-white px-3.5 py-2 text-xs font-semibold text-charcoal-800 hover:bg-charcoal-100"
-                      >
-                        <LuCalendarCheck className="h-3.5 w-3.5" aria-hidden />
-                        <span>Attendance</span>
-                      </Link>
-                    ) : (
+                    {!isManager ? (
                       <Link
                         href={`/community/${c.id}`}
                         className="inline-flex items-center justify-center gap-1.5 rounded-btn border border-charcoal-300 bg-white px-3.5 py-2 text-xs font-semibold text-charcoal-800 hover:bg-charcoal-100"
@@ -163,7 +146,7 @@ export default async function DashboardCommunitiesPage() {
                         <LuUsers className="h-3.5 w-3.5" aria-hidden />
                         <span>View community</span>
                       </Link>
-                    )}
+                    ) : null}
                     <Link
                       href={chatHref}
                       className="inline-flex items-center justify-center gap-1.5 rounded-btn bg-brand-red px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-red-dark"
@@ -173,7 +156,7 @@ export default async function DashboardCommunitiesPage() {
                     </Link>
                     {isManager ? (
                       <Link
-                        href={c.pendingRequests > 0 ? `/dashboard/communities/${c.id}?tab=requests` : `/dashboard/communities/${c.id}`}
+                        href={c.pendingRequests > 0 ? `/dashboard/communities/${c.id}?tab=requests` : `/dashboard/communities/${c.id}?tab=members`}
                         className="inline-flex items-center justify-center gap-1.5 rounded-btn border border-charcoal-300 bg-white px-3.5 py-2 text-xs font-semibold text-charcoal-800 hover:bg-charcoal-100"
                       >
                         <LuSettings className="h-3.5 w-3.5" aria-hidden />

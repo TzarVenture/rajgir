@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import * as XLSX from "xlsx";
+import { downloadWorkbook, readSpreadsheetRows } from "@/lib/spreadsheet";
 import { Avatar } from "@/components/profile/Avatar";
 import {
   LuCheck,
@@ -64,12 +64,15 @@ function generateStrongPassword(): string {
 }
 
 function normalizeDateString(raw: unknown): string {
-  if (typeof raw === "number") {
-    const parsed = XLSX.SSF.parse_date_code(raw);
-    if (parsed) {
-      const m = String(parsed.m).padStart(2, "0");
-      const d = String(parsed.d).padStart(2, "0");
-      return `${parsed.y}-${m}-${d}`;
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    // Convert Excel serial date (days since 1899-12-30) to YYYY-MM-DD
+    const ms = Math.round((raw - 25569) * 86_400_000);
+    const dt = new Date(ms);
+    if (!isNaN(dt.getTime())) {
+      const y = dt.getUTCFullYear();
+      const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+      const d = String(dt.getUTCDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
     }
   }
   return String(raw ?? "").trim();
@@ -112,7 +115,7 @@ export function GroupRosterManager({
     email: "",
     phone: "",
     password: "",
-    categoryDistance: availableDistances[0] ?? "",
+    categoryDistance: "",
     dateOfBirth: "",
     gender: "Male",
     bloodGroup: "O+",
@@ -182,8 +185,9 @@ export function GroupRosterManager({
     }
     const payload: ApiManagedRunnerInput = {
       ...form,
+      categoryDistance: undefined,
       bibName: (form.bibName.trim() || form.firstName.trim()).toUpperCase().slice(0, 20),
-      estimatedFinishTime: timedDistances.has(form.categoryDistance) ? form.estimatedFinishTime?.trim() || undefined : undefined,
+      estimatedFinishTime: form.categoryDistance && timedDistances.has(form.categoryDistance) ? form.estimatedFinishTime?.trim() || undefined : undefined,
     };
     startManualTransition(async () => {
       const res = await addManagedRunnerAction(payload);
@@ -295,10 +299,7 @@ export function GroupRosterManager({
         estimatedFinishTime: "0:58",
       },
     ];
-    const ws = XLSX.utils.json_to_sheet(sample);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Runners");
-    XLSX.writeFile(wb, `rajgir_marathon_${memberLabel.toLowerCase()}_template.xlsx`);
+    void downloadWorkbook([{ name: "Runners", rows: sample }], `rajgir_marathon_${memberLabel.toLowerCase()}_template.xlsx`);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -309,11 +310,7 @@ export function GroupRosterManager({
     setFileName(file.name);
 
     try {
-      const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: "array" });
-      const sheetName = workbook.SheetNames[0];
-      const sheet = workbook.Sheets[sheetName];
-      const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
+      const raw = await readSpreadsheetRows(file);
 
       if (raw.length === 0) {
         setImportError("The uploaded file contains 0 rows.");
@@ -349,7 +346,7 @@ export function GroupRosterManager({
 
       setParsedRows(mapped);
     } catch {
-      setImportError("Could not read file. Please upload a valid .xlsx, .xls, or .csv file.");
+      setImportError("Could not read file. Please upload a valid .xlsx or .csv file.");
       setParsedRows([]);
     }
   };
@@ -378,13 +375,30 @@ export function GroupRosterManager({
         setImportError(res.error ?? "Bulk upload failed.");
         return;
       }
-      setRunners((prev) => [...res.data!.runners, ...prev]);
-      setQuota((q) => ({
-        ...q,
-        used: q.used + res.data!.count,
-        remaining: Math.max(0, q.maxRunnerQuota - (q.used + res.data!.count)),
-      }));
-      setImportSuccess(`Successfully registered ${res.data.count} ${memberLabel.toLowerCase()}(s) with login accounts!`);
+      const { count, runners: imported, skipped = 0, errors = [] } = res.data;
+      if (imported.length > 0) {
+        setRunners((prev) => [...imported, ...prev]);
+        setQuota((q) => ({
+          ...q,
+          used: q.used + count,
+          remaining: Math.max(0, q.maxRunnerQuota - (q.used + count)),
+        }));
+      }
+      if (skipped > 0 && errors.length > 0) {
+        const preview = errors
+          .slice(0, 5)
+          .map((er) => `Row ${er.row} (${er.email}): ${er.reason}`)
+          .join(" | ");
+        const more = errors.length > 5 ? ` (+${errors.length - 5} more)` : "";
+        setImportError(`Skipped ${skipped} row(s): ${preview}${more}`);
+      }
+      if (count > 0) {
+        setImportSuccess(
+          skipped > 0
+            ? `Imported ${count} valid ${memberLabel.toLowerCase()}(s). ${skipped} invalid row(s) were skipped — see details above.`
+            : `Successfully registered ${count} ${memberLabel.toLowerCase()}(s) with login accounts!`,
+        );
+      }
       setParsedRows([]);
       setFileName("");
       router.refresh();
@@ -597,7 +611,9 @@ export function GroupRosterManager({
                     const revealed = Boolean(revealedIds[r.userId]);
                     return (
                       <tr key={r.id} className="hover:bg-charcoal-50/50">
-                        <td className="px-4 py-3 font-mono text-xs font-bold text-charcoal-900">{r.registrationNumber}</td>
+                        <td className="px-4 py-3 font-mono text-xs font-bold text-charcoal-900">
+                          {r.registrationNumber || <span className="font-sans font-medium text-charcoal-400">Pending</span>}
+                        </td>
                         <td className="px-4 py-3">
                           <div className="flex items-start gap-3">
                             <Avatar name={r.fullName} src={r.avatarUrl} size="xs" />
@@ -610,7 +626,13 @@ export function GroupRosterManager({
                           </div>
                         </td>
                         <td className="px-4 py-3 font-medium text-charcoal-700">
-                          {r.distance} <span className="text-xs text-charcoal-500">({r.ageOnRaceDay} yrs)</span>
+                          {r.distance ? (
+                            <>
+                              {r.distance} <span className="text-xs text-charcoal-500">({r.ageOnRaceDay} yrs)</span>
+                            </>
+                          ) : (
+                            <Badge tone="neutral">Not selected yet</Badge>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-xs text-charcoal-700">
                           <span className="font-semibold">{r.bibName}</span> • {r.tshirtSize}
@@ -726,13 +748,9 @@ export function GroupRosterManager({
                 </div>
               </Field>
             </div>
-            <Field htmlFor="mr-dist" label="Race Category" required>
-              <Select id="mr-dist" value={form.categoryDistance} onChange={(e) => setForm((f) => ({ ...f, categoryDistance: e.target.value }))}>
-                {availableDistances.map((d) => (
-                  <option key={d} value={d}>{categoryLabel(d)}</option>
-                ))}
-              </Select>
-            </Field>
+            <div className="sm:col-span-2 rounded-xl border border-charcoal-200 bg-charcoal-50/70 px-3.5 py-2.5 text-xs text-charcoal-700">
+              Race category is assigned later: new runners start with <strong>no race selected</strong> (same as &ldquo;Skip for now&rdquo;). Go to <strong>Races &amp; Payments</strong> to pick race categories and pay in bulk to issue bibs.
+            </div>
             <Field htmlFor="mr-dob" label="Date of Birth" required>
               <TextInput id="mr-dob" type="date" value={form.dateOfBirth} onChange={(e) => setForm((f) => ({ ...f, dateOfBirth: e.target.value }))} required />
             </Field>
@@ -760,7 +778,7 @@ export function GroupRosterManager({
                 ))}
               </Select>
             </Field>
-            {timedDistances.has(form.categoryDistance) && (
+            {Boolean(form.categoryDistance && timedDistances.has(form.categoryDistance)) && (
               <Field htmlFor="mr-est" label="Expected Finish (H:MM, optional)">
                 <TextInput id="mr-est" value={form.estimatedFinishTime ?? ""} onChange={(e) => setForm((f) => ({ ...f, estimatedFinishTime: e.target.value }))} placeholder="e.g. 2:05" />
               </Field>
@@ -875,7 +893,7 @@ export function GroupRosterManager({
 
           <input
             type="file"
-            accept=".xlsx,.xls,.csv"
+            accept=".xlsx,.csv"
             onChange={handleFileChange}
             className="block w-full rounded-btn border border-charcoal-200 p-2 text-sm text-charcoal-700 file:mr-3 file:rounded-btn file:border-0 file:bg-brand-red-light file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-brand-red-dark"
           />

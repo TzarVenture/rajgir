@@ -1429,6 +1429,7 @@ model TourismBooking {
   /// Rooms (STAY) or places (other kinds).
   units        Int
   guests       Int
+  runnerUserIds String[] @default([]) @map("runner_user_ids")
   unitPriceInr Int      @map("unit_price_inr")
   discountPct  Int      @default(0) @map("discount_pct")
   totalInr     Int      @map("total_inr")
@@ -1917,6 +1918,35 @@ model PaymentOrder {
 /// A race a runner is paying for. It is not a registration: nothing shows as registered and no
 /// place is taken until the payment is confirmed (PaymentsService.markOrderPaid creates the
 /// registration from `data`). One per runner and category; choosing the race again refreshes it.
+/// One Razorpay order covering multiple roster runners paid in bulk by a Team / School / Corporate.
+model GroupPaymentOrder {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgUserId         String    @map("org_user_id") @db.Uuid
+  orgName           String    @map("org_name") @db.VarChar(160)
+  orgRole           String    @map("org_role") @db.VarChar(32)
+  raceCategoryId    String?   @map("race_category_id") @db.Uuid
+  registrationIds   String[]  @default([]) @map("registration_ids")
+  draftUserIds      String[]  @default([]) @map("draft_user_ids")
+  runnerCount       Int       @map("runner_count")
+  amountPaise       Int       @map("amount_paise")
+  currency          String    @default("INR") @db.VarChar(3)
+  provider          String    @default("RAZORPAY") @db.VarChar(16)
+  providerOrderId   String    @unique @map("provider_order_id") @db.VarChar(64)
+  receipt           String    @unique @db.VarChar(64)
+  /// CREATED, PAID, FAILED
+  status            String    @default("CREATED") @db.VarChar(16)
+  providerPaymentId String?   @unique @map("provider_payment_id") @db.VarChar(64)
+  method            String?   @db.VarChar(32)
+  paidAt            DateTime? @map("paid_at") @db.Timestamptz(6)
+  failureReason     String?   @map("failure_reason") @db.VarChar(300)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([orgUserId])
+  @@index([status])
+  @@map("group_payment_orders")
+}
+
 model RunnerCheckout {
   id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId         String              @map("user_id") @db.Uuid

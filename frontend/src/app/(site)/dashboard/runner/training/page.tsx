@@ -28,7 +28,7 @@ export default async function RunnerTrainingPage() {
     : ({ kind: "error", message: "Your session has expired. Please sign in again." } as const);
 
   if (load.kind === "not-registered") return <RegistrationMissing roleLabel="Runner" registerHref="/register/runner" />;
-  if (load.kind === "awaiting-race") return <ChooseRaceFirst feature="training plan for your distance" />;
+  if (load.kind === "awaiting-race") return <ChooseRaceFirst feature="training plan for your distance" managedByOrg={load.data.managedByOrg} />;
   if (load.kind !== "ok") {
     return (
       <Notice tone="error" title="We could not load your training plan">

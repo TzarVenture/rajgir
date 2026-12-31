@@ -484,6 +484,7 @@ export interface ApiRunnerRegistration {
   id: string;
   registrationNumber: string;
   distance: string;
+  managedByOrg?: boolean;
   raceTitle: string;
   /** The runner's race category from the race_categories table (start time, cut-off, timing). */
   raceCategory?: ApiRunnerRaceCategory;
@@ -1926,6 +1927,23 @@ export const api = {
     ) => post<{ paymentStatus: string; registrationNumber: string }>("payments/runner/verify", payload, ctx),
     createVendorStallOrder: (stallId: string, ctx: CallContext) =>
       post<ApiVendorStallOrder>("payments/vendor/stall-order", { stallId }, ctx),
+    cancelGroupOrder: (orderId: string, ctx: CallContext) =>
+      post<{ status: "CANCELLED" }>(`payments/group/orders/${encodeURIComponent(orderId)}/cancel`, {}, ctx),
+    listGroupOrders: (ctx: CallContext) => get<ApiGroupPaymentOrder[]>("payments/group/orders", ctx),
+    createGroupOrder: (payload: { registrationIds?: string[]; draftUserIds?: string[]; raceCategoryId?: string }, ctx: CallContext) =>
+      post<{
+        orderId: string;
+        amountPaise: number;
+        currency: string;
+        keyId: string;
+        runnerCount: number;
+        receipt: string;
+        prefill: { name: string; email: string; contact: string };
+      }>("payments/group/order", payload, ctx),
+    verifyGroupPayment: (
+      payload: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string },
+      ctx: CallContext,
+    ) => post<{ status: "CONFIRMED" | "REFUND_DUE"; confirmedCount: number; bibsAssigned: number; reason?: string }>("payments/group/verify", payload, ctx),
     verifyVendorStallPayment: (
       payload: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string },
       ctx: CallContext,
@@ -2233,9 +2251,9 @@ export const api = {
   groups: {
     dashboard: (ctx: CallContext) => get<ApiGroupDashboard>("groups/dashboard", ctx),
     addRunner: (payload: ApiManagedRunnerInput, ctx: CallContext) =>
-      post<{ success: boolean; count: number; runners: ApiManagedRunner[] }>("groups/runners", payload, ctx),
+      post<{ success: boolean; count: number; runners: ApiManagedRunner[]; skipped?: number; errors?: Array<{ row: number; email: string; reason: string }> }>("groups/runners", payload, ctx),
     bulkAddRunners: (runners: ApiManagedRunnerInput[], ctx: CallContext) =>
-      post<{ success: boolean; count: number; runners: ApiManagedRunner[] }>("groups/runners/bulk", { runners }, ctx),
+      post<{ success: boolean; count: number; runners: ApiManagedRunner[]; skipped?: number; errors?: Array<{ row: number; email: string; reason: string }> }>("groups/runners/bulk", { runners }, ctx),
     updateRunner: (runnerUserId: string, payload: Partial<ApiManagedRunnerInput>, ctx: CallContext) =>
       send<{ success: boolean; runner: ApiManagedRunner }>("PATCH", `groups/runners/${runnerUserId}`, payload, ctx),
     deleteRunner: (runnerUserId: string, ctx: CallContext) =>
@@ -2574,6 +2592,12 @@ export const api = {
     updateIncident: (id: string, payload: { status: "OPEN" | "ACKNOWLEDGED" | "RESOLVED"; resolutionNote?: string; version?: string }, ctx: CallContext) =>
       send<ApiIncident>("PATCH", `incidents/${id}`, payload, ctx),
     quotaAppeals: (ctx: CallContext) => get<ApiQuotaAppeal[]>("admin/quota-appeals", ctx),
+    groupRunners: (orgUserId: string, ctx: CallContext) =>
+      get<ApiAdminGroupRunnersResponse>(`admin/groups/${encodeURIComponent(orgUserId)}/runners`, ctx),
+    updateGroupQuota: (orgUserId: string, maxRunnerQuota: number, ctx: CallContext) =>
+      send<{ userId: string; maxRunnerQuota: number }>("PATCH", `admin/groups/${encodeURIComponent(orgUserId)}/quota`, { maxRunnerQuota }, ctx),
+    updateGroupStatus: (orgUserId: string, status: "ACTIVE" | "SUSPENDED", ctx: CallContext, reason?: string) =>
+      send<{ userId: string; status: string }>("PATCH", `admin/groups/${encodeURIComponent(orgUserId)}/status`, { status, reason }, ctx),
     reviewQuotaAppeal: (
       type: "team" | "corporate" | "school",
       id: string,
@@ -3430,7 +3454,7 @@ export interface ApiManagedRunnerInput {
   email: string;
   phone: string;
   password: string;
-  categoryDistance: string;
+  categoryDistance?: string;
   dateOfBirth: string;
   gender: string;
   bloodGroup: string;
@@ -3478,13 +3502,31 @@ export interface ApiManagedRunner {
   pincode?: string;
   estimatedFinishTime?: string | null;
   kitCollectedAt?: string | null;
+  entryStatus?: "NOT_ENTERED" | "PAYMENT_PENDING" | "PAID";
   paymentStatus: string | null;
+  netAmount?: number;
   qrCodeToken: string | null;
+  createdAt: string;
+}
+
+export interface ApiGroupPaymentOrder {
+  id: string;
+  receipt: string;
+  providerOrderId: string;
+  providerPaymentId: string | null;
+  runnerCount: number;
+  amountInr: number;
+  currency: string;
+  status: string;
+  method: string | null;
+  failureReason: string | null;
+  paidAt: string | null;
   createdAt: string;
 }
 
 export interface ApiGroupDashboard {
   role: "TEAM_CAPTAIN" | "CORPORATE_MANAGER" | "SCHOOL_COORDINATOR";
+  accountStatus?: string;
   identity: {
     firstName: string;
     lastName: string;
@@ -3517,6 +3559,42 @@ export interface ApiPartnerDashboard {
   profile: Record<string, unknown>;
 }
 
+export interface ApiAdminGroupRunnerRow {
+  userId: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  entryStatus: "NOT_ENTERED" | "PAYMENT_PENDING" | "PAID";
+  registrationNumber: string | null;
+  distance: string | null;
+  raceTitle: string | null;
+  bibNumber: string | null;
+  bibName: string;
+  tshirtSize: string;
+  gender: string;
+  netAmount: number;
+  paymentStatus: string | null;
+  kitCollectedAt: string | null;
+  createdAt: string;
+}
+
+export interface ApiAdminGroupRunnersResponse {
+  organisation: {
+    userId: string;
+    name: string;
+    role: string | null;
+    accountStatus: string;
+    maxRunnerQuota: number;
+  };
+  summary: {
+    total: number;
+    notEntered: number;
+    paymentPending: number;
+    paid: number;
+  };
+  runners: ApiAdminGroupRunnerRow[];
+}
+
 export interface ApiQuotaAppeal {
   type: "team" | "corporate" | "school";
   id: string;
@@ -3547,7 +3625,7 @@ export interface ApiAdminRunnerAppeal {
   email: string;
   phone: string | null;
   categoryId: string;
-  categoryDistance: string;
+  categoryDistance?: string;
   categoryTitle: string;
   reason: string;
   status: "PENDING" | "APPROVED" | "REJECTED" | "USED";
@@ -4343,6 +4421,7 @@ export interface ApiTourismBookingRequest {
   endDate?: string;
   units: number;
   guests?: number;
+  runnerUserIds?: string[];
   guestName: string;
   guestPhone: string;
   specialRequests?: string;
@@ -4404,6 +4483,8 @@ export interface ApiTourismGuestBooking extends ApiTourismBookingCore {
   mapPin?: { latitude: number; longitude: number } | null;
   hasVoucher?: boolean;
   canReview?: boolean;
+  bookedByOrg?: boolean;
+  coveredRunnerCount?: number;
   review?: ApiTourismOwnReview | null;
 }
 

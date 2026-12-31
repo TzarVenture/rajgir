@@ -82,31 +82,37 @@ export default function CommunityManage({ community: c, members, requests, loadE
       ) : null}
       {loadError ? <Alert tone="bad">{loadError}</Alert> : null}
 
-      {/* On attendance the day's session comes first, so the community card shrinks to its name. */}
-      {tab === "attendance" ? (
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="min-w-0 truncate text-[18px] font-semibold">{c.name}</h1>
-          <Link href={profileHref(c.id)} className="shrink-0 text-[13px] font-medium text-[var(--rd-accent)] hover:underline">
-            View page
+      {/* Single consistent, compact header across every tab (no jumping height or shifting buttons). */}
+      <header className="flex flex-col gap-3 rounded-xl border border-[var(--rd-line)] bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <Avatar name={c.name} size="md" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="truncate text-[18px] font-semibold leading-6 text-[var(--rd-ink)] sm:text-[20px]">{c.name}</h1>
+              <Chip tone="ink">{c.visibility === "PRIVATE" ? "Private" : "Public"}</Chip>
+              {c.myRole ? (
+                <Chip tone="accent">
+                  {c.myRole === "OWNER" ? <LuCrown className="h-3 w-3" aria-hidden /> : <LuShieldCheck className="h-3 w-3" aria-hidden />}
+                  {roleLabel(c.myRole)}
+                </Chip>
+              ) : null}
+            </div>
+            <p className="mt-0.5 truncate text-[13px] text-[var(--rd-text)]">
+              {c.clubName} · {c.city} · {c.memberCount} / {c.maxMembers} members
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {c.channelId ? (
+            <Link href={`/chat?c=${c.channelId}`} className={primary}>
+              <LuMessageCircle className="h-4 w-4" aria-hidden /> Open Chat
+            </Link>
+          ) : null}
+          <Link href={profileHref(c.id)} className={secondary}>
+            <LuExternalLink className="h-4 w-4" aria-hidden /> View page
           </Link>
         </div>
-      ) : (
-      <CommunityHeader
-        community={c}
-        actions={
-          <>
-            {c.channelId ? (
-              <Link href={`/chat?c=${c.channelId}`} className={primary}>
-                <LuMessageCircle className="h-4 w-4" aria-hidden /> Open group chat
-              </Link>
-            ) : null}
-            <Link href={profileHref(c.id)} className={secondary}>
-              <LuExternalLink className="h-4 w-4" aria-hidden /> View community page
-            </Link>
-          </>
-        }
-      />
-      )}
+      </header>
 
       <CommunityTabs label="Manage community" tabs={tabs} active={tab} href={(id) => manageHref(c.id, id)} />
 

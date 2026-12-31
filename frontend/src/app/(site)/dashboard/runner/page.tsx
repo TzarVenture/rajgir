@@ -59,6 +59,7 @@ export default async function RunnerDashboard({
 
   const r: ApiRunnerRegistration = load.data;
   const limited = load.limited;
+  const isPaid = r.paymentStatus === "CONFIRMED";
   const allRegistrations = r.registrations && r.registrations.length > 0 ? r.registrations : [r];
   const ops = runnerRaceDetails(r).ops;
   const fullName = `${r.firstName} ${r.lastName}`.trim();
@@ -114,6 +115,13 @@ export default async function RunnerDashboard({
         </Notice>
       ) : null}
 
+      {r.managedByOrg && !isPaid ? (
+        <Notice tone="warning" title="Registered by your organiser — payment pending">
+          Your {r.distance} race entry (#{r.registrationNumber}) is already registered by your team, school, or corporate organiser.
+          Payment is handled by your organiser — your official bib number and QR pass will unlock here automatically once they pay.
+        </Notice>
+      ) : null}
+
       {limited ? (
         <Notice tone="warning" title="Some live features are unavailable right now">
           Your registration is safe. Bib number, kit status, results and medical edits appear here once our race systems finish updating.
@@ -124,7 +132,7 @@ export default async function RunnerDashboard({
         eyebrow={
           <>
             <Badge tone="brand">{r.distance} {r.raceTitle}</Badge>
-            <Badge tone="success">Confirmed</Badge>
+            {isPaid ? <Badge tone="success">Confirmed</Badge> : <Badge tone="warning">Payment Pending</Badge>}
           </>
         }
         title={`Hi, ${r.firstName || fullName}`}
@@ -155,9 +163,9 @@ export default async function RunnerDashboard({
 
       {/* KPI Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="Races Booked" value={String(allRegistrations.length)} hint="Paid and confirmed" icon={LuFlag} />
+        <StatCard label="Races Registered" value={String(allRegistrations.length)} hint={isPaid ? "Paid and confirmed" : "Payment pending"} icon={LuFlag} />
         <StatCard label="Days to Race" value={String(daysLeft)} hint={formatDate(EVENT.raceDate, { weekday: "short", year: undefined })} icon={LuCalendar} />
-        <StatCard label="Bib Number" value={r.bibNumber || "Pending"} hint={r.kitCollectedAt ? "Kit collected" : "Collect at expo"} icon={LuIdCard} />
+        <StatCard label="Bib Number" value={r.bibNumber || "Pending"} hint={!isPaid ? "Issued after payment" : r.kitCollectedAt ? "Kit collected" : "Collect at expo"} icon={LuIdCard} />
       </div>
 
       {/* Race Lifecycle Step Tracker */}
@@ -166,14 +174,14 @@ export default async function RunnerDashboard({
         steps={[
           {
             label: "Registered",
-            detail: `${r.distance} entry paid`,
-            state: "done",
+            detail: isPaid ? `${r.distance} entry paid` : `${r.distance} registered · payment pending`,
+            state: isPaid ? "done" : "active",
             href: "/dashboard/runner/race",
           },
           {
             label: "Bib",
-            detail: r.bibNumber ? `Bib #${r.bibNumber} allotted` : "Waiting for allotment",
-            state: r.bibNumber ? "done" : "active",
+            detail: r.bibNumber ? `Bib #${r.bibNumber} allotted` : isPaid ? "Waiting for allotment" : "Issued after payment",
+            state: r.bibNumber ? "done" : isPaid ? "active" : "upcoming",
             href: `/dashboard/runner/bib${regQuery}`,
           },
           {
@@ -202,8 +210,12 @@ export default async function RunnerDashboard({
 
       <QuickActionsCard
         actions={[
-          { label: "My Races & Payments", description: "View entries or book another race", href: "/dashboard/runner/race" },
-          { label: "Digital Bib Pass", description: "Open QR pass for kit pickup", href: `/dashboard/runner/bib${regQuery}` },
+          {
+            label: "My Races & Payments",
+            description: r.managedByOrg ? "View entry details (paid by organiser)" : "View entries or book another race",
+            href: "/dashboard/runner/race",
+          },
+          { label: "Digital Bib Pass", description: isPaid ? "Open QR pass for kit pickup" : "Unlocks after payment", href: `/dashboard/runner/bib${regQuery}` },
           { label: "Training Plan", description: `${training.totalWeeks}-week schedule`, href: "/dashboard/runner/training" },
           { label: "Medical Profile", description: "Update emergency details", href: "/dashboard/runner/medical" },
         ]}
@@ -214,7 +226,7 @@ export default async function RunnerDashboard({
         <DetailList
           rows={allRegistrations.map((entry) => ({
             label: `${entry.distance} (${entry.registrationNumber})`,
-            value: "Paid & Confirmed",
+            value: entry.paymentStatus === "CONFIRMED" ? "Paid & Confirmed" : "Registered · Payment Pending",
           }))}
         />
       </SectionCard>

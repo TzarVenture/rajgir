@@ -1,8 +1,8 @@
-import * as XLSX from "xlsx";
 import type { ApiAdminOverview, ApiPaymentAnalytics, ApiRunnerRegistration } from "@/lib/api";
+import { downloadWorkbook, readSpreadsheetRows, type SheetSpec } from "@/lib/spreadsheet";
 
 /** Excel downloads used by the Registrations, Reports, Revenue and Analytics sections (one implementation). */
-export function downloadRunnersWorkbook(runners: ApiRunnerRegistration[], fileName: string) {
+export async function downloadRunnersWorkbook(runners: ApiRunnerRegistration[], fileName: string) {
   const rows = runners.map((r) => ({
     RegistrationNumber: r.registrationNumber,
     BibNumber: r.bibNumber ?? "Unassigned",
@@ -16,36 +16,26 @@ export function downloadRunnersWorkbook(runners: ApiRunnerRegistration[], fileNa
     RegisteredOn: r.createdAt ? new Date(r.createdAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "",
     KitCollected: r.kitCollectedAt ? "Yes" : "Pending",
   }));
-  const sheet = XLSX.utils.json_to_sheet(rows);
-  const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, sheet, "Runners");
-  XLSX.writeFile(book, fileName);
+  await downloadWorkbook([{ name: "Runners", rows }], fileName);
 }
 
-export function downloadTshirtWorkbook(overview: ApiAdminOverview) {
-  const sheet = XLSX.utils.json_to_sheet(overview.tshirtBreakdown.map((t) => ({ Size: t.size, Count: t.count })));
-  const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, sheet, "T-shirt sizes");
-  XLSX.writeFile(book, "rajgir_marathon_tshirt_sizes.xlsx");
+export async function downloadTshirtWorkbook(overview: ApiAdminOverview) {
+  const rows = overview.tshirtBreakdown.map((t) => ({ Size: t.size, Count: t.count }));
+  await downloadWorkbook([{ name: "T-shirt sizes", rows }], "rajgir_marathon_tshirt_sizes.xlsx");
 }
 
 /** Template for the bulk bib upload. */
-export function downloadBibTemplate() {
+export async function downloadBibTemplate() {
   const sample = [
     { RegistrationNumber: "RJG-2027-21K-1001", RunnerName: "Example Runner", Distance: "21.1 KM", BibNumber: "21001" },
     { RegistrationNumber: "RJG-2027-10K-1003", RunnerName: "Example Runner", Distance: "10 KM", BibNumber: "10001" },
   ];
-  const sheet = XLSX.utils.json_to_sheet(sample);
-  const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, sheet, "Bibs");
-  XLSX.writeFile(book, "rajgir_bib_allotment_template.xlsx");
+  await downloadWorkbook([{ name: "Bibs", rows: sample }], "rajgir_bib_allotment_template.xlsx");
 }
 
 /** Reads RegistrationNumber / BibNumber pairs from the first sheet of an uploaded .xlsx or .csv. */
 export async function readBibRows(file: File): Promise<Array<{ registrationNumber: string; bibNumber: string }>> {
-  const book = XLSX.read(await file.arrayBuffer(), { type: "array" });
-  const sheet = book.Sheets[book.SheetNames[0]];
-  const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
+  const raw = await readSpreadsheetRows(file);
   const out: Array<{ registrationNumber: string; bibNumber: string }> = [];
   for (const row of raw) {
     const registrationNumber = String(row.RegistrationNumber ?? row.registrationNumber ?? row.regNumber ?? "").trim();
@@ -56,10 +46,9 @@ export async function readBibRows(file: File): Promise<Array<{ registrationNumbe
 }
 
 /** The figures of the Revenue / Analytics pages for the loaded range, one sheet per table. */
-export function downloadPaymentAnalyticsWorkbook(a: ApiPaymentAnalytics) {
-  const book = XLSX.utils.book_new();
-  const add = (name: string, rows: Array<Record<string, string | number>>) =>
-    XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows.length ? rows : [{ Note: "No data in this range" }]), name);
+export async function downloadPaymentAnalyticsWorkbook(a: ApiPaymentAnalytics) {
+  const sheets: SheetSpec[] = [];
+  const add = (name: string, rows: Array<Record<string, string | number>>) => sheets.push({ name, rows });
   const t = a.totals;
   const s = a.stats;
   add("Summary", [
@@ -89,5 +78,5 @@ export function downloadPaymentAnalyticsWorkbook(a: ApiPaymentAnalytics) {
   add("By source", a.bySource.map((r) => ({ Source: r.label, CapturedINR: r.amount, Payments: r.count, SharePct: r.share })));
   add("By method", a.byMethod.map((r) => ({ Method: r.label, CapturedINR: r.amount, Payments: r.count, SharePct: r.share })));
   add("Registrations", a.registrations.byCategory.map((r) => ({ Category: r.label, Race: r.title ?? "", PaidRegistrations: r.count, NetINR: r.net, SharePct: r.share })));
-  XLSX.writeFile(book, `rajgir_payments_${a.range.from}_to_${a.range.to}.xlsx`);
+  await downloadWorkbook(sheets, `rajgir_payments_${a.range.from}_to_${a.range.to}.xlsx`);
 }

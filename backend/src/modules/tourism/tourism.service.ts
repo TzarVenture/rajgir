@@ -612,7 +612,26 @@ export class TourismService {
     if (!pkg) throw new NotFoundException('This offer is not available.');
     if (pkg.partner.userId === userId) throw new BadRequestException('You cannot book your own package.');
 
-    const quoted = quoteBooking(pkg, dto, { isRunner: await this.isPaidRunner(userId), today });
+    const requestedRunnerIds = Array.from(new Set((dto.runnerUserIds ?? []).filter(Boolean)));
+    if (requestedRunnerIds.length > 0) {
+      if (!['TEAM_CAPTAIN', 'SCHOOL_COORDINATOR', 'CORPORATE_MANAGER'].includes(user.role ?? '')) {
+        throw new BadRequestException('Only Team, School, or Corporate accounts can book for roster runners.');
+      }
+      const owned = await this.prisma.user.findMany({
+        where: { id: { in: requestedRunnerIds }, registeredByUserId: userId, role: 'RUNNER' },
+        select: { id: true },
+      });
+      if (owned.length !== requestedRunnerIds.length) {
+        throw new BadRequestException('One or more selected runners do not belong to your organisation roster.');
+      }
+    }
+
+    const effectiveDto =
+      requestedRunnerIds.length > 0 && pkg.kind === 'STAY'
+        ? { ...dto, guests: requestedRunnerIds.length }
+        : dto;
+
+    const quoted = quoteBooking(pkg, effectiveDto, { isRunner: await this.isPaidRunner(userId) || requestedRunnerIds.length > 0, today });
     if ('error' in quoted) throw new BadRequestException(quoted.error);
     const q = quoted.quote;
 
@@ -668,7 +687,8 @@ export class TourismService {
           endDate: q.endDate,
           nights: q.nights,
           units: q.units,
-          guests: q.guests,
+          guests: requestedRunnerIds.length > 0 ? requestedRunnerIds.length : q.guests,
+          runnerUserIds: requestedRunnerIds,
           unitPriceInr: q.unitPriceInr,
           discountPct: q.discountPct,
           totalInr: q.totalInr,
@@ -688,13 +708,31 @@ export class TourismService {
       `${booking.guestName} asked for "${booking.packageTitle}" from ${dayKey(booking.startDate)} (${booking.units} ${pkg.kind === 'STAY' ? 'room' : 'place'}${booking.units === 1 ? '' : 's'}). Please accept or decline.`,
       '/dashboard/tourism/bookings',
     );
-    return bookingGuestView(booking);
+    if (requestedRunnerIds.length > 0) {
+      await Promise.all(
+        requestedRunnerIds.map((rid) =>
+          this.notifyUser(
+            rid,
+            `Tourism booking requested for you (${booking.reference})`,
+            `${booking.guestName} requested "${booking.packageTitle}" starting ${dayKey(booking.startDate)} for your group.`,
+            '/dashboard/bookings',
+          ),
+        ),
+      );
+    }
+    return {
+      ...bookingGuestView(booking),
+      bookedByOrg: false,
+      coveredRunnerCount: requestedRunnerIds.length,
+    };
   }
 
   async listMyBookings(userId: string) {
     await this.expireStale();
     const rows = await this.prisma.tourismBooking.findMany({
-      where: { userId },
+      where: {
+        OR: [{ userId }, { runnerUserIds: { has: userId } }],
+      },
       include: {
         partner: { include: { user: { select: { firstName: true, lastName: true, email: true, phone: true } } } },
         package: { select: { cancellationPolicy: true, imageKey: true } },
@@ -705,7 +743,11 @@ export class TourismService {
       take: 100,
     });
     const today = todayInIndia();
-    return rows.map((b) => bookingGuestView(b, today));
+    return rows.map((b) => ({
+      ...bookingGuestView(b, today),
+      bookedByOrg: b.userId !== userId,
+      coveredRunnerCount: b.runnerUserIds?.length ?? 0,
+    }));
   }
 
   /** One of my bookings, with what the voucher and the payment receipt need. */

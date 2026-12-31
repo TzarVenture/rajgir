@@ -74,6 +74,7 @@ function runnerFromProfile(p: Record<string, unknown>): ApiRunnerRegistration {
     netAmount: num(p.netAmount),
     couponCode: strOrNull(p.couponCode),
     paymentStatus: strOrNull(p.paymentStatus),
+    managedByOrg: Boolean(p.managedByOrg),
     qrCodeToken: strOrNull(p.qrCodeToken),
     waiverAgreed: Boolean(p.waiverAgreed),
     createdAt: str(p.createdAt),

@@ -331,7 +331,12 @@ export class UsersService {
       if (profile) {
         if (key === "runnerDraft") {
           // Details saved, race not chosen yet: nothing to pay, no registration number.
-          return { role, status: RUNNER_AWAITING_RACE, profile: { ...profile, raceChosen: false, ...identity }, user: identity };
+          return {
+            role,
+            status: RUNNER_AWAITING_RACE,
+            profile: { ...profile, raceChosen: false, managedByOrg: Boolean(user.registeredByUserId), ...identity },
+            user: identity,
+          };
         }
         const profileStatus = (profile.status ?? profile.paymentStatus ?? "submitted") as string;
         // Staff notes about an influencer are never sent to them.

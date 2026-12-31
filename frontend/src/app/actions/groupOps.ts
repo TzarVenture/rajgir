@@ -36,7 +36,7 @@ export async function addManagedRunnerAction(
 
 export async function bulkAddManagedRunnersAction(
   runners: ApiManagedRunnerInput[]
-): Promise<ActionResult<{ count: number; runners: ApiManagedRunner[] }>> {
+): Promise<ActionResult<{ count: number; runners: ApiManagedRunner[]; skipped?: number; errors?: Array<{ row: number; email: string; reason: string }> }>> {
   const ctx = await authContext();
   if (!ctx) return { success: false, error: SIGNED_OUT };
 
