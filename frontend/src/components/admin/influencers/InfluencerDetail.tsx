@@ -7,6 +7,7 @@ import {
   adminCreateReferralLinkAction,
   adminDeleteInfluencerAccountAction,
   adminDeleteInfluencerAction,
+  adminDeleteReferralLinkAction,
   adminRefreshInfluencerAccountAction,
   adminReviewInfluencerAction,
   adminSetReferralAccessAction,
@@ -24,6 +25,7 @@ import type { ApiAdminInfluencerDetail, ApiReferralSignup } from "@/lib/api";
 import { roleLabel } from "@/lib/auth/roles";
 import { ACCESS_LABELS, STATUS_LABELS, parseCount, profileInput } from "@/lib/influencers";
 import { downloadCsv, toCsv } from "@/lib/volunteerAttendance";
+import { Payments } from "./InfluencerPayments";
 import { ReasonModal } from "./ReasonModal";
 
 type Influencer = ApiAdminInfluencerDetail;
@@ -68,12 +70,14 @@ export function InfluencerDetail({ influencer, links, signups }: { influencer: I
             links={links}
             maxLinks={influencer.maxReferralLinks}
             blocked={blocked}
-            actions={{ create: (input) => adminCreateReferralLinkAction(id, input), update: adminUpdateReferralLinkAction }}
+            actions={{ create: (input) => adminCreateReferralLinkAction(id, input), update: adminUpdateReferralLinkAction, remove: adminDeleteReferralLinkAction }}
           />
           <h3 className="text-sm font-bold text-charcoal-900">By date, last 30 days</h3>
           <ReferralDays daily={influencer.referrals.daily} />
         </div>
       </Panel>
+
+      <Payments influencer={influencer} />
 
       <Signups name={influencer.fullName} signups={signups} />
     </div>

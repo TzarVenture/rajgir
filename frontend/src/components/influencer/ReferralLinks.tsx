@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { LuCheck, LuCopy, LuDownload, LuPencil, LuPlus, LuQrCode } from "react-icons/lu";
+import { LuCheck, LuCopy, LuDownload, LuPencil, LuPlus, LuQrCode, LuTrash2 } from "react-icons/lu";
 import type { ActionResult } from "@/app/actions/dashboard";
 import type { ApiReferralLink, ApiReferralLinkInput, ApiReferralLinkUpdate, ApiReferralOverview } from "@/lib/api";
 import { formatDate } from "@/lib/event";
@@ -12,6 +12,8 @@ import { useRun } from "./useRun";
 export interface ReferralLinkActions {
   create: (input: ApiReferralLinkInput) => Promise<ActionResult>;
   update: (id: string, input: ApiReferralLinkUpdate) => Promise<ActionResult>;
+  /** Works only for a link nobody has used. */
+  remove: (id: string) => Promise<ActionResult>;
 }
 
 /** A referral link with its full address and QR code, prepared on the server. */
@@ -77,7 +79,7 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-/** Referral links with their results: create, rename, switch on or off, copy, QR code. */
+/** Referral links with their results: create, edit, switch on or off, delete while unused, copy, QR code. */
 export function ReferralLinks({
   links,
   maxLinks,
@@ -94,6 +96,7 @@ export function ReferralLinks({
 }) {
   const { pending, error, setError, run } = useRun();
   const [form, setForm] = useState<{ id: string | null; label: string; code: string; destination: string } | null>(null);
+  const [removing, setRemoving] = useState<ShareableLink | null>(null);
   const [qr, setQr] = useState<ShareableLink | null>(null);
   const active = links.filter((l) => l.isActive).length;
 
@@ -126,7 +129,7 @@ export function ReferralLinks({
           {blocked}
         </Notice>
       ) : null}
-      {error && !form ? <Notice tone="error">{error}</Notice> : null}
+      {error && !form && !removing ? <Notice tone="error">{error}</Notice> : null}
       {links.length === 0 ? <p className="text-sm text-charcoal-500">No links yet. Make one for each place you share it, for example Instagram and YouTube.</p> : null}
 
       <ul className="space-y-3">
@@ -165,6 +168,20 @@ export function ReferralLinks({
                   <Button size="sm" variant="secondary" disabled={pending} onClick={() => run(() => actions.update(l.id, { isActive: !l.isActive }))}>
                     {l.isActive ? "Switch off" : "Switch on"}
                   </Button>
+                  {l.clicks || l.signups ? null : (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={LuTrash2}
+                      disabled={pending}
+                      onClick={() => {
+                        setError("");
+                        setRemoving(l);
+                      }}
+                    >
+                      Delete
+                    </Button>
+                  )}
                 </>
               ) : null}
             </div>
@@ -202,6 +219,25 @@ export function ReferralLinks({
               </Button>
             </div>
           </form>
+        ) : null}
+      </Modal>
+
+      <Modal open={Boolean(removing)} onClose={() => setRemoving(null)} title="Delete link">
+        {removing ? (
+          <div className="space-y-4">
+            {error ? <Notice tone="error">{error}</Notice> : null}
+            <p className="text-sm text-charcoal-700">
+              Delete &ldquo;{removing.label}&rdquo;? If you already shared <span className="break-all font-mono">{removing.url}</span>, it will stop working. This cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" size="md" disabled={pending} onClick={() => setRemoving(null)}>
+                Keep link
+              </Button>
+              <Button size="md" loading={pending} onClick={() => run(() => actions.remove(removing.id), () => setRemoving(null))}>
+                Delete link
+              </Button>
+            </div>
+          </div>
         ) : null}
       </Modal>
 

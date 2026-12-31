@@ -85,6 +85,7 @@ function influencer(): DashNavItem[] {
     live("/dashboard/influencer", "Overview", "overview", "Overview"),
     live("/dashboard/influencer/application", "My Application", "registration", "Campaigns"),
     live("/dashboard/influencer/referrals", "Referral Links", "link", "Campaigns"),
+    live("/dashboard/influencer/payments", "Payout & Payments", "payment", "Campaigns"),
     live("/dashboard/influencer/pass", "Media Accreditation Pass", "pass", "Campaigns"),
     live("/dashboard/notifications", "Notifications", "bell", "Account"),
     live("/dashboard/influencer/profile", "Profile & Account", "profile", "Account"),

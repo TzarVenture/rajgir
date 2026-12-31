@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { createMyReferralLink, requestReferralAccess, updateMyReferralLink } from "@/app/actions/influencer";
+import { createMyReferralLink, deleteMyReferralLink, requestReferralAccess, updateMyReferralLink } from "@/app/actions/influencer";
 import { ReferralLinks, type ShareableLink } from "@/components/influencer/ReferralLinks";
 import { useRun } from "@/components/influencer/useRun";
 import { Button, Field, Notice, Textarea } from "@/components/ui";
@@ -34,7 +34,7 @@ export function RequestReferralAccess({ again }: { again: boolean }) {
   );
 }
 
-const actions = { create: createMyReferralLink, update: updateMyReferralLink };
+const actions = { create: createMyReferralLink, update: updateMyReferralLink, remove: deleteMyReferralLink };
 
 export function MyReferralLinks(props: { links: ShareableLink[]; maxLinks: number; canEdit: boolean; blocked?: string }) {
   return <ReferralLinks {...props} actions={actions} />;

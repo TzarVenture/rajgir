@@ -14,8 +14,10 @@ import type {
   SocialAccountDto,
   UpdateReferralLinkDto,
 } from './dto/create-influencer.dto';
+import type { CancelPaymentDto, RecordPaymentDto, UpdatePaymentDto } from './dto/payout.dto';
 import { REVIEW_TRANSITIONS } from './influencers.rules';
 import { ACCOUNT_ORDER, InfluencersService, profileData } from './influencers.service';
+import { PayoutsService } from './payouts.service';
 import { ReferralsService } from './referrals.service';
 
 /** Sign-ups returned for one influencer (and its CSV). */
@@ -29,6 +31,7 @@ export class InfluencersAdminService {
     private readonly admin: AdminService,
     private readonly influencers: InfluencersService,
     private readonly referrals: ReferralsService,
+    private readonly payouts: PayoutsService,
     @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
@@ -68,8 +71,9 @@ export class InfluencersAdminService {
       include: { user: { select: IDENTITY_SELECT }, socialAccounts: { orderBy: ACCOUNT_ORDER } },
     });
     if (!row) throw new NotFoundException('Influencer not found.');
-    const [referrals, shared] = await Promise.all([
+    const [referrals, payout, shared] = await Promise.all([
       this.referrals.overview(id),
+      this.payouts.forStaff(id),
       row.socialAccounts.length
         ? this.prisma.influencerSocialAccount.findMany({
             where: { influencerId: { not: id }, OR: row.socialAccounts.map((a) => ({ platform: a.platform, handle: a.handle })) },
@@ -80,7 +84,7 @@ export class InfluencersAdminService {
     const claimedBy = (a: { platform: string; handle: string }) => shared.filter((s) => s.platform === a.platform && s.handle === a.handle).map((s) => displayName(s.influencer.user));
     const profile = withIdentity(row);
     // Two people claiming the same profile is worth a closer look.
-    return { ...profile, socialAccounts: profile.socialAccounts.map((a) => ({ ...a, alsoClaimedBy: claimedBy(a) })), referrals, ...this.influencers.options() };
+    return { ...profile, socialAccounts: profile.socialAccounts.map((a) => ({ ...a, alsoClaimedBy: claimedBy(a) })), referrals, payout, ...this.influencers.options() };
   }
 
   /** Adds an influencer with a login. Staff chose them, so they start approved. */
@@ -208,6 +212,15 @@ export class InfluencersAdminService {
     const link = await this.referrals.createLink(id, dto);
     if (row.referralStatus !== 'enabled') await this.setReferralAccess(id, { enabled: true }, actor);
     await this.audit(actor, 'CREATE_REFERRAL_LINK', `${row.name}: new link ${link.code}`, id);
+    if (!(await this.payouts.hasDetails(id))) {
+      await this.notifications?.notifyUser({
+        userId: row.userId,
+        category: 'PAYMENT',
+        title: 'Add your payment details',
+        message: `The organisers made the link "${link.label}" for you. Add your UPI ID or bank account and PAN so they can pay you.`,
+        href: '/dashboard/influencer/payments',
+      });
+    }
     return link;
   }
 
@@ -215,6 +228,59 @@ export class InfluencersAdminService {
     const link = await this.referrals.updateLink(linkId, dto);
     await this.audit(actor, 'UPDATE_REFERRAL_LINK', `Link ${link.code}: ${link.label}, ${link.isActive ? 'on' : 'off'}`, link.influencerId);
     return link;
+  }
+
+  async deleteLink(linkId: string, actor: AdminActor) {
+    const link = await this.referrals.deleteLink(linkId);
+    await this.audit(actor, 'DELETE_REFERRAL_LINK', `Deleted unused link ${link.code}: ${link.label}`, link.influencerId);
+    return { deleted: true };
+  }
+
+  // ---------- Payments (sent outside the site) ----------
+
+  async recordPayment(id: string, dto: RecordPaymentDto, actor: AdminActor) {
+    const row = await this.require(id);
+    const payment = await this.payouts.record({ id, name: row.name, email: row.user.email }, dto, actor.email);
+    const amount = `₹${payment.amount.toLocaleString('en-IN')}`;
+    await this.audit(actor, 'RECORD_INFLUENCER_PAYMENT', `${row.name}: ${amount} by ${payment.method}, reference ${payment.reference}`, id);
+    await this.notifications?.notifyUser({
+      userId: row.userId,
+      category: 'PAYMENT',
+      title: `Payment of ${amount} sent`,
+      message: `The organisers paid you ${amount} by ${payment.method === 'UPI' ? 'UPI' : 'bank transfer'}. Reference: ${payment.reference}.`,
+      href: '/dashboard/influencer/payments',
+    });
+    return payment;
+  }
+
+  async updatePayment(id: string, paymentId: string, dto: UpdatePaymentDto, actor: AdminActor) {
+    const row = await this.require(id);
+    const { payment, changes } = await this.payouts.update(id, paymentId, dto);
+    if (!changes.length) return payment;
+    await this.audit(actor, 'UPDATE_INFLUENCER_PAYMENT', `${row.name}: ${changes.join(', ')}`, id);
+    await this.notifications?.notifyUser({
+      userId: row.userId,
+      category: 'PAYMENT',
+      title: 'Payment record corrected',
+      message: `The organisers corrected a payment record. It now shows ₹${payment.amount.toLocaleString('en-IN')}, reference ${payment.reference}.`,
+      href: '/dashboard/influencer/payments',
+    });
+    return payment;
+  }
+
+  async cancelPayment(id: string, paymentId: string, dto: CancelPaymentDto, actor: AdminActor) {
+    const row = await this.require(id);
+    const payment = await this.payouts.cancel(id, paymentId, dto.reason);
+    const amount = `₹${payment.amount.toLocaleString('en-IN')}`;
+    await this.audit(actor, 'CANCEL_INFLUENCER_PAYMENT', `${row.name}: ${amount}, reference ${payment.reference} (${payment.cancelReason})`, id);
+    await this.notifications?.notifyUser({
+      userId: row.userId,
+      category: 'PAYMENT',
+      title: `Payment record of ${amount} cancelled`,
+      message: `The organisers cancelled the record with reference ${payment.reference}. Reason: ${payment.cancelReason}`,
+      href: '/dashboard/influencer/payments',
+    });
+    return { success: true };
   }
 
   /** Who signed up through this influencer's links. Staff only. */

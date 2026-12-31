@@ -111,8 +111,10 @@ export function portalNavForRole(role: string): PortalNav {
               { href: "/dashboard/influencer", label: "Overview", icon: "overview" },
               { href: "/dashboard/influencer/pass", label: "Media pass", icon: "pass" },
               { href: "/dashboard/influencer/referrals", label: "Referral links", icon: "link" },
+              { href: "/dashboard/influencer/payments", label: "Payout & payments", icon: "payment" },
               MY_BOOKINGS,
-              MY_PAYMENTS,
+              // What they paid themselves (tourism bookings), not what the organisers pay them.
+              { ...MY_PAYMENTS, label: "Payments I made" },
             ],
           },
         ],
