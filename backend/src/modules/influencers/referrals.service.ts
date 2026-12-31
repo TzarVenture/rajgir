@@ -120,11 +120,21 @@ export class ReferralsService {
   }
 
   async updateMine(userId: string, linkId: string, dto: UpdateReferralLinkDto) {
+    await this.requireMine(userId, linkId);
+    return this.updateLink(linkId, dto);
+  }
+
+  async deleteMine(userId: string, linkId: string) {
+    await this.requireMine(userId, linkId);
+    await this.deleteLink(linkId);
+    return { deleted: true };
+  }
+
+  private async requireMine(userId: string, linkId: string) {
     const me = await this.mine(userId);
     this.requireAccess(me);
     const link = await this.prisma.referralLink.findFirst({ where: { id: linkId, influencerId: me.id }, select: { id: true } });
     if (!link) throw new NotFoundException('Referral link not found.');
-    return this.updateLink(linkId, dto);
   }
 
   private requireAccess(row: { status: string | null; referralStatus: string }) {
@@ -170,6 +180,19 @@ export class ReferralsService {
     return this.prisma.$transaction(async (tx) => {
       if (dto.isActive) await this.requireRoom(tx, link.influencerId, linkId);
       return tx.referralLink.update({ where: { id: linkId }, data });
+    });
+  }
+
+  /** Only a link nobody has used: results are what payments are based on, so a used link is switched off instead. */
+  async deleteLink(linkId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      // Locked, so a click or sign-up cannot arrive between the check and the delete.
+      await tx.$queryRaw`SELECT id FROM referral_links WHERE id = ${linkId}::uuid FOR UPDATE`;
+      const link = await tx.referralLink.findUnique({ where: { id: linkId }, include: { _count: { select: { clicks: true, attributions: true } } } });
+      if (!link) throw new NotFoundException('Referral link not found.');
+      if (link._count.clicks || link._count.attributions) throw new ConflictException('This link already has results, so it cannot be deleted. Switch it off instead.');
+      await tx.referralLink.delete({ where: { id: linkId } });
+      return link;
     });
   }
 

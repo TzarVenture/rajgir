@@ -683,9 +683,54 @@ model Influencer {
 
   socialAccounts InfluencerSocialAccount[]
   referralLinks  ReferralLink[]
+  payoutDetails  InfluencerPayoutDetails?
+  payments       InfluencerPayment[]
 
   @@index([status])
   @@map("influencers")
+}
+
+/// Where to pay an influencer: a UPI ID, a bank account or both. The influencer only ever sees it masked.
+model InfluencerPayoutDetails {
+  influencerId  String     @id @map("influencer_id") @db.Uuid
+  influencer    Influencer @relation(fields: [influencerId], references: [id], onDelete: Cascade)
+  accountHolder String     @map("account_holder") @db.VarChar(120)
+  upiId         String?    @map("upi_id") @db.VarChar(130)
+  accountNumber String?    @map("account_number") @db.VarChar(18)
+  ifsc          String?    @db.VarChar(11)
+  bankName      String?    @map("bank_name") @db.VarChar(120)
+  pan           String     @db.VarChar(10)
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("influencer_payout_details")
+}
+
+/// Money staff sent to an influencer outside the site. Kept, with the payee's name, when the account is deleted.
+model InfluencerPayment {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  influencerId String?     @map("influencer_id") @db.Uuid
+  influencer   Influencer? @relation(fields: [influencerId], references: [id], onDelete: SetNull)
+  payeeName    String      @map("payee_name") @db.VarChar(160)
+  payeeEmail   String      @map("payee_email") @db.VarChar(255)
+  /// Rupees.
+  amount       Int
+  paidOn       DateTime    @map("paid_on") @db.Date
+  /// UPI | BANK
+  method       String      @db.VarChar(8)
+  /// UTR or UPI transaction ID.
+  reference    String      @db.VarChar(64)
+  /// Shown to the influencer.
+  note         String?     @db.VarChar(300)
+  /// Email of the staff member.
+  recordedBy   String      @map("recorded_by") @db.VarChar(255)
+  /// Recorded by mistake: stays in the history, not counted.
+  cancelledAt  DateTime?   @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason String?     @map("cancel_reason") @db.VarChar(300)
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([influencerId, paidOn])
+  @@map("influencer_payments")
 }
 
 /// One social profile of an influencer.

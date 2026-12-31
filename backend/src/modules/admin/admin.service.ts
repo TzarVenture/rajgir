@@ -384,6 +384,9 @@ export class AdminService {
         });
         if (dto.role === Role.INFLUENCER) {
           await tx.influencer.upsert({ where: { userId }, update: {}, create: { ...EMPTY_INFLUENCER, userId } });
+        } else if (dto.role !== undefined) {
+          // No longer an influencer: the profile and its links stop. Staff can restore the profile if the role comes back.
+          await tx.influencer.updateMany({ where: { userId }, data: { status: 'removed', statusReason: null } });
         }
         return user;
       });

@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { accountSummary, emptySocial, mainAccount, parseCount, socialInput } from "@/lib/influencers";
 import { cleanReferralCode, decodeReferral, encodeReferral, safeDestination } from "@/lib/referralCookie";
+import { payoutErrors, upiProblem } from "@/lib/payout";
 import { portalNavForRole } from "@/lib/navigation/portalNav";
 
 describe("influencer social account form", () => {
@@ -62,5 +63,29 @@ describe("influencer menu", () => {
     const hrefs = portalNavForRole("INFLUENCER").groups.flatMap((g) => g.items.map((i) => i.href));
     assert.ok(hrefs.includes("/dashboard/influencer/referrals"));
     assert.ok(!hrefs.some((h) => /brand-kit|deliverables/.test(h)));
+  });
+});
+
+describe("payment details form", () => {
+  const draft = { accountHolder: "Ravi Kumar", pan: "abcde1234f", upiId: "ravi@okbank", accountNumber: "1234 5678 9012", confirmAccount: "123456789012", ifsc: "sbin0001234", bankName: "SBI" };
+  const none = { pan: false, accountNumber: false };
+  const keys = (change: Partial<typeof draft>, saved = none) => Object.keys(payoutErrors({ ...draft, ...change }, ["payee", "upi", "bank"], saved));
+
+  it("accepts good details and points at each wrong field", () => {
+    assert.deepEqual(keys({}), []);
+    assert.deepEqual(keys({ confirmAccount: "123456789013" }), ["confirmAccount"]);
+    assert.deepEqual(keys({ pan: "ABC", ifsc: "KOTAK811", bankName: " " }), ["pan", "ifsc", "bankName"]);
+    assert.deepEqual(Object.keys(payoutErrors({ ...draft, ifsc: "", upiId: "" }, ["payee"], none)), []);
+  });
+
+  it("lets hidden saved numbers stay empty", () => {
+    const empty = { pan: "", accountNumber: "", confirmAccount: "" };
+    assert.deepEqual(keys(empty), ["pan", "accountNumber"]);
+    assert.deepEqual(keys(empty, { pan: true, accountNumber: true }), []);
+  });
+
+  it("tells an email address from a UPI ID", () => {
+    assert.match(upiProblem("test@gmail.com") ?? "", /email/);
+    for (const ok of ["ravi@okbank", "98765.43210@ybl", "Ravi-K@paytm"]) assert.equal(upiProblem(ok), undefined, ok);
   });
 });

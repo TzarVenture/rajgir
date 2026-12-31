@@ -1129,6 +1129,48 @@ export interface ApiReferralLinkUpdate {
   isActive?: boolean;
 }
 
+/** For the influencer, accountNumber and pan arrive masked; staff get them in full. */
+export interface ApiPayoutDetails {
+  accountHolder: string;
+  upiId: string | null;
+  accountNumber: string | null;
+  ifsc: string | null;
+  bankName: string | null;
+  pan: string;
+  updatedAt: string;
+}
+
+/** Left out = keep the saved value, empty = clear it. */
+export type ApiPayoutDetailsInput = Partial<Record<Exclude<keyof ApiPayoutDetails, "updatedAt">, string>>;
+
+export interface ApiInfluencerPayment {
+  id: string;
+  /** Rupees. */
+  amount: number;
+  /** YYYY-MM-DD */
+  paidOn: string;
+  method: "UPI" | "BANK";
+  reference: string;
+  note: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  createdAt: string;
+}
+
+export interface ApiMyInfluencerPayments {
+  /** Without cancelled payments. */
+  total: number;
+  payments: ApiInfluencerPayment[];
+}
+
+export interface ApiRecordPaymentInput {
+  amount: number;
+  paidOn: string;
+  method: "UPI" | "BANK";
+  reference: string;
+  note?: string;
+}
+
 export interface ApiAdminInfluencer extends ApiInfluencerBase {
   adminNotes: string | null;
   maxReferralLinks: number;
@@ -1138,6 +1180,7 @@ export interface ApiAdminInfluencer extends ApiInfluencerBase {
 
 export interface ApiAdminInfluencerDetail extends Omit<ApiAdminInfluencer, "clicks" | "signups"> {
   referrals: ApiReferralOverview;
+  payout: { details: ApiPayoutDetails | null; total: number; payments: (ApiInfluencerPayment & { recordedBy: string })[] };
   youtubeAuto: boolean;
 }
 
@@ -2170,6 +2213,11 @@ export const api = {
       send<ApiSocialAccount>("PATCH", `influencers/me/social-accounts/${id}`, payload, ctx),
     removeAccount: (id: string, ctx: CallContext) => remove<{ deleted: boolean }>(`influencers/me/social-accounts/${id}`, ctx),
     referrals: (ctx: CallContext) => get<ApiMyReferrals>("influencers/me/referrals", ctx),
+    payoutDetails: (ctx: CallContext) => get<{ details: ApiPayoutDetails | null }>("influencers/me/payout-details", ctx),
+    savePayoutDetails: (payload: ApiPayoutDetailsInput, ctx: CallContext) => send<{ details: ApiPayoutDetails }>("PUT", "influencers/me/payout-details", payload, ctx),
+    deletePayoutDetails: (ctx: CallContext) => remove<{ deleted: boolean }>("influencers/me/payout-details", ctx),
+    deleteLink: (id: string, ctx: CallContext) => remove<{ deleted: boolean }>(`influencers/me/referral-links/${id}`, ctx),
+    payments: (ctx: CallContext) => get<ApiMyInfluencerPayments>("influencers/me/payments", ctx),
     requestReferrals: (note: string | undefined, ctx: CallContext) => post<ApiMyReferrals>("influencers/me/referral-request", { note }, ctx),
     createLink: (payload: ApiReferralLinkInput, ctx: CallContext) => post<{ id: string; code: string }>("influencers/me/referral-links", payload, ctx),
     updateLink: (id: string, payload: ApiReferralLinkUpdate, ctx: CallContext) =>
@@ -2514,6 +2562,12 @@ export const api = {
       post<{ id: string; code: string }>(`admin/influencers/${id}/referral-links`, payload, ctx),
     updateReferralLink: (linkId: string, payload: ApiReferralLinkUpdate, ctx: CallContext) =>
       send<{ id: string }>("PATCH", `admin/influencers/referral-links/${linkId}`, payload, ctx),
+    deleteReferralLink: (linkId: string, ctx: CallContext) => remove<{ deleted: boolean }>(`admin/influencers/referral-links/${linkId}`, ctx),
+    updateInfluencerPayment: (id: string, paymentId: string, payload: Partial<ApiRecordPaymentInput>, ctx: CallContext) =>
+      send<ApiInfluencerPayment>("PATCH", `admin/influencers/${id}/payments/${paymentId}`, payload, ctx),
+    recordInfluencerPayment: (id: string, payload: ApiRecordPaymentInput, ctx: CallContext) => post<ApiInfluencerPayment>(`admin/influencers/${id}/payments`, payload, ctx),
+    cancelInfluencerPayment: (id: string, paymentId: string, reason: string, ctx: CallContext) =>
+      post<{ success: boolean }>(`admin/influencers/${id}/payments/${paymentId}/cancel`, { reason }, ctx),
     reviewInfluencer: (id: string, decision: ApiInfluencerDecision, reason: string | undefined, ctx: CallContext) =>
       post(`admin/influencers/${id}/review`, { decision, reason }, ctx),
     incidents: (ctx: CallContext) => get<Array<ApiIncident & { volunteer?: { assignedStation: string | null; user?: { firstName: string; lastName: string; phone: string | null } } }>>("incidents", ctx),

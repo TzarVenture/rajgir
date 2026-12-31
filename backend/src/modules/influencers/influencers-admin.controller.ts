@@ -15,6 +15,7 @@ import {
   SocialAccountDto,
   UpdateReferralLinkDto,
 } from './dto/create-influencer.dto';
+import { CancelPaymentDto, RecordPaymentDto, UpdatePaymentDto } from './dto/payout.dto';
 import { InfluencersAdminService } from './influencers-admin.service';
 
 const uuid = new ParseUUIDPipe();
@@ -45,6 +46,12 @@ export class InfluencersAdminController {
   @Patch('referral-links/:linkId')
   updateLink(@CurrentUser() auth: AuthContext, @Param('linkId', uuid) linkId: string, @Body() dto: UpdateReferralLinkDto) {
     return this.service.updateLink(linkId, dto, actorOf(auth));
+  }
+
+  @Delete('referral-links/:linkId')
+  @ApiOperation({ summary: 'Delete a link nobody has used' })
+  deleteLink(@CurrentUser() auth: AuthContext, @Param('linkId', uuid) linkId: string) {
+    return this.service.deleteLink(linkId, actorOf(auth));
   }
 
   @Get(':id')
@@ -100,6 +107,25 @@ export class InfluencersAdminController {
   @Post(':id/referral-links')
   createLink(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: CreateReferralLinkDto) {
     return this.service.createLink(id, dto, actorOf(auth));
+  }
+
+  @Post(':id/payments')
+  @ApiOperation({ summary: 'Record a payment already sent by UPI or bank transfer' })
+  recordPayment(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: RecordPaymentDto) {
+    return this.service.recordPayment(id, dto, actorOf(auth));
+  }
+
+  @Patch(':id/payments/:paymentId')
+  @ApiOperation({ summary: 'Correct a recorded payment' })
+  updatePayment(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Param('paymentId', uuid) paymentId: string, @Body() dto: UpdatePaymentDto) {
+    return this.service.updatePayment(id, paymentId, dto, actorOf(auth));
+  }
+
+  @Post(':id/payments/:paymentId/cancel')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cancel a payment recorded by mistake (stays in the history)' })
+  cancelPayment(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Param('paymentId', uuid) paymentId: string, @Body() dto: CancelPaymentDto) {
+    return this.service.cancelPayment(id, paymentId, dto, actorOf(auth));
   }
 
   @Get(':id/signups')

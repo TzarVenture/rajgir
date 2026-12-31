@@ -5,6 +5,7 @@ import {
   api,
   type ApiInfluencerDecision,
   type ApiInfluencerProfileInput,
+  type ApiRecordPaymentInput,
   type ApiReferralLinkInput,
   type ApiReferralLinkUpdate,
   type ApiSocialAccountInput,
@@ -129,6 +130,22 @@ export async function adminSetReferralAccessAction(id: string, payload: { enable
 
 export async function adminCreateReferralLinkAction(id: string, payload: ApiReferralLinkInput): Promise<ActionResult> {
   return adminAction((ctx) => api.admin.createReferralLink(id, payload, ctx), "Could not create the link.");
+}
+
+export async function adminRecordInfluencerPaymentAction(id: string, payload: ApiRecordPaymentInput): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.recordInfluencerPayment(id, payload, ctx), "Could not record the payment.");
+}
+
+export async function adminUpdateInfluencerPaymentAction(id: string, paymentId: string, payload: Partial<ApiRecordPaymentInput>): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.updateInfluencerPayment(id, paymentId, payload, ctx), "Could not save the payment.");
+}
+
+export async function adminDeleteReferralLinkAction(linkId: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.deleteReferralLink(linkId, ctx), "Could not delete the link.");
+}
+
+export async function adminCancelInfluencerPaymentAction(id: string, paymentId: string, reason: string): Promise<ActionResult> {
+  return adminAction((ctx) => api.admin.cancelInfluencerPayment(id, paymentId, reason, ctx), "Could not cancel the payment.");
 }
 
 export async function adminUpdateReferralLinkAction(linkId: string, payload: ApiReferralLinkUpdate): Promise<ActionResult> {
