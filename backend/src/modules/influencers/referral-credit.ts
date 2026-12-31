@@ -3,12 +3,12 @@ import { normalizeReferralCode } from './influencers.rules';
 
 type Db = Pick<Prisma.TransactionClient, 'referralLink' | 'referralAttribution'>;
 
-/** The link behind a code, only while it works: switched on, influencer approved, referral access enabled. */
+/** The link behind a code, only while it works: switched on, influencer approved with a working login, referral access enabled. */
 export async function findWorkingLink(db: Pick<Db, 'referralLink'>, rawCode: string | null | undefined) {
   const code = normalizeReferralCode(rawCode);
   if (!code) return null;
   return db.referralLink.findFirst({
-    where: { code, isActive: true, influencer: { status: 'approved', referralStatus: 'enabled' } },
+    where: { code, isActive: true, influencer: { status: 'approved', referralStatus: 'enabled', user: { role: 'INFLUENCER', status: { not: 'SUSPENDED' } } } },
     select: { id: true, destination: true, influencer: { select: { userId: true } } },
   });
 }

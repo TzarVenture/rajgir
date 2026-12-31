@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
@@ -17,7 +17,9 @@ import {
   UpdateReferralLinkDto,
   UpdateSocialAccountDto,
 } from './dto/create-influencer.dto';
+import { SavePayoutDetailsDto } from './dto/payout.dto';
 import { InfluencersService } from './influencers.service';
+import { PayoutsService } from './payouts.service';
 import { ReferralsService } from './referrals.service';
 
 const perMinute = (limit: number) => ({ default: { limit, ttl: 60_000 } });
@@ -30,6 +32,7 @@ export class InfluencersController {
   constructor(
     private readonly influencers: InfluencersService,
     private readonly referrals: ReferralsService,
+    private readonly payouts: PayoutsService,
   ) {}
 
   @Public()
@@ -126,6 +129,42 @@ export class InfluencersController {
   @UseGuards(ApprovedInfluencerGuard)
   updateLink(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: UpdateReferralLinkDto) {
     return this.referrals.updateMine(auth.dbUser.id, id, dto);
+  }
+
+  @Delete('me/referral-links/:id')
+  @Roles(Role.INFLUENCER)
+  @UseGuards(ApprovedInfluencerGuard)
+  @ApiOperation({ summary: 'Delete a link nobody has used' })
+  deleteLink(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.referrals.deleteMine(auth.dbUser.id, id);
+  }
+
+  @Get('me/payout-details')
+  @Roles(Role.INFLUENCER)
+  @ApiOperation({ summary: 'Where I get paid (account number and PAN masked)' })
+  payoutDetails(@CurrentUser() auth: AuthContext) {
+    return this.payouts.myDetails(auth.dbUser.id);
+  }
+
+  @Put('me/payout-details')
+  @Roles(Role.INFLUENCER)
+  @Throttle(perMinute(10))
+  @ApiOperation({ summary: 'Save my UPI ID or bank account, and PAN' })
+  savePayoutDetails(@CurrentUser() auth: AuthContext, @Body() dto: SavePayoutDetailsDto) {
+    return this.payouts.saveMyDetails(auth.dbUser.id, dto);
+  }
+
+  @Delete('me/payout-details')
+  @Roles(Role.INFLUENCER)
+  deletePayoutDetails(@CurrentUser() auth: AuthContext) {
+    return this.payouts.deleteMyDetails(auth.dbUser.id);
+  }
+
+  @Get('me/payments')
+  @Roles(Role.INFLUENCER)
+  @ApiOperation({ summary: 'Payments the organisers made to me' })
+  payments(@CurrentUser() auth: AuthContext) {
+    return this.payouts.myPayments(auth.dbUser.id);
   }
 }
 

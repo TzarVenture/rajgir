@@ -64,6 +64,9 @@ export class SupportService {
       orderBy: { createdAt: 'desc' },
       select: { registrationNumber: true },
     });
+    // Influencers have no race number: use the reference their dashboard shows.
+    const influencer = user.role === 'INFLUENCER' ? await this.prisma.influencer.findUnique({ where: { userId: user.id }, select: { id: true } }) : null;
+    const registrationNumber = influencer ? `INF-${influencer.id.slice(0, 8).toUpperCase()}` : (runner?.registrationNumber ?? null);
 
     for (let attempt = 0; attempt < 5; attempt++) {
       const ticketNumber = await this.nextTicketNumber();
@@ -75,7 +78,7 @@ export class SupportService {
             requesterName: displayName(user).slice(0, 120),
             requesterEmail: email.slice(0, 160),
             requesterRole: user.role ?? null,
-            registrationNumber: runner?.registrationNumber ?? null,
+            registrationNumber,
             category: dto.topic,
             subject: dto.subject,
             message: dto.message,

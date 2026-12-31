@@ -6,6 +6,8 @@ import { PrismaClient } from '@prisma/client';
 import { AdminService } from '../src/modules/admin/admin.service';
 import { InfluencersAdminService } from '../src/modules/influencers/influencers-admin.service';
 import { InfluencersService } from '../src/modules/influencers/influencers.service';
+import { FeedService } from '../src/modules/feed/feed.service';
+import { PayoutsService } from '../src/modules/influencers/payouts.service';
 import { ReferralsService } from '../src/modules/influencers/referrals.service';
 import type { YouTubeFetcher, YouTubeResult } from '../src/modules/influencers/youtube.fetcher';
 import { UsersService } from '../src/modules/users/users.service';
@@ -31,6 +33,8 @@ describe('influencer flow (PostgreSQL)', { skip: !url && 'set TEST_DATABASE_URL 
   let service: InfluencersService;
   let admin: InfluencersAdminService;
   let referrals: ReferralsService;
+  let payouts: PayoutsService;
+  let notes: FakeNotifications;
   const tag = Math.random().toString(36).slice(2, 8);
   const actor = { id: randomUUID(), email: `staff-${tag}@example.com`, role: 'SUPER_ADMIN' as const };
   let youtube: YouTubeResult = { status: 'unavailable', reason: 'off' };
@@ -70,16 +74,19 @@ describe('influencer flow (PostgreSQL)', { skip: !url && 'set TEST_DATABASE_URL 
     const auth = { signUp: async () => ({ data: { user: { id: randomUUID(), identities: [{}] }, session: null }, error: null }) };
     const authAdmin = { createUser: async () => ({ data: { user: { id: randomUUID() } }, error: null }), deleteUser: async () => ({}) };
     const supabase = { anon: { auth }, admin: { auth: { admin: authAdmin } } } as any;
-    const notes = new FakeNotifications().asService();
-    users = new UsersService(db, supabase, notes);
+    notes = new FakeNotifications();
+    const noteService = notes.asService();
+    users = new UsersService(db, supabase, noteService);
     const fetcher = { get enabled() { return youtube.status !== 'unavailable'; }, fetch: async () => youtube } as unknown as YouTubeFetcher;
-    service = new InfluencersService(db, users, fetcher, notes);
-    referrals = new ReferralsService(db, notes);
-    admin = new InfluencersAdminService(db, new AdminService(db, supabase, undefined, notes), service, referrals, notes);
+    service = new InfluencersService(db, users, fetcher, noteService);
+    referrals = new ReferralsService(db, noteService);
+    payouts = new PayoutsService(db, noteService);
+    admin = new InfluencersAdminService(db, new AdminService(db, supabase, undefined, noteService), service, referrals, payouts, noteService);
   });
 
   after(async () => {
     await prisma.user.deleteMany({ where: { email: { startsWith: `inf-${tag}-` } } });
+    await prisma.influencerPayment.deleteMany({ where: { recordedBy: actor.email } });
     await prisma.auditLog.deleteMany({ where: { actorEmail: actor.email } });
     await prisma.$disconnect();
   });
@@ -258,6 +265,94 @@ describe('influencer flow (PostgreSQL)', { skip: !url && 'set TEST_DATABASE_URL 
     await admin.review(inf.id, { decision: 'approve' }, actor);
     await admin.setReferralAccess(inf.id, { enabled: false }, actor);
     await blocked();
+  });
+
+  it('payment details: masked for the influencer, full for staff, never in the audit log', async () => {
+    const inf = await apply();
+    assert.deepEqual(await payouts.myDetails(inf.userId), { details: null });
+    assert.equal(await status(payouts.saveMyDetails(inf.userId, { accountHolder: 'Asha', pan: 'ABCDE1234F' })), 400);
+    const bank = { accountHolder: 'Asha', accountNumber: '123456789012', ifsc: 'SBIN0001234', bankName: 'SBI', pan: 'ABCDE1234F' };
+    const mine = JSON.stringify([await payouts.saveMyDetails(inf.userId, bank), await payouts.myDetails(inf.userId), await service.me(inf.userId), await users.getRegistration(inf.userId)]);
+    assert.ok(mine.includes('9012') && !mine.includes('123456789012') && !mine.includes('ABCDE1234F'));
+    await payouts.saveMyDetails(inf.userId, { upiId: 'asha@okbank' });
+    const { details } = (await admin.detail(inf.id)).payout;
+    assert.deepEqual([details?.accountNumber, details?.pan, details?.upiId], ['123456789012', 'ABCDE1234F', 'asha@okbank']);
+    assert.ok(!JSON.stringify((await admin.list(500)).influencers).includes('123456789012'));
+    assert.deepEqual(await payouts.deleteMyDetails(inf.userId), { deleted: true });
+    assert.deepEqual(await payouts.myDetails(inf.userId), { details: null });
+    assert.equal(await status(payouts.deleteMyDetails(inf.userId)), 404);
+    await admin.remove(inf.id, actor);
+    assert.equal(await status(payouts.saveMyDetails(inf.userId, { upiId: 'x1@okbank' })), 403);
+    assert.ok(!JSON.stringify(await prisma.auditLog.findMany({ where: { actorEmail: actor.email } })).includes('123456789012'));
+  });
+
+  it('payments: recorded once, cancelled not deleted, and kept after the account is gone', async () => {
+    const [inf, other] = [await apply(), await apply()];
+    const pay = (extra = {}) => admin.recordPayment(inf.id, { amount: 5000, paidOn: '2026-01-15', method: 'UPI', reference: `UTR${tag}`, ...extra }, actor);
+    assert.equal(await status(pay({ paidOn: '2999-01-01' })), 400);
+    assert.equal(await status(pay({ reference: '  ' })), 400);
+    const twice = await Promise.allSettled([pay(), pay({ reference: `utr${tag}` })]);
+    assert.equal(twice.filter((r) => r.status === 'fulfilled').length, 1);
+    const second = await pay({ reference: `B${tag}`, amount: 700, method: 'BANK' });
+    assert.equal((await payouts.myPayments(inf.userId)).total, 5700);
+    assert.equal((await payouts.myPayments(other.userId)).payments.length, 0);
+    const edit = (dto: object, who = inf.id) => admin.updatePayment(who, second.id, dto, actor);
+    assert.equal((await edit({ amount: 900, note: ' Reel ' })).amount, 900);
+    assert.equal(await status(edit({ reference: `utr${tag}` })), 409);
+    assert.equal(await status(edit({ paidOn: '2999-01-01' })), 400);
+    assert.equal(await status(edit({ amount: 1 }, other.id)), 404);
+    const log = await prisma.auditLog.findFirst({ where: { actorEmail: actor.email, action: 'UPDATE_INFLUENCER_PAYMENT' } });
+    assert.ok(JSON.stringify(log).includes('amount 700 -> 900, note none -> Reel'));
+    assert.equal((await payouts.myPayments(inf.userId)).total, 5900);
+    assert.equal(await status(admin.cancelPayment(other.id, second.id, { reason: 'x' }, actor)), 404);
+    await admin.cancelPayment(inf.id, second.id, { reason: 'Typed twice' }, actor);
+    assert.equal(await status(admin.cancelPayment(inf.id, second.id, { reason: 'again' }, actor)), 409);
+    assert.equal(await status(edit({ amount: 5 })), 409);
+    const mine = await payouts.myPayments(inf.userId);
+    assert.deepEqual([mine.total, mine.payments.length], [5000, 2]);
+    assert.ok(!JSON.stringify(mine).includes(actor.email), 'influencers do not see which staff member recorded it');
+    await prisma.user.delete({ where: { id: inf.userId } });
+    const kept = await prisma.influencerPayment.findMany({ where: { reference: { contains: tag, mode: 'insensitive' } } });
+    assert.deepEqual(kept.map((p) => [p.influencerId, p.payeeEmail.startsWith('inf-')]), [[null, true], [null, true]]);
+  });
+
+  it('an unused link can be deleted; one with results or of someone else cannot', async () => {
+    const [inf, other] = [await approvedWithLink(`T${tag}E`), await approvedWithLink(`T${tag}F`)];
+    assert.equal(await status(referrals.deleteMine(inf.userId, other.link.id)), 404);
+    await referrals.click({ code: inf.link.code, visitorId: randomUUID(), userAgent: 'Mozilla/5.0 Chrome/143.0' });
+    assert.equal(await status(referrals.deleteMine(inf.userId, inf.link.id)), 409);
+    assert.deepEqual(await referrals.deleteMine(other.userId, other.link.id), { deleted: true });
+    const unused = await admin.createLink(inf.id, { label: 'Unused' }, actor);
+    await admin.deleteLink(unused.id, actor);
+    assert.deepEqual((await referrals.overview(inf.id)).links.map((l) => l.id), [inf.link.id]);
+  });
+
+  it('a suspended login or another role stops the links; a stopped influencer has no visible or editable posts', async () => {
+    const code = `T${tag}D`;
+    const inf = await approvedWithLink(code);
+    const click = () => referrals.click({ code, visitorId: randomUUID(), userAgent: 'Mozilla/5.0 Chrome/143.0' });
+    await click();
+    await prisma.user.update({ where: { id: inf.userId }, data: { status: 'SUSPENDED' } });
+    assert.equal(await status(click()), 404);
+    await prisma.user.update({ where: { id: inf.userId }, data: { status: 'ACTIVE' } });
+
+    const feed = new FeedService(prisma as unknown as PrismaService, {} as any, notes.asService());
+    const reader = { id: await signUp(), role: 'RUNNER' as const };
+    const author = { id: inf.userId, role: 'INFLUENCER' as const };
+    const post = await prisma.feedPost.create({ data: { authorId: inf.userId, body: 'hello' } });
+    const plain = await prisma.feedPost.create({ data: { authorId: reader.id, body: 'no influencer profile' } });
+    await feed.get(reader, post.id);
+    await feed.get(author, plain.id);
+    await admin.review(inf.id, { decision: 'suspend', reason: 'x' }, actor);
+    assert.equal(await status(feed.get(reader, post.id)), 404);
+    assert.equal(await status(feed.update(author, post.id, { body: 'changed' })), 403);
+    await admin.review(inf.id, { decision: 'approve' }, actor);
+    assert.equal((await feed.update(author, post.id, { body: 'changed' })).body, 'changed');
+
+    await (admin as any).admin.updateUser(inf.userId, { role: 'RUNNER' }, actor);
+    assert.equal((await prisma.influencer.findUniqueOrThrow({ where: { id: inf.id } })).status, 'removed');
+    assert.equal(await status(click()), 404);
+    assert.equal(await status(feed.get(reader, post.id)), 404);
   });
 
   it('a broken referral never blocks a sign-up', async () => {

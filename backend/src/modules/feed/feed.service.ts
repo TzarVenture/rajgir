@@ -8,6 +8,9 @@ import { FeedMediaService } from './feed-media.service';
 import { AUTHOR_SELECT, VISIBLE_COMMENT, type Viewer, authorView, postInclude, postView } from './feed-view';
 import { COMMENT_PAGE_SIZE, FEED_PAGE_SIZE, type Cursor, cleanText, decodeCursor, encodeCursor, postContentProblem } from './feed.rules';
 
+/** Influencers staff stopped: their posts are hidden and cannot be edited until they are back. */
+const STOPPED = ['suspended', 'removed'];
+
 const NOT_FOUND = 'This post is no longer available.';
 
 function cursorOf(raw: string | undefined): Cursor | null {
@@ -37,7 +40,11 @@ export class FeedService {
 
   /** What a member may see. Filtering happens in the query, so a page is never short. */
   private visibleTo(viewerId: string): Prisma.FeedPostWhereInput {
-    return { status: 'VISIBLE', author: { status: { not: 'SUSPENDED' } }, reports: { none: { reporterId: viewerId } } };
+    return {
+      status: 'VISIBLE',
+      author: { status: { not: 'SUSPENDED' }, OR: [{ influencer: null }, { influencer: { status: null } }, { influencer: { status: { notIn: STOPPED } } }] },
+      reports: { none: { reporterId: viewerId } },
+    };
   }
 
   async list(viewer: Viewer, query: FeedQueryDto) {
@@ -95,9 +102,10 @@ export class FeedService {
 
   /** The text only: attachments stay as published. */
   async update(viewer: Viewer, id: string, dto: UpdatePostDto) {
-    const post = await this.prisma.feedPost.findFirst({ where: { id, status: 'VISIBLE' }, include: { media: { select: { kind: true } } } });
+    const post = await this.prisma.feedPost.findFirst({ where: { id, status: 'VISIBLE' }, include: { media: { select: { kind: true } }, author: { select: { influencer: { select: { status: true } } } } } });
     if (!post) throw new NotFoundException(NOT_FOUND);
     if (post.authorId !== viewer.id) throw new ForbiddenException('Only the author can edit this post.');
+    if (STOPPED.includes(post.author.influencer?.status ?? '')) throw new ForbiddenException('Your influencer profile is not active. Contact the organisers for help.');
     const body = cleanText(dto.body);
     const problem = postContentProblem(body, post.media.map((m) => m.kind), !!post.videoEmbedId);
     if (problem) throw new BadRequestException(problem);

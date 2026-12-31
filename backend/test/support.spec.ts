@@ -51,6 +51,8 @@ class FakeSupportPrisma {
     },
   };
 
+  influencer = { findUnique: async () => ({ id: 'abcdef12-0000-4000-8000-000000000000' }) };
+
   supportTicket = {
     findFirst: async () => {
       const last = [...this.tickets].reverse().find((t) => t.ticketNumber.startsWith('TKT-'));
@@ -95,6 +97,11 @@ describe('SupportService', () => {
   beforeEach(() => {
     prisma = new FakeSupportPrisma();
     service = new SupportService(prisma as unknown as PrismaService, new FakeNotifications().asService());
+  });
+
+  it('adds the INF- reference to the ticket of an influencer', async () => {
+    await service.createMyTicket(user({ role: 'INFLUENCER' }), dto);
+    assert.equal(prisma.tickets[0].registrationNumber, 'INF-ABCDEF12');
   });
 
   it('takes the sender details from the account, not from the request', async () => {

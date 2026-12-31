@@ -5,9 +5,9 @@ import { InfluencerLoadProblem } from "@/components/dashboard/influencer/Influen
 import { InfluencerStatusBadge } from "@/components/dashboard/influencer/InfluencerStatusBadge";
 import { QuickActionsCard } from "@/components/dashboard/overview/OverviewWidgets";
 import { Avatar } from "@/components/profile/Avatar";
-import { Card, StatCard } from "@/components/ui";
+import { Card, Notice, StatCard } from "@/components/ui";
 import { api } from "@/lib/api";
-import { formatDate } from "@/lib/event";
+import { EVENT, formatDate } from "@/lib/event";
 import { audienceWord, formatCount, platformLabel } from "@/lib/influencers";
 import { getInfluencerDashboardContext } from "@/lib/influencerDashboard";
 
@@ -18,7 +18,8 @@ export default async function InfluencerDashboard() {
   if (!data || !ctx) return <InfluencerLoadProblem load={load} />;
 
   const { inf, status, approved, main } = data;
-  const referrals = (await api.influencers.referrals(ctx)).data;
+  const [{ data: referrals }, payout] = await Promise.all([api.influencers.referrals(ctx), api.influencers.payoutDetails(ctx)]);
+  const paymentsHref = "/dashboard/influencer/payments";
   const access = inf.referralStatus;
   const hasLinks = Boolean(referrals?.links.length);
   const place = [inf.city, inf.country].filter(Boolean).join(", ");
@@ -46,6 +47,18 @@ export default async function InfluencerDashboard() {
       state: hasLinks ? "done" : approved && access === "enabled" ? "todo" : "later",
       action: approved && access === "enabled" ? { label: "Create link", href: "/dashboard/influencer/referrals" } : undefined,
     },
+    // Left out when the details could not be loaded: never ask for something already given.
+    ...(payout.data && status !== "removed"
+      ? [
+          {
+            id: "payout",
+            title: "Add your payment details",
+            detail: payout.data.details ? "Saved. Keep them up to date." : "Your UPI ID or bank account, and PAN, so the organisers can pay you.",
+            state: payout.data.details ? "done" : approved ? "todo" : "later",
+            action: approved && !payout.data.details ? { label: "Add details", href: paymentsHref } : undefined,
+          } satisfies ActionItem,
+        ]
+      : []),
   ];
 
   return (
@@ -61,7 +74,17 @@ export default async function InfluencerDashboard() {
         </div>
       </Card>
 
-      {approved ? null : <ApplicationStatus status={status} reason={inf.statusReason} />}
+      {approved ? (
+        <Notice tone="info">
+          Our team will contact you by phone or email about your collaboration. Questions? Write to{" "}
+          <a href={`mailto:${EVENT.contacts.helpEmail}`} className="font-semibold underline">
+            {EVENT.contacts.helpEmail}
+          </a>
+          .
+        </Notice>
+      ) : (
+        <ApplicationStatus status={status} reason={inf.statusReason} />
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
@@ -78,6 +101,7 @@ export default async function InfluencerDashboard() {
       <QuickActionsCard
         actions={[
           { label: "Referral links", description: "Create, share, see results", href: "/dashboard/influencer/referrals" },
+          { label: "Payout & payments", description: "Payment details and history", href: paymentsHref },
           { label: "Social accounts", description: "Add or update your profiles", href: "/dashboard/influencer/profile" },
           { label: approved ? "Post in the feed" : "See the feed", description: "Reach marathon members", href: "/feed" },
           { label: "Help", description: "Ask the organisers", href: "/dashboard/influencer/support" },

@@ -1,7 +1,15 @@
-import { afterEach, describe, it } from 'node:test';
+import { after, afterEach, before, describe, it } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { generateReferralCode, isBotUserAgent, normalizeReferralCode, parseSocialProfile, type Platform } from '../src/modules/influencers/influencers.rules';
 import { YouTubeFetcher } from '../src/modules/influencers/youtube.fetcher';
+import { mergePayoutDetails, maskTail, paidOnDate } from '../src/modules/influencers/payouts.rules';
+import { InfluencersAdminController } from '../src/modules/influencers/influencers-admin.controller';
+import { InfluencersAdminService } from '../src/modules/influencers/influencers-admin.service';
+import { InfluencersController } from '../src/modules/influencers/influencers.controller';
+import { InfluencersService } from '../src/modules/influencers/influencers.service';
+import { PayoutsService } from '../src/modules/influencers/payouts.service';
+import { ReferralsService } from '../src/modules/influencers/referrals.service';
+import { call, startTestApp, type TestApp } from './support/app';
 
 const good = (platform: Platform, input: string) => {
   const r = parseSocialProfile(platform, input);
@@ -105,5 +113,95 @@ describe('YouTube numbers', () => {
     assert.equal((await new YouTubeFetcher().fetch('@a')).status, 'unavailable');
     delete process.env.YOUTUBE_API_KEY;
     assert.equal((await new YouTubeFetcher().fetch('@a')).status, 'unavailable');
+  });
+});
+
+describe('payment details', () => {
+  const upi = { accountHolder: ' Ravi  Kumar ', upiId: 'Ravi.K@OkBank', pan: 'abcde1234f' };
+  const bank = { accountHolder: 'Ravi', accountNumber: '1234 5678 9012', ifsc: 'sbin0001234', bankName: 'SBI', pan: 'ABCDE1234F' };
+  const ok = (input: Parameters<typeof mergePayoutDetails>[0], saved: Parameters<typeof mergePayoutDetails>[1] = null) => {
+    const r = mergePayoutDetails(input, saved);
+    assert.ok(r.ok === true, r.ok === false ? r.error : '');
+    return r.ok === true ? r.details : assert.fail();
+  };
+
+  it('accepts UPI or a bank account and cleans the values', () => {
+    assert.deepEqual(ok(upi), { accountHolder: 'Ravi Kumar', upiId: 'ravi.k@okbank', accountNumber: null, ifsc: null, bankName: null, pan: 'ABCDE1234F' });
+    assert.deepEqual(ok(bank), { accountHolder: 'Ravi', upiId: null, accountNumber: '123456789012', ifsc: 'SBIN0001234', bankName: 'SBI', pan: 'ABCDE1234F' });
+  });
+
+  it('refuses incomplete or wrong details', () => {
+    for (const input of [
+      {}, { ...upi, pan: '' }, { ...upi, pan: 'ABC' }, { ...upi, accountHolder: ' ' }, { ...upi, upiId: 'ravi' }, { ...upi, upiId: 'test@gmail.com' }, { ...upi, upiId: '' },
+      { ...bank, ifsc: '' }, { ...bank, ifsc: 'SBIN1001234' }, { ...bank, accountNumber: '1234' }, { ...bank, accountNumber: '••••••••9012' }, { ...bank, bankName: '' }, { ...upi, bankName: 'SBI' },
+    ]) assert.equal(mergePayoutDetails(input, null).ok, false, JSON.stringify(input));
+  });
+
+  it('keeps what is left out and clears what is emptied', () => {
+    const saved = ok(bank);
+    assert.equal(ok({ upiId: 'ravi@okbank' }, saved).accountNumber, '123456789012');
+    assert.deepEqual(ok({ upiId: 'ravi@okbank', accountNumber: '', ifsc: '', bankName: '' }, saved).accountNumber, null);
+    assert.equal(mergePayoutDetails({ accountNumber: '' }, saved).ok, false);
+    const oldMistake = { ...saved, upiId: 'test@gmail.com' };
+    assert.equal(ok({ bankName: 'State Bank' }, oldMistake).bankName, 'State Bank');
+    assert.equal(mergePayoutDetails({ upiId: 'test@gmail.com' }, oldMistake).ok, false);
+  });
+
+  it('masks numbers and checks the payment day in India', () => {
+    assert.equal(maskTail('123456789012'), '••••••••9012');
+    assert.equal(maskTail(null), null);
+    const now = new Date('2027-01-14T20:00:00Z'); // already the 15th in India
+    assert.ok(paidOnDate('2027-01-15', now));
+    for (const day of ['2027-01-16', '2026-02-30', '15-01-2027', '', '1999-01-01']) assert.equal(paidOnDate(day, now), null, day);
+  });
+});
+
+describe('who may see and record payments', () => {
+  const stub = new Proxy({}, { get: (_t, prop) => (prop === 'then' || typeof prop === 'symbol' ? undefined : async () => ({ ok: true })) });
+  const ID = '11111111-1111-4111-8111-111111111111';
+  const payment = { amount: 5000, paidOn: '2026-01-15', method: 'UPI', reference: 'UTR1' };
+  const tokens: Record<string, string> = {};
+  let app: TestApp;
+
+  before(async () => {
+    app = await startTestApp({
+      controllers: [InfluencersController, InfluencersAdminController],
+      providers: [InfluencersService, InfluencersAdminService, ReferralsService, PayoutsService].map((provide) => ({ provide, useValue: stub })),
+    });
+    for (const role of ['INFLUENCER', 'RUNNER', 'ORGANIZER', 'SUPER_ADMIN']) {
+      const email = `${role.toLowerCase()}@example.com`;
+      const auth = app.supabase.addAuthUser(email, 'x');
+      app.prisma.addUser({ email, supabaseAuthId: auth.id, role, status: 'ACTIVE' });
+      tokens[role] = app.supabase.issueSession(auth.id).access_token;
+    }
+  });
+  after(() => app.close());
+
+  const as = async (role: string, method: string, path: string, body?: unknown) => (await call(app, method, path, { token: tokens[role], body })).status;
+
+  it('payment details belong to the influencer', async () => {
+    assert.equal((await call(app, 'GET', '/influencers/me/payout-details')).status, 401);
+    for (const [method, path] of [['GET', '/influencers/me/payout-details'], ['PUT', '/influencers/me/payout-details'], ['GET', '/influencers/me/payments'], ['DELETE', '/influencers/me/payout-details']]) {
+      const body = method === 'PUT' ? { upiId: 'a1@okbank' } : undefined;
+      assert.equal(await as('INFLUENCER', method, path, body), 200, path);
+      for (const role of ['RUNNER', 'SUPER_ADMIN']) assert.equal(await as(role, method, path, body), 403, `${role} ${path}`);
+    }
+    assert.equal(await as('INFLUENCER', 'PUT', '/influencers/me/payout-details', { influencerId: ID }), 400);
+  });
+
+  it('only a super admin records or cancels payments, with valid values', async () => {
+    const path = `/admin/influencers/${ID}/payments`;
+    for (const role of ['INFLUENCER', 'RUNNER', 'ORGANIZER']) {
+      assert.equal(await as(role, 'GET', `/admin/influencers/${ID}`), 403, role);
+      assert.equal(await as(role, 'POST', path, payment), 403, role);
+      assert.equal(await as(role, 'POST', `${path}/${ID}/cancel`, { reason: 'x' }), 403, role);
+      assert.equal(await as(role, 'PATCH', `${path}/${ID}`, { amount: 1 }), 403, role);
+      assert.equal(await as(role, 'DELETE', `/admin/influencers/referral-links/${ID}`), 403, role);
+    }
+    assert.equal(await as('SUPER_ADMIN', 'POST', path, payment), 201);
+    assert.equal(await as('SUPER_ADMIN', 'POST', `${path}/${ID}/cancel`, { reason: 'x' }), 200);
+    assert.equal(await as('SUPER_ADMIN', 'PATCH', `${path}/${ID}`, { amount: 10 }), 200);
+    assert.equal(await as('SUPER_ADMIN', 'PATCH', `${path}/${ID}`, { amount: 0 }), 400);
+    for (const bad of [{ amount: 0 }, { amount: -5 }, { amount: 10.5 }, { method: 'CASH' }, { reference: '' }]) assert.equal(await as('SUPER_ADMIN', 'POST', path, { ...payment, ...bad }), 400, JSON.stringify(bad));
   });
 });
