@@ -2084,6 +2084,20 @@ export const api = {
       get<ApiTourismReviewReport[]>(`admin/tourism/reports${status ? `?status=${status}` : ""}`, ctx),
     adminResolveReport: (id: string, payload: { status: "RESOLVED" | "DISMISSED"; action?: ApiTourismReportAction; note?: string }, ctx: CallContext) =>
       post<{ success: boolean; action: string; closed: number }>(`admin/tourism/reports/${id}/resolve`, payload, ctx),
+    createPackageReport: (packageId: string, payload: { category: ApiTourismPackageReportCategory; reason: string }, ctx: CallContext) =>
+      post<{ success: boolean; alreadyReported: boolean; report: ApiTourismPackageReport }>(`tourism/packages/${packageId}/reports`, payload, ctx),
+    myPackageReports: (ctx: CallContext) =>
+      get<ApiTourismPackageReport[]>("tourism/package-reports/me", ctx),
+    updateMyPackageReport: (reportId: string, payload: { category?: ApiTourismPackageReportCategory; reason?: string }, ctx: CallContext) =>
+      send<ApiTourismPackageReport>("PATCH", `tourism/package-reports/${reportId}`, payload, ctx),
+    deleteMyPackageReport: (reportId: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`tourism/package-reports/${reportId}`, { method: "DELETE", headers: contextHeaders(ctx) }),
+    adminPackageReports: (ctx: CallContext, status?: "OPEN" | "RESOLVED" | "DISMISSED") =>
+      get<ApiTourismPackageReport[]>(`admin/tourism/package-reports${status ? `?status=${status}` : ""}`, ctx),
+    adminResolvePackageReport: (reportId: string, payload: { status: "RESOLVED" | "DISMISSED"; action?: ApiTourismPackageReportAction; note?: string }, ctx: CallContext) =>
+      send<{ success: boolean; action: string; closed: number }>("PATCH", `admin/tourism/package-reports/${reportId}`, payload, ctx),
+    adminDeletePackageReport: (reportId: string, ctx: CallContext) =>
+      request<{ success: boolean }>(`admin/tourism/package-reports/${reportId}`, { method: "DELETE", headers: contextHeaders(ctx) }),
     adminCancelBooking: (id: string, reason: string, ctx: CallContext) =>
       post<{ success: boolean; refundDue: boolean }>(`admin/tourism/bookings/${id}/cancel`, { reason }, ctx),
     markRefunded: (id: string, payload: { reference: string; note?: string }, ctx: CallContext) =>
@@ -4226,6 +4240,40 @@ export interface ApiTourismReviewReply {
 export type ApiTourismReportAction = "NONE" | "HIDE_REVIEW" | "DELETE_REVIEW" | "DELETE_REPLY";
 export type ApiTourismReportResult = { success: boolean; alreadyReported: boolean };
 
+export type ApiTourismPackageReportCategory =
+  | "MISLEADING_DETAILS"
+  | "WRONG_PRICE_OR_LOCATION"
+  | "SCAM_OR_FRAUD"
+  | "INAPPROPRIATE_CONTENT"
+  | "OTHER";
+
+export type ApiTourismPackageReportAction = "NONE" | "HIDE_PACKAGE" | "DELETE_PACKAGE";
+
+/** A report filed by any signed-in user against a tourism package (full CRUD for reporter while OPEN, and admin). */
+export interface ApiTourismPackageReport {
+  id: string;
+  packageId: string | null;
+  packageStatus: string | null;
+  packageDeleted: boolean;
+  reporterId: string;
+  reporterName: string;
+  reporterEmail: string | null;
+  reporterRole: string | null;
+  category: ApiTourismPackageReportCategory;
+  reason: string;
+  snapshotTitle: string;
+  snapshotPartnerName: string;
+  snapshotPriceInr: number;
+  snapshotMapsUrl: string | null;
+  status: "OPEN" | "RESOLVED" | "DISMISSED";
+  action: string | null;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  resolutionNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** A report on a review or reply, with a copy of what was reported (kept even if the content is removed). */
 export interface ApiTourismReviewReport {
   id: string;
@@ -4337,12 +4385,15 @@ export interface ApiTourismPackage {
   priceInr: number;
   unitLabel: string;
   runnerDiscountPct: number;
+  totalCapacity?: number | null;
+  totalRemaining?: number | null;
   maxGuestsPerUnit: number;
   durationNights: number;
   minNights: number;
   maxNights: number;
   availableFrom: string;
   availableTo: string;
+  mapsUrl?: string | null;
   featured: boolean;
   amenities: string[];
   rating: ApiTourismRating;
@@ -4377,6 +4428,7 @@ export interface ApiTourismPackageInput {
   priceInr: number;
   runnerDiscountPct: number;
   capacityPerDay: number;
+  totalCapacity?: number | null;
   maxGuestsPerUnit: number;
   durationNights: number;
   minNights: number;
@@ -4384,6 +4436,7 @@ export interface ApiTourismPackageInput {
   availableFrom: string;
   availableTo: string;
   cancellationPolicy: string;
+  mapsUrl?: string | null;
 }
 
 export interface ApiTourismOwnerPackage extends ApiTourismPackageInput {
@@ -4421,7 +4474,6 @@ export interface ApiTourismBookingRequest {
   endDate?: string;
   units: number;
   guests?: number;
-  runnerUserIds?: string[];
   guestName: string;
   guestPhone: string;
   specialRequests?: string;
@@ -4473,6 +4525,7 @@ interface ApiTourismBookingCore {
 export interface ApiTourismGuestBooking extends ApiTourismBookingCore {
   imageUrl: string | null;
   cancellationPolicy: string | null;
+  mapsUrl?: string | null;
   location: string | null;
   /** Shared once the booking is paid. */
   partnerContact: { name: string; phone: string | null; email: string | null } | null;
@@ -4483,8 +4536,6 @@ export interface ApiTourismGuestBooking extends ApiTourismBookingCore {
   mapPin?: { latitude: number; longitude: number } | null;
   hasVoucher?: boolean;
   canReview?: boolean;
-  bookedByOrg?: boolean;
-  coveredRunnerCount?: number;
   review?: ApiTourismOwnReview | null;
 }
 

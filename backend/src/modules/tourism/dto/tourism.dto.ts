@@ -16,7 +16,17 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { MAX_UNITS_PER_BOOKING, PACKAGE_KINDS, REPORT_ACTIONS, type ReportAction, TOURISM_AMENITIES } from '../tourism.rules';
+import {
+  MAX_UNITS_PER_BOOKING,
+  PACKAGE_KINDS,
+  PACKAGE_REPORT_ACTIONS,
+  PACKAGE_REPORT_CATEGORIES,
+  REPORT_ACTIONS,
+  type PackageReportAction,
+  type PackageReportCategory,
+  type ReportAction,
+  TOURISM_AMENITIES,
+} from '../tourism.rules';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MESSAGE = 'Use the date format YYYY-MM-DD.';
@@ -77,6 +87,13 @@ export class CreateTourismPackageDto {
   @Max(1000)
   capacityPerDay!: number;
 
+  @ApiPropertyOptional({ example: 100, description: 'Optional hard limit on total slots sold across all dates combined.' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10000)
+  totalCapacity?: number | null;
+
   @ApiProperty({ example: 2 })
   @IsInt()
   @Min(1)
@@ -114,6 +131,12 @@ export class CreateTourismPackageDto {
   @MinLength(10)
   @MaxLength(2000)
   cancellationPolicy!: string;
+
+  @ApiProperty({ example: 'https://maps.app.goo.gl/example123', description: 'Google Maps link to the destination or property.' })
+  @IsString()
+  @MinLength(1, { message: 'Enter a Google Maps link for this package.' })
+  @MaxLength(500, { message: 'Google Maps link must be 500 characters or fewer.' })
+  mapsUrl!: string;
 }
 
 export class UpdateTourismPackageDto extends PartialType(CreateTourismPackageDto) {
@@ -150,13 +173,6 @@ export class CreateTourismBookingDto {
   @Min(1)
   @Max(MAX_UNITS_PER_BOOKING * 20)
   guests?: number;
-
-  @ApiPropertyOptional({ description: 'Team / School / Corporate only: roster runner user IDs covered by this booking.' })
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(500)
-  @IsUUID('all', { each: true })
-  runnerUserIds?: string[];
 
   @ApiProperty({ example: 'Asha Verma' })
   @IsString()
@@ -429,4 +445,49 @@ export class TourismReviewVisibilityDto {
   @IsString()
   @MaxLength(300)
   reason?: string;
+}
+
+// ---------------------------------------------------------------- package reports (full CRUD)
+
+export class CreateTourismPackageReportDto {
+  @ApiProperty({ enum: PACKAGE_REPORT_CATEGORIES, example: 'WRONG_PRICE_OR_LOCATION' })
+  @IsIn(PACKAGE_REPORT_CATEGORIES as unknown as string[])
+  category!: PackageReportCategory;
+
+  @ApiProperty({ minLength: 3, maxLength: 500, example: 'The Google Maps link points to a different city.' })
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason!: string;
+}
+
+export class UpdateTourismPackageReportDto {
+  @ApiPropertyOptional({ enum: PACKAGE_REPORT_CATEGORIES })
+  @IsOptional()
+  @IsIn(PACKAGE_REPORT_CATEGORIES as unknown as string[])
+  category?: PackageReportCategory;
+
+  @ApiPropertyOptional({ minLength: 3, maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason?: string;
+}
+
+export class ResolveTourismPackageReportDto {
+  @ApiProperty({ enum: ['RESOLVED', 'DISMISSED'] })
+  @IsIn(['RESOLVED', 'DISMISSED'])
+  status!: 'RESOLVED' | 'DISMISSED';
+
+  @ApiPropertyOptional({ enum: PACKAGE_REPORT_ACTIONS, description: 'What to do with the reported package (default NONE).' })
+  @IsOptional()
+  @IsIn(PACKAGE_REPORT_ACTIONS as unknown as string[])
+  action?: PackageReportAction;
+
+  @ApiPropertyOptional({ maxLength: 300, description: 'Optional note shown to the reporter and partner (when hiding).' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
 }

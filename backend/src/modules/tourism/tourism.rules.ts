@@ -262,6 +262,7 @@ export interface PackageInput {
   priceInr: number;
   runnerDiscountPct: number;
   capacityPerDay: number;
+  totalCapacity?: number | null;
   maxGuestsPerUnit: number;
   durationNights: number;
   minNights: number;
@@ -269,6 +270,42 @@ export interface PackageInput {
   availableFrom: string;
   availableTo: string;
   cancellationPolicy: string;
+  mapsUrl?: string | null;
+}
+
+const GOOGLE_MAPS_MAX_LEN = 500;
+
+/**
+ * Validates that a string is a genuine HTTPS Google Maps URL (e.g. from "Share -> Copy link" or the browser bar).
+ * Returns a plain-English error message, or null when valid.
+ */
+export function googleMapsUrlProblem(raw: string | null | undefined, opts: { required?: boolean } = {}): string | null {
+  const value = (raw ?? '').trim();
+  if (!value) {
+    return opts.required ? 'Enter a Google Maps link for this package.' : null;
+  }
+  if (value.length > GOOGLE_MAPS_MAX_LEN) {
+    return `Google Maps link must be ${GOOGLE_MAPS_MAX_LEN} characters or fewer.`;
+  }
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return 'Enter a valid Google Maps link starting with https:// (for example https://maps.app.goo.gl/... or https://www.google.com/maps/...).';
+  }
+  if (url.protocol !== 'https:') {
+    return 'Google Maps link must start with https://.';
+  }
+  const host = url.hostname.toLowerCase();
+  const path = url.pathname;
+  const isShortShare = host === 'maps.app.goo.gl' && path.length > 1;
+  const isLegacyShort = host === 'goo.gl' && path.startsWith('/maps');
+  const isMapsSubdomain = host === 'maps.google.com' || host === 'maps.google.co.in';
+  const isGoogleMapsPath = (host === 'google.com' || host === 'www.google.com' || host === 'google.co.in' || host === 'www.google.co.in') && path.startsWith('/maps');
+  if (!isShortShare && !isLegacyShort && !isMapsSubdomain && !isGoogleMapsPath) {
+    return 'Use a valid Google Maps link (maps.app.goo.gl, goo.gl/maps, or google.com/maps).';
+  }
+  return null;
 }
 
 /** Cross-field checks the DTO cannot express. Returns the first problem in plain words, or null. */
@@ -283,27 +320,13 @@ export function packageProblem(p: PackageInput): string | null {
   if (p.kind === 'PACKAGE' && p.durationNights > 0 && daysBetween(from, to) + 1 < p.durationNights) {
     return 'The availability window is shorter than the package itself.';
   }
+  const mapsError = googleMapsUrlProblem(p.mapsUrl, { required: false });
+  if (mapsError) return mapsError;
   return null;
 }
 
-/** Edits that change what guests are buying need staff review again; capacity changes alone do not. */
-export const REVIEWED_FIELDS = [
-  'kind',
-  'title',
-  'summary',
-  'description',
-  'includes',
-  'amenities',
-  'priceInr',
-  'runnerDiscountPct',
-  'maxGuestsPerUnit',
-  'durationNights',
-  'minNights',
-  'maxNights',
-  'availableFrom',
-  'availableTo',
-  'cancellationPolicy',
-] as const;
+/** Edits that require staff review again on a live package: only price and Google Maps link. */
+export const REVIEWED_FIELDS = ['priceInr', 'mapsUrl'] as const;
 
 // ---------------------------------------------------------------- amenities, location, verification, reviews
 
@@ -391,6 +414,18 @@ export const REVIEW_REPLIES_PER_REVIEW = 200;
 export const REVIEW_REPLY_DUPLICATE_MS = 10 * 60_000;
 export const REPORT_ACTIONS = ['NONE', 'HIDE_REVIEW', 'DELETE_REVIEW', 'DELETE_REPLY'] as const;
 export type ReportAction = (typeof REPORT_ACTIONS)[number];
+
+export const PACKAGE_REPORT_CATEGORIES = [
+  'MISLEADING_DETAILS',
+  'WRONG_PRICE_OR_LOCATION',
+  'SCAM_OR_FRAUD',
+  'INAPPROPRIATE_CONTENT',
+  'OTHER',
+] as const;
+export type PackageReportCategory = (typeof PACKAGE_REPORT_CATEGORIES)[number];
+
+export const PACKAGE_REPORT_ACTIONS = ['NONE', 'HIDE_PACKAGE', 'DELETE_PACKAGE'] as const;
+export type PackageReportAction = (typeof PACKAGE_REPORT_ACTIONS)[number];
 
 /** How long a guest can write or change a review after the stay. */
 export const REVIEW_WINDOW_DAYS = 90;

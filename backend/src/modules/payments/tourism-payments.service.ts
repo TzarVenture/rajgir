@@ -1,9 +1,10 @@
 import { randomBytes } from 'crypto';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
+import { gstShareOfInclusive } from '../../common/constants/payments';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { IDENTITY_SELECT, displayName } from '../users/users.service';
-import { BOOKING_STATUS, ORDER_STATUS, REFUND_STATUS, TOURISM_LEDGER_LABEL, eachDay, firstFullDay } from '../tourism/tourism.rules';
+import { BOOKING_STATUS, ORDER_STATUS, REFUND_STATUS, TOURISM_LEDGER_LABEL, eachDay, firstFullDay, holdsCapacity } from '../tourism/tourism.rules';
 import { holdingBookings, lockPackage } from '../tourism/tourism.util';
 import { PaymentGateway } from './payment.gateway';
 import { VerifyPaymentDto } from './dto/payments.dto';
@@ -119,7 +120,34 @@ export class TourismPaymentsService {
       });
       if (moved.count === 0) {
         if (order.providerPaymentId && order.providerPaymentId !== providerPaymentId) {
-          this.logger.warn(`Second payment ${providerPaymentId} for tourism order ${providerOrderId}; refund it in the gateway.`);
+          this.logger.warn(`Second payment ${providerPaymentId} for tourism order ${providerOrderId}; recording REFUND_DUE.`);
+          const dupExists = await tx.paymentTransaction.findFirst({
+            where: { referenceCode: providerPaymentId.slice(0, 80) },
+            select: { id: true },
+          });
+          if (!dupExists) {
+            const dupAmount = Math.round(order.amountPaise / 100);
+            await tx.paymentTransaction.create({
+              data: {
+                registrationNumber: b.reference.slice(0, 64),
+                payerName: b.guestName.slice(0, 120),
+                payerEmail: b.guestEmail.slice(0, 120),
+                distance: TOURISM_LEDGER_LABEL,
+                amount: dupAmount,
+                gstAmount: gstShareOfInclusive(dupAmount),
+                method: (method ?? 'RAZORPAY').toUpperCase().slice(0, 32),
+                referenceCode: providerPaymentId.slice(0, 80),
+                status: 'REFUND_DUE',
+                notes: `DUPLICATE PAYMENT — second payment for already-paid tourism booking ${b.reference} (${providerOrderId}). Refund required.`.slice(0, 300),
+              },
+            });
+            await this.notifications.notifyAdmins({
+              category: 'PAYMENT',
+              title: `Duplicate tourism payment refund due (${b.reference})`,
+              message: `Second payment of ₹${dupAmount.toLocaleString('en-IN')} arrived for already-paid booking ${b.reference} (${providerOrderId}). Refund ${providerPaymentId}.`,
+              href: '/admin/payments',
+            });
+          }
         }
         return { changed: false as const };
       }
@@ -137,10 +165,25 @@ export class TourismPaymentsService {
         // Staff changed the price after this order was created: the old amount is returned and the guest pays the new one.
         refundReason = 'The organisers changed the booking price before this payment completed. Please pay the new amount.';
       } else if (current.packageId) {
-        const pkg = await tx.tourismPackage.findUnique({ where: { id: current.packageId }, select: { capacityPerDay: true } });
+        const pkg = await tx.tourismPackage.findUnique({ where: { id: current.packageId }, select: { capacityPerDay: true, totalCapacity: true } });
         const holding = await holdingBookings(tx, current.packageId, current.startDate, current.endDate, now, { committedOnly: true, excludeId: current.id });
         const full = pkg ? firstFullDay(eachDay(current.startDate, current.endDate), pkg.capacityPerDay, holding, current.units) : null;
-        if (full) refundReason = `The places were given to other guests after the payment deadline (${full}).`;
+        if (full) {
+          refundReason = `The places were given to other guests after the payment deadline (${full}).`;
+        } else if (pkg && pkg.totalCapacity != null) {
+          const allActive = await tx.tourismBooking.findMany({
+            where: {
+              packageId: current.packageId,
+              id: { not: current.id },
+              status: { in: [BOOKING_STATUS.AWAITING_PAYMENT, BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.CHECKED_IN, BOOKING_STATUS.NO_SHOW] },
+            },
+            select: { status: true, startDate: true, endDate: true, units: true, respondBy: true, payBy: true },
+          });
+          const usedTotal = allActive.filter((x) => x.status === BOOKING_STATUS.NO_SHOW || holdsCapacity(x, now)).reduce((sum, x) => sum + x.units, 0);
+          if (usedTotal + current.units > pkg.totalCapacity) {
+            refundReason = `All total slots (${pkg.totalCapacity}) were taken by other guests after the payment deadline.`;
+          }
+        }
       }
 
       const amountInr = Math.round(order.amountPaise / 100);

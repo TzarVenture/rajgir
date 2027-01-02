@@ -2,17 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { LuArrowRight, LuCheck, LuMapPin } from "react-icons/lu";
+import { LuArrowRight, LuCheck, LuExternalLink, LuMapPin } from "react-icons/lu";
 import SiteHeader from "@/components/layout/SiteHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
 import { Badge, Breadcrumb, Card, Notice } from "@/components/ui";
 import { BookingPanel } from "@/components/tourism/BookingPanel";
 import { PackageReviews } from "@/components/tourism/PackageReviews";
+import { ReportPackageButton } from "@/components/tourism/ReportPackageButton";
 import { TourismMap } from "@/components/tourism/TourismMap";
 import { AmenityList, RatingSummary, TrustBadge } from "@/components/tourism/TourismExtras";
 import { api } from "@/lib/api";
 import { authContext, getCurrentUser } from "@/lib/auth/session";
-import { formatDay, kindLabel, priceLine } from "@/lib/tourismPackages";
+import { formatDay, googleMapsHref, kindLabel, priceLine } from "@/lib/tourismPackages";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -46,20 +47,19 @@ export default async function TourismPackagePage({ params }: { params: Promise<{
       </div>
     );
   }
-  const isGroupRole =
-    user?.role === "TEAM_CAPTAIN" || user?.role === "SCHOOL_COORDINATOR" || user?.role === "CORPORATE_MANAGER";
-  const groupRes = isGroupRole && ctx ? await api.groups.dashboard(ctx) : null;
-  const rosterRunners =
-    groupRes?.success && groupRes.data
-      ? groupRes.data.runners.map((r) => ({ userId: r.userId, fullName: r.fullName, email: r.email }))
-      : [];
-
   const pkg = res.data;
+  const mapsHref = googleMapsHref(pkg.mapsUrl, pkg.partner);
   const activeStatuses = new Set(["REQUESTED", "AWAITING_PAYMENT", "CONFIRMED", "CHECKED_IN"]);
-  const myBookingsRes = user && ctx ? await api.tourism.myBookings(ctx) : null;
+  const [myBookingsRes, myReportsRes] = user && ctx
+    ? await Promise.all([api.tourism.myBookings(ctx), api.tourism.myPackageReports(ctx).catch(() => null)])
+    : [null, null];
   const existingBooking =
     myBookingsRes?.success && myBookingsRes.data
       ? (myBookingsRes.data.find((b) => b.packageId === pkg.id && activeStatuses.has(b.status)) ?? null)
+      : null;
+  const existingReport =
+    myReportsRes?.success && myReportsRes.data
+      ? (myReportsRes.data.find((r) => r.packageId === pkg.id && r.status === "OPEN") ?? null)
       : null;
   // Only a stay or tour that has happened can be reviewed (the server decides this as canReview).
   const reviewableBooking =
@@ -103,6 +103,18 @@ export default async function TourismPackagePage({ params }: { params: Promise<{
                   <div className="mt-2">
                     <RatingSummary rating={pkg.rating} />
                   </div>
+                  {mapsHref ? (
+                    <a
+                      href={mapsHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-btn border border-charcoal-200 bg-white px-3 py-1.5 text-xs font-semibold text-charcoal-800 hover:border-brand-red hover:text-brand-red"
+                    >
+                      <LuMapPin className="h-3.5 w-3.5 text-brand-red" aria-hidden />
+                      Open in Google Maps
+                      <LuExternalLink className="h-3 w-3" aria-hidden />
+                    </a>
+                  ) : null}
                   <p className="mt-4 text-base font-medium text-charcoal-700">{pkg.summary}</p>
                   <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-charcoal-600">{pkg.description}</p>
                 </div>
@@ -194,7 +206,7 @@ export default async function TourismPackagePage({ params }: { params: Promise<{
               </Link>
             </div>
 
-            <div className="lg:sticky lg:top-24 lg:self-start">
+            <div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
               <BookingPanel
                 pkg={pkg}
                 signedIn={Boolean(user)}
@@ -203,7 +215,13 @@ export default async function TourismPackagePage({ params }: { params: Promise<{
                 loginHref={`/login?redirect=${encodeURIComponent(`/tourism/${pkg.id}`)}`}
                 existingBooking={existingBooking}
                 isOwner={Boolean(user?.id && pkg.ownerUserId && user.id === pkg.ownerUserId)}
-                rosterRunners={rosterRunners}
+              />
+              <ReportPackageButton
+                packageId={pkg.id}
+                packageTitle={pkg.title}
+                signedIn={Boolean(user)}
+                isOwner={Boolean(user?.id && pkg.ownerUserId && user.id === pkg.ownerUserId)}
+                existingReport={existingReport}
               />
             </div>
           </div>

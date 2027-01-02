@@ -29,6 +29,17 @@ import {
 } from "@/app/actions/bibs";
 import { Badge, Button, Field, Modal, Notice, Select, StatCard, TextInput, Textarea } from "@/components/ui";
 import type { ApiBib, ApiBibList, ApiBibStatus } from "@/lib/api";
+import { downloadWorkbook } from "@/lib/spreadsheet";
+
+const BIB_SAMPLE_ROWS = [
+  { registrationNumber: "RJG-2027-10K-1001", bibNumber: "21045", rfidTag: "E20034120001" },
+  { registrationNumber: "RJG-2027-10K-1002", bibNumber: "104829", rfidTag: "" },
+];
+
+const BIB_TEMPLATE_CSV = [
+  "registrationNumber,bibNumber,rfidTag",
+  ...BIB_SAMPLE_ROWS.map((r) => `${r.registrationNumber},${r.bibNumber},${r.rfidTag}`),
+].join("\r\n");
 
 const BIB_CODE_REGEX = /^\d{4,6}$/;
 
@@ -862,9 +873,29 @@ export function BibsAdminView({
       {/* Bulk CSV Modal */}
       <Modal open={bulkOpen} onClose={() => !busy && setBulkOpen(false)} title="Bulk upload manual bibs" size="lg">
         <form onSubmit={submitBulk} className="space-y-3">
-          <p className="text-xs text-charcoal-600">
-            Paste one row per line: <code>registrationNumber, bibNumber, rfidTag (optional)</code>. Bib numbers must be 4 to 6 digits (0–9). Paid runners only; overrides existing bibs.
-          </p>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <p className="min-w-0 flex-1 text-xs text-charcoal-600">
+              Paste one row per line: <code>registrationNumber, bibNumber, rfidTag (optional)</code>. Bib numbers must be 4 to 6 digits (0–9). Paid runners only; overrides existing bibs.
+            </p>
+            <div className="flex shrink-0 flex-wrap gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                icon={LuDownload}
+                onClick={() => void downloadWorkbook([{ name: "Bibs Template", rows: BIB_SAMPLE_ROWS }], "bibs-upload-template.xlsx")}
+              >
+                Sample Excel (.xlsx)
+              </Button>
+              <a
+                href={`data:text/csv;charset=utf-8,${encodeURIComponent(BIB_TEMPLATE_CSV)}`}
+                download="bibs-upload-template.csv"
+                className="inline-flex items-center gap-1 rounded-btn border border-charcoal-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-charcoal-700 hover:border-brand-red hover:text-brand-red"
+              >
+                <LuDownload className="h-3.5 w-3.5" aria-hidden /> Sample CSV
+              </a>
+            </div>
+          </div>
           <Textarea
             rows={8}
             value={csvText}

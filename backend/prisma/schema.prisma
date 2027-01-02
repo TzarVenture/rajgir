@@ -83,6 +83,7 @@ model User {
   tourismReviews        TourismReview[]
   tourismReviewReplies  TourismReviewReply[]
   tourismReviewReports  TourismReviewReport[]
+  tourismPackageReports TourismPackageReport[]
   adminProfile          AdminProfile?
   superAdminProfile     SuperAdminProfile?
   createdAdmins         AdminProfile[]         @relation("AdminCreatedBy")
@@ -1377,6 +1378,8 @@ model TourismPackage {
   runnerDiscountPct  Int      @default(0) @map("runner_discount_pct")
   /// Rooms (STAY) or places (other kinds) that can be sold for each date.
   capacityPerDay     Int      @map("capacity_per_day")
+  /// Optional total slots cap across all dates combined (null = unlimited across dates, per-day only).
+  totalCapacity      Int?     @map("total_capacity")
   maxGuestsPerUnit   Int      @default(2) @map("max_guests_per_unit")
   /// PACKAGE only: nights included (0 = a day package).
   durationNights     Int      @default(0) @map("duration_nights")
@@ -1387,6 +1390,8 @@ model TourismPackage {
   availableFrom      DateTime @map("available_from") @db.Date
   availableTo        DateTime @map("available_to") @db.Date
   cancellationPolicy String   @map("cancellation_policy") @db.Text
+  /// Google Maps link for the destination/property so guests can open directions directly.
+  mapsUrl            String?  @map("maps_url") @db.VarChar(500)
 
   /// DRAFT | PENDING | APPROVED | REJECTED | HIDDEN (unpublished by staff)
   status       String    @default("DRAFT") @db.VarChar(16)
@@ -1398,8 +1403,9 @@ model TourismPackage {
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  bookings TourismBooking[]
-  reviews  TourismReview[]
+  bookings       TourismBooking[]
+  reviews        TourismReview[]
+  packageReports TourismPackageReport[]
 
   @@index([partnerId])
   @@index([status])
@@ -1593,6 +1599,37 @@ model TourismReviewReport {
   @@index([replyId])
   @@index([reporterId])
   @@map("tourism_review_reports")
+}
+
+/// Reports filed by any signed-in user against a tourism package (full CRUD for reporter while OPEN, and admin).
+model TourismPackageReport {
+  id                  String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  packageId           String?         @map("package_id") @db.Uuid
+  package             TourismPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  reporterId          String          @map("reporter_id") @db.Uuid
+  reporter            User            @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  /// MISLEADING_DETAILS | WRONG_PRICE_OR_LOCATION | SCAM_OR_FRAUD | INAPPROPRIATE_CONTENT | OTHER
+  category            String          @db.VarChar(32)
+  reason              String          @db.VarChar(500)
+  /// Snapshot at the time of report so evidence stays intact if the partner edits or deletes the package.
+  snapshotTitle       String          @default("") @map("snapshot_title") @db.VarChar(120)
+  snapshotPartnerName String          @default("") @map("snapshot_partner_name") @db.VarChar(128)
+  snapshotPriceInr    Int             @default(0) @map("snapshot_price_inr")
+  snapshotMapsUrl     String?         @map("snapshot_maps_url") @db.VarChar(500)
+  /// OPEN | RESOLVED | DISMISSED
+  status              String          @default("OPEN") @db.VarChar(16)
+  /// NONE | HID_PACKAGE | DELETED_PACKAGE
+  action              String?         @db.VarChar(24)
+  resolvedBy          String?         @map("resolved_by") @db.VarChar(255)
+  resolvedAt          DateTime?       @map("resolved_at") @db.Timestamptz(6)
+  resolutionNote      String?         @map("resolution_note") @db.VarChar(300)
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([packageId])
+  @@index([reporterId])
+  @@map("tourism_package_reports")
 }
 
 // ---------------------------------------------------------------------------

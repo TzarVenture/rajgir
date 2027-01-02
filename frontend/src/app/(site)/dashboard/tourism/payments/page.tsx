@@ -1,34 +1,40 @@
 import { redirect } from "next/navigation";
 import { DashboardHeading } from "@/components/dashboard/DashboardParts";
-import { PartnerPayments } from "@/components/dashboard/tourism/PartnerPayments";
+import { UnifiedTourismPayments } from "@/components/dashboard/tourism/UnifiedTourismPayments";
 import { Badge, Notice } from "@/components/ui";
 import { api } from "@/lib/api";
 import { authContext } from "@/lib/auth/session";
 import { requirePartnerDashboard } from "@/lib/groupPartnerData";
 
 export const metadata = {
-  title: "Payments & Revenue | Rajgir Marathon 2027",
+  title: "Payments | Rajgir Marathon 2027",
 };
 
-/** Dedicated payment details, revenue analytics and refund tracking for tourism partners. */
+/** Single unified payments ledger for tourism partners: Credit (received from guests) and Debit (paid personally). */
 export default async function TourismPaymentsPage() {
   await requirePartnerDashboard("TOURISM_PARTNER");
   const ctx = await authContext();
   if (!ctx) redirect("/login");
-  const res = await api.tourism.partnerBookings(ctx);
+  const [receivedRes, paidRes] = await Promise.all([
+    api.tourism.partnerBookings(ctx),
+    api.tourism.myBookings(ctx),
+  ]);
 
   return (
     <div className="space-y-6">
       <DashboardHeading
         eyebrow={<Badge tone="brand">Visitor Stays &amp; Experiences</Badge>}
-        title="Payments & Revenue"
-        subtitle="Track collected payments, net revenue, pending checkouts, refunds and payment trends across all your listings."
+        title="Payments"
+        subtitle="Track all incoming payments from guests (credit) and your own outgoing payments (debit) in one place."
       />
-      {res.success && res.data ? (
-        <PartnerPayments bookings={res.data} />
+      {receivedRes.success && receivedRes.data ? (
+        <UnifiedTourismPayments
+          receivedBookings={receivedRes.data}
+          paidBookings={paidRes.success && paidRes.data ? paidRes.data : []}
+        />
       ) : (
         <Notice tone="error" title="Payments could not be loaded">
-          {res.error ?? "Please refresh the page in a moment."}
+          {receivedRes.error ?? "Please refresh the page in a moment."}
         </Notice>
       )}
     </div>

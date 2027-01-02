@@ -33,7 +33,13 @@ export function partnerPublicView(p: TourismProfile, rating?: RatingSummary) {
 export const startLineView = () => ({ name: START_LINE.name, latitude: START_LINE.latitude, longitude: START_LINE.longitude, approximate: true });
 
 /** A package as guests see it on the website. */
-export function packagePublicView(pkg: TourismPackage & { partner: TourismProfile }, detail = false, rating?: RatingSummary, partnerRating?: RatingSummary) {
+export function packagePublicView(
+  pkg: TourismPackage & { partner: TourismProfile },
+  detail = false,
+  rating?: RatingSummary,
+  partnerRating?: RatingSummary,
+  totalRemaining: number | null = null,
+) {
   return {
     id: pkg.id,
     kind: pkg.kind,
@@ -45,12 +51,15 @@ export function packagePublicView(pkg: TourismPackage & { partner: TourismProfil
     priceInr: pkg.priceInr,
     unitLabel: unitLabel(pkg.kind),
     runnerDiscountPct: pkg.runnerDiscountPct,
+    totalCapacity: pkg.totalCapacity ?? null,
+    totalRemaining,
     maxGuestsPerUnit: pkg.maxGuestsPerUnit,
     durationNights: pkg.durationNights,
     minNights: pkg.minNights,
     maxNights: pkg.maxNights,
     availableFrom: dayKey(pkg.availableFrom),
     availableTo: dayKey(pkg.availableTo),
+    mapsUrl: pkg.mapsUrl ?? null,
     featured: pkg.featured,
     rating: rating ?? { average: null, count: 0 },
     partner: partnerPublicView(pkg.partner, partnerRating),
@@ -73,6 +82,7 @@ export function packageOwnerView(pkg: TourismPackage, bookingCounts?: Record<str
     unitLabel: unitLabel(pkg.kind),
     runnerDiscountPct: pkg.runnerDiscountPct,
     capacityPerDay: pkg.capacityPerDay,
+    totalCapacity: pkg.totalCapacity ?? null,
     maxGuestsPerUnit: pkg.maxGuestsPerUnit,
     durationNights: pkg.durationNights,
     minNights: pkg.minNights,
@@ -80,6 +90,7 @@ export function packageOwnerView(pkg: TourismPackage, bookingCounts?: Record<str
     availableFrom: dayKey(pkg.availableFrom),
     availableTo: dayKey(pkg.availableTo),
     cancellationPolicy: pkg.cancellationPolicy,
+    mapsUrl: pkg.mapsUrl ?? null,
     status: pkg.status,
     adminNote: pkg.adminNote,
     featured: pkg.featured,
@@ -146,7 +157,7 @@ function bookingCore(b: TourismBooking) {
 export function bookingGuestView(
   b: TourismBooking & {
     partner?: PartnerWithUser | null;
-    package?: Pick<TourismPackage, 'cancellationPolicy' | 'imageKey'> | null;
+    package?: Pick<TourismPackage, 'cancellationPolicy' | 'imageKey' | 'mapsUrl'> | null;
     orders?: OrderLite[];
     review?: (TourismReview & { replies?: TourismReviewReply[] }) | null;
   },
@@ -160,6 +171,7 @@ export function bookingGuestView(
     guestEmail: b.guestEmail,
     imageUrl: publicFileUrl(b.package?.imageKey),
     cancellationPolicy: b.package?.cancellationPolicy ?? null,
+    mapsUrl: b.package?.mapsUrl ?? null,
     location: b.partner?.location ?? null,
     partnerId: b.partnerId,
     mapPin: b.partner && b.partner.latitude != null && b.partner.longitude != null ? { latitude: b.partner.latitude, longitude: b.partner.longitude } : null,

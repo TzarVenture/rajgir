@@ -18,15 +18,16 @@ export default async function AdminModerationReportsPage({ searchParams }: { sea
   if (!ctx) redirect("/login");
 
   const { status, page, tab, feed } = await searchParams;
-  const selected = tab === "feed" || tab === "status" ? tab : null;
+  const selected = tab === "feed" || tab === "status" || tab === "packages" ? tab : null;
   const feedStatus = FEED_STATUSES.find((s) => s === feed) ?? "PENDING";
   const filter = STATUSES.find((s) => s === status);
   const pageNumber = Math.max(Number.parseInt(page ?? "1", 10) || 1, 1);
 
   const postFilter = feedStatus === "ALL" ? undefined : feedStatus;
 
-  const [reviewsRes, chatsRes, feedRes, statusRes] = await Promise.all([
+  const [reviewsRes, packagesRes, chatsRes, feedRes, statusRes] = await Promise.all([
     api.tourism.adminReports(ctx).catch(() => null),
+    api.tourism.adminPackageReports(ctx).catch(() => null),
     api.admin.chatReports({ status: filter, page: selected ? 1 : pageNumber }, ctx),
     api.feed.adminReports({ status: postFilter, page: selected === "feed" ? pageNumber : 1 }, ctx),
     api.statuses.adminReports({ status: postFilter, page: selected === "status" ? pageNumber : 1 }, ctx),
@@ -61,6 +62,8 @@ export default async function AdminModerationReportsPage({ searchParams }: { sea
     <AllReportsHub
       reviewReports={reviewsRes?.success ? (reviewsRes.data ?? []) : []}
       reviewError={reviewsRes && !reviewsRes.success ? (reviewsRes.error ?? "Could not load review reports.") : null}
+      packageReports={packagesRes?.success ? (packagesRes.data ?? []) : []}
+      packageError={packagesRes && !packagesRes.success ? (packagesRes.error ?? "Could not load package reports.") : null}
       chatData={chatsRes.success ? (chatsRes.data ?? null) : null}
       chatError={chatsRes.success ? null : (chatsRes.error ?? "Could not load chat reports.")}
       chatStatus={filter ?? null}

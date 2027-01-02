@@ -2,9 +2,11 @@ import { describe, it } from 'node:test';
 import * as assert from 'node:assert/strict';
 import {
   BOOKING_STATUS,
+  REVIEWED_FIELDS,
   addDays,
   dayKey,
   firstFullDay,
+  googleMapsUrlProblem,
   holdsCapacity,
   istInstant,
   packageProblem,
@@ -148,5 +150,25 @@ describe('tourism rules: package details', () => {
     assert.match(packageProblem({ ...validPackage, availableTo: '2029-01-01' })!, /at most 366 days/);
     assert.match(packageProblem({ ...validPackage, minNights: 4, maxNights: 2 })!, /Minimum nights/);
     assert.match(packageProblem({ ...validPackage, kind: 'PACKAGE', durationNights: 10 })!, /shorter than the package/);
+  });
+
+  it('validates Google Maps links strictly', () => {
+    assert.equal(googleMapsUrlProblem('https://maps.app.goo.gl/abc123XYZ', { required: true }), null);
+    assert.equal(googleMapsUrlProblem('https://goo.gl/maps/abc123XYZ', { required: true }), null);
+    assert.equal(googleMapsUrlProblem('https://www.google.com/maps/place/Vishwa+Shanti+Stupa/@25.0062,85.4394,17z', { required: true }), null);
+    assert.equal(googleMapsUrlProblem('https://www.google.co.in/maps?q=25.0062,85.4394', { required: true }), null);
+    assert.equal(googleMapsUrlProblem('https://maps.google.com/?q=Rajgir', { required: true }), null);
+    assert.equal(googleMapsUrlProblem('', { required: false }), null);
+    assert.match(googleMapsUrlProblem('', { required: true })!, /Enter a Google Maps link/);
+    assert.match(googleMapsUrlProblem('http://maps.app.goo.gl/abc', { required: true })!, /https:\/\//);
+    assert.match(googleMapsUrlProblem('https://evil.com/maps/place/foo', { required: true })!, /valid Google Maps link/);
+    assert.match(googleMapsUrlProblem('https://www.google.com/search?q=rajgir', { required: true })!, /valid Google Maps link/);
+    assert.match(googleMapsUrlProblem('javascript:alert(1)', { required: true })!, /https:\/\//);
+    assert.match(packageProblem({ ...validPackage, mapsUrl: 'https://example.com' })!, /valid Google Maps link/);
+    assert.equal(packageProblem({ ...validPackage, mapsUrl: 'https://maps.app.goo.gl/abc123' }), null);
+  });
+
+  it('triggers re-review only on price or Google Maps link changes', () => {
+    assert.deepEqual([...REVIEWED_FIELDS], ['priceInr', 'mapsUrl']);
   });
 });

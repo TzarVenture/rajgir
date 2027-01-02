@@ -25,6 +25,7 @@ export interface PortalNav {
 const NOTIFICATIONS: PortalNavItem = { href: "/dashboard/notifications", label: "Notifications", icon: "bell" };
 const MY_BOOKINGS: PortalNavItem = { href: "/dashboard/bookings", label: "My bookings", icon: "bookings" };
 const MY_PAYMENTS: PortalNavItem = { href: "/dashboard/payments", label: "Payments", icon: "payment" };
+const MY_REPORTS: PortalNavItem = { href: "/dashboard/reports", label: "My reports", icon: "incidents" };
 const REGISTER_RACE: PortalNavItem = { href: "/register/runner", label: "Race registration", icon: "flag" };
 const COMMUNITIES: PortalNavItem = { href: "/dashboard/communities", label: "Communities", icon: "community" };
 const NEW_COMMUNITY: PortalNavItem = { href: "/dashboard/communities/new", label: "Create community", icon: "userplus" };
@@ -34,6 +35,7 @@ function accountMenu(base: string, profileLabel: string, helpLabel: string, ...b
   return [
     NOTIFICATIONS,
     ...before,
+    MY_REPORTS,
     { href: `${base}/profile`, label: profileLabel, icon: "profile" },
     { href: `${base}/support`, label: helpLabel, icon: "help" },
     HOME,
@@ -135,7 +137,6 @@ export function portalNavForRole(role: string): PortalNav {
               { href: "/dashboard/team", label: "Overview", icon: "overview" },
               { href: "/dashboard/team/roster", label: "Squad roster", icon: "users" },
               { href: "/dashboard/team/races", label: "Races & Payments", icon: "flag" },
-              { href: "/tourism", label: "Tourism Packages", icon: "map" },
               MY_BOOKINGS,
               MY_PAYMENTS,
               COMMUNITIES,
@@ -157,7 +158,6 @@ export function portalNavForRole(role: string): PortalNav {
               { href: "/dashboard/corporate/roster", label: "Employee roster", icon: "users" },
               { href: "/dashboard/corporate/races", label: "Races & Payments", icon: "flag" },
               { href: "/dashboard/corporate/billing", label: "GST and billing", icon: "invoice" },
-              { href: "/tourism", label: "Tourism Packages", icon: "map" },
               MY_BOOKINGS,
               MY_PAYMENTS,
               COMMUNITIES,
@@ -178,7 +178,6 @@ export function portalNavForRole(role: string): PortalNav {
               { href: "/dashboard/school", label: "Overview", icon: "overview" },
               { href: "/dashboard/school/roster", label: "Student roster", icon: "users" },
               { href: "/dashboard/school/races", label: "Races & Payments", icon: "flag" },
-              { href: "/tourism", label: "Tourism Packages", icon: "map" },
               MY_BOOKINGS,
               MY_PAYMENTS,
               COMMUNITIES,
@@ -246,7 +245,7 @@ export function portalNavForRole(role: string): PortalNav {
             ],
           },
         ],
-        menu: accountMenu("/dashboard/tourism", "Partner profile", "Hospitality desk", MY_BOOKINGS, MY_PAYMENTS),
+        menu: accountMenu("/dashboard/tourism", "Partner profile", "Hospitality desk", MY_BOOKINGS),
       };
     default:
       return {
@@ -260,6 +259,7 @@ export function portalNavForRole(role: string): PortalNav {
               { href: registerPathForRole(role), label: "My registration", icon: "registration" },
               MY_BOOKINGS,
               MY_PAYMENTS,
+              MY_REPORTS,
             ],
           },
         ],

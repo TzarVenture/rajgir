@@ -90,6 +90,7 @@ describe('tourism marketplace (PostgreSQL)', { skip: !url && 'set TEST_DATABASE_
     summary: 'Air-conditioned double room near the start line.',
     description: 'A quiet double room with breakfast, ten minutes from the Vishwa Shanti Stupa start line.',
     includes: ['Breakfast', ' Breakfast ', 'Race-morning shuttle'],
+    mapsUrl: 'https://maps.app.goo.gl/rajgirStupaTest',
     priceInr: 3000,
     runnerDiscountPct: 10,
     capacityPerDay: 2,

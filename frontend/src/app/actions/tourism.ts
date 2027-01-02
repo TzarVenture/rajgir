@@ -12,6 +12,9 @@ import {
   type ApiTourismOwnReview,
   type ApiTourismOwnerPackage,
   type ApiTourismPackageInput,
+  type ApiTourismPackageReport,
+  type ApiTourismPackageReportAction,
+  type ApiTourismPackageReportCategory,
   type ApiTourismPartnerDetails,
   type ApiTourismReportAction,
   type ApiTourismReportResult,
@@ -256,5 +259,64 @@ export async function adminResolveReportAction(
   return reviewCall(
     (ctx) => api.tourism.adminResolveReport(reportId, { ...input, ...(input.note?.trim() ? { note: input.note.trim() } : { note: undefined }) }, ctx),
     "We could not update the report.",
+  );
+}
+
+// ------------------------------------------------------------------ package reports (full CRUD)
+
+const PACKAGE_REPORT_PATHS = [TRIPS, "/admin/moderation-reports", "/admin/tourism", PARTNER_PACKAGES];
+
+export async function createPackageReportAction(
+  packageId: string,
+  input: { category: ApiTourismPackageReportCategory; reason: string },
+): Promise<ActionResult<{ success: boolean; alreadyReported: boolean; report: ApiTourismPackageReport }>> {
+  const res = await call(
+    (ctx) => api.tourism.createPackageReport(packageId, { category: input.category, reason: input.reason.trim() }, ctx),
+    "We could not submit your report.",
+    [...PACKAGE_REPORT_PATHS, `/tourism/${packageId}`],
+  );
+  return res;
+}
+
+export async function updateMyPackageReportAction(
+  reportId: string,
+  input: { category?: ApiTourismPackageReportCategory; reason?: string },
+  packageId?: string | null,
+): Promise<ActionResult<ApiTourismPackageReport>> {
+  return call(
+    (ctx) => api.tourism.updateMyPackageReport(reportId, { ...input, ...(input.reason !== undefined ? { reason: input.reason.trim() } : {}) }, ctx),
+    "We could not update your report.",
+    [...PACKAGE_REPORT_PATHS, ...(packageId ? [`/tourism/${packageId}`] : [])],
+  );
+}
+
+export async function deleteMyPackageReportAction(
+  reportId: string,
+  packageId?: string | null,
+): Promise<ActionResult<{ success: boolean }>> {
+  return call(
+    (ctx) => api.tourism.deleteMyPackageReport(reportId, ctx),
+    "We could not delete your report.",
+    [...PACKAGE_REPORT_PATHS, ...(packageId ? [`/tourism/${packageId}`] : [])],
+  );
+}
+
+export async function adminResolvePackageReportAction(
+  reportId: string,
+  input: { status: "RESOLVED" | "DISMISSED"; action?: ApiTourismPackageReportAction; note?: string },
+): Promise<ActionResult<{ success: boolean; action: string; closed: number }>> {
+  return call(
+    (ctx) => api.tourism.adminResolvePackageReport(reportId, { ...input, ...(input.note?.trim() ? { note: input.note.trim() } : {}) }, ctx),
+    "We could not update this package report.",
+    PACKAGE_REPORT_PATHS,
+    true,
+  );
+}
+
+export async function adminDeletePackageReportAction(reportId: string): Promise<ActionResult<{ success: boolean }>> {
+  return call(
+    (ctx) => api.tourism.adminDeletePackageReport(reportId, ctx),
+    "We could not delete this package report.",
+    PACKAGE_REPORT_PATHS,
   );
 }
