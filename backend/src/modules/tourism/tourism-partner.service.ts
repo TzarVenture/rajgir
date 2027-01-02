@@ -6,15 +6,25 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { detectDocument } from '../registrations/vendor-stalls.util';
 import { StorageService } from '../storage/storage.service';
 import { displayName } from '../users/users.service';
-import type { CreateTourismReviewDto, UpdateTourismPartnerDetailsDto, VerifyTourismPartnerDto } from './dto/tourism.dto';
+import type {
+  CreateTourismPackageReportDto,
+  CreateTourismReviewDto,
+  ResolveTourismPackageReportDto,
+  UpdateTourismPackageReportDto,
+  UpdateTourismPartnerDetailsDto,
+  VerifyTourismPartnerDto,
+} from './dto/tourism.dto';
 import {
   MAX_PARTNER_DOCS,
   MAX_PARTNER_DOC_BYTES,
   PARTNER_DOC_TYPES,
+  PACKAGE_REPORT_CATEGORIES,
   REVIEW_REPLIES_PER_REVIEW,
   REVIEW_REPLY_DUPLICATE_MS,
   REVIEW_REPLY_MAX,
   REVIEW_WINDOW_DAYS,
+  type PackageReportAction,
+  type PackageReportCategory,
   type ReportAction,
   addDays,
   canReview,
@@ -538,6 +548,275 @@ export class TourismPartnerService {
     await this.prisma.tourismReview.update({ where: { id: r.id }, data: { hidden, hiddenReason: hidden ? why : null } });
     await this.audit(actor, hidden ? 'TOURISM_REVIEW_HIDDEN' : 'TOURISM_REVIEW_SHOWN', `${hidden ? 'Hid' : 'Restored'} review on ${r.booking?.reference ?? r.bookingId}${why ? `: ${why}` : ''}`, r.id);
     if (hidden) await this.notifyUser(r.userId, 'Your review was removed', why!, '/trips');
+    return { success: true };
+  }
+
+  // ================================================================ package reports (full CRUD)
+
+  private packageReportView(r: {
+    id: string;
+    packageId: string | null;
+    reporterId: string;
+    category: string;
+    reason: string;
+    snapshotTitle: string;
+    snapshotPartnerName: string;
+    snapshotPriceInr: number;
+    snapshotMapsUrl: string | null;
+    status: string;
+    action: string | null;
+    resolvedBy: string | null;
+    resolvedAt: Date | null;
+    resolutionNote: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+    reporter?: { firstName: string | null; lastName: string | null; email: string | null; role: string | null } | null;
+    package?: { id: string; title: string; status: string } | null;
+  }) {
+    return {
+      id: r.id,
+      packageId: r.packageId,
+      packageStatus: r.package?.status ?? null,
+      packageDeleted: !r.package,
+      reporterId: r.reporterId,
+      reporterName: r.reporter ? displayName(r.reporter) : 'Member',
+      reporterEmail: r.reporter?.email ?? null,
+      reporterRole: r.reporter?.role ?? null,
+      category: r.category as PackageReportCategory,
+      reason: r.reason,
+      snapshotTitle: r.snapshotTitle || r.package?.title || 'Deleted package',
+      snapshotPartnerName: r.snapshotPartnerName,
+      snapshotPriceInr: r.snapshotPriceInr,
+      snapshotMapsUrl: r.snapshotMapsUrl,
+      status: r.status as 'OPEN' | 'RESOLVED' | 'DISMISSED',
+      action: r.action,
+      resolvedBy: r.resolvedBy,
+      resolvedAt: r.resolvedAt?.toISOString() ?? null,
+      resolutionNote: r.resolutionNote,
+      createdAt: r.createdAt.toISOString(),
+      updatedAt: r.updatedAt.toISOString(),
+    };
+  }
+
+  /** Create a report against a tourism package (any signed-in user except the owning partner). */
+  async createPackageReport(userId: string, packageId: string, dto: CreateTourismPackageReportDto) {
+    const reason = (dto.reason ?? '').trim();
+    if (reason.length < 3 || reason.length > 500) {
+      throw new BadRequestException('Give a short reason (3 to 500 characters).');
+    }
+    if (!(PACKAGE_REPORT_CATEGORIES as readonly string[]).includes(dto.category)) {
+      throw new BadRequestException('Choose a valid report category.');
+    }
+    const pkg = await this.prisma.tourismPackage.findUnique({
+      where: { id: packageId },
+      include: { partner: { select: { userId: true, businessName: true } } },
+    });
+    if (!pkg) throw new NotFoundException('Package not found.');
+    if (pkg.partner.userId === userId) {
+      throw new BadRequestException('You cannot report your own package.');
+    }
+
+    const existing = await this.prisma.tourismPackageReport.findFirst({
+      where: { packageId, reporterId: userId, status: 'OPEN' },
+      include: {
+        reporter: { select: { firstName: true, lastName: true, email: true, role: true } },
+        package: { select: { id: true, title: true, status: true } },
+      },
+    });
+    if (existing) {
+      return { success: true, alreadyReported: true, report: this.packageReportView(existing) };
+    }
+
+    const created = await this.prisma.tourismPackageReport.create({
+      data: {
+        packageId: pkg.id,
+        reporterId: userId,
+        category: dto.category,
+        reason,
+        snapshotTitle: pkg.title.slice(0, 120),
+        snapshotPartnerName: pkg.partner.businessName.slice(0, 128),
+        snapshotPriceInr: pkg.priceInr,
+        snapshotMapsUrl: pkg.mapsUrl ?? null,
+      },
+      include: {
+        reporter: { select: { firstName: true, lastName: true, email: true, role: true } },
+        package: { select: { id: true, title: true, status: true } },
+      },
+    });
+    if (this.notifications) {
+      await this.notifications.notifyAdmins({
+        category: 'APPROVAL',
+        title: `Reported package: ${pkg.title}`,
+        message: `${created.reporter ? displayName(created.reporter) : 'A user'} reported "${pkg.title}" (${dto.category.replace(/_/g, ' ').toLowerCase()}): "${reason.slice(0, 120)}"`,
+        href: '/admin/moderation-reports?tab=packages',
+      });
+    }
+    return { success: true, alreadyReported: false, report: this.packageReportView(created) };
+  }
+
+  /** List all package reports filed by the signed-in user. */
+  async listMyPackageReports(userId: string) {
+    const rows = await this.prisma.tourismPackageReport.findMany({
+      where: { reporterId: userId },
+      include: {
+        reporter: { select: { firstName: true, lastName: true, email: true, role: true } },
+        package: { select: { id: true, title: true, status: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    return rows.map((r) => this.packageReportView(r));
+  }
+
+  /** Edit my own OPEN package report. */
+  async updateMyPackageReport(userId: string, reportId: string, dto: UpdateTourismPackageReportDto) {
+    const report = await this.prisma.tourismPackageReport.findUnique({ where: { id: reportId } });
+    if (!report) throw new NotFoundException('Report not found.');
+    if (report.reporterId !== userId) throw new ForbiddenException('You can only edit your own report.');
+    if (report.status !== 'OPEN') throw new ConflictException('This report has already been reviewed and cannot be edited.');
+
+    const data: { category?: string; reason?: string } = {};
+    if (dto.category !== undefined) {
+      if (!(PACKAGE_REPORT_CATEGORIES as readonly string[]).includes(dto.category)) {
+        throw new BadRequestException('Choose a valid report category.');
+      }
+      data.category = dto.category;
+    }
+    if (dto.reason !== undefined) {
+      const reason = dto.reason.trim();
+      if (reason.length < 3 || reason.length > 500) {
+        throw new BadRequestException('Give a short reason (3 to 500 characters).');
+      }
+      data.reason = reason;
+    }
+    if (!Object.keys(data).length) throw new BadRequestException('Nothing changed.');
+
+    const updated = await this.prisma.tourismPackageReport.update({
+      where: { id: reportId },
+      data,
+      include: {
+        reporter: { select: { firstName: true, lastName: true, email: true, role: true } },
+        package: { select: { id: true, title: true, status: true } },
+      },
+    });
+    return this.packageReportView(updated);
+  }
+
+  /** Delete/withdraw my own OPEN package report. */
+  async deleteMyPackageReport(userId: string, reportId: string) {
+    const report = await this.prisma.tourismPackageReport.findUnique({ where: { id: reportId } });
+    if (!report) throw new NotFoundException('Report not found.');
+    if (report.reporterId !== userId) throw new ForbiddenException('You can only delete your own report.');
+    if (report.status !== 'OPEN') throw new ConflictException('This report has already been reviewed and cannot be deleted.');
+    await this.prisma.tourismPackageReport.delete({ where: { id: reportId } });
+    return { success: true };
+  }
+
+  /** Admin: list all tourism package reports (open first). */
+  async adminListPackageReports(status?: string) {
+    const rows = await this.prisma.tourismPackageReport.findMany({
+      where: status && ['OPEN', 'RESOLVED', 'DISMISSED'].includes(status) ? { status } : {},
+      include: {
+        reporter: { select: { firstName: true, lastName: true, email: true, role: true } },
+        package: { select: { id: true, title: true, status: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    const order = (s: string) => (s === 'OPEN' ? 0 : 1);
+    return rows.sort((a, b) => order(a.status) - order(b.status) || b.createdAt.getTime() - a.createdAt.getTime()).map((r) => this.packageReportView(r));
+  }
+
+  /** Admin: resolve or dismiss a package report, optionally hiding or deleting the package in the same step. */
+  async adminResolvePackageReport(actor: TourismActor, reportId: string, dto: ResolveTourismPackageReportDto) {
+    const report = await this.prisma.tourismPackageReport.findUnique({
+      where: { id: reportId },
+      include: { package: { include: { partner: { select: { userId: true, businessName: true } } } } },
+    });
+    if (!report) throw new NotFoundException('Report not found.');
+    if (report.status !== 'OPEN') throw new ConflictException('This report was already handled.');
+
+    const action: PackageReportAction = dto.status === 'DISMISSED' ? 'NONE' : (dto.action ?? 'NONE');
+    const note = dto.note?.trim() || null;
+    let done = 'NONE';
+
+    const siblingWhere: Prisma.TourismPackageReportWhereInput = report.packageId
+      ? { packageId: report.packageId, status: 'OPEN', id: { not: report.id } }
+      : { id: '__never__' };
+    const siblings = report.packageId
+      ? await this.prisma.tourismPackageReport.findMany({ where: siblingWhere, select: { id: true, reporterId: true } })
+      : [];
+
+    if (action === 'HIDE_PACKAGE') {
+      if (!report.package) throw new BadRequestException('This package no longer exists.');
+      const why = note ?? 'Hidden after a user report pending review.';
+      await this.prisma.tourismPackage.update({
+        where: { id: report.package.id },
+        data: { status: 'HIDDEN', adminNote: why, featured: false },
+      });
+      await this.notifyUser(
+        report.package.partner.userId,
+        `Package hidden: ${report.package.title}`,
+        `The organisers hid your package after a report: ${why}`,
+        '/dashboard/tourism/packages',
+      );
+      done = 'HID_PACKAGE';
+    } else if (action === 'DELETE_PACKAGE') {
+      if (!report.package) throw new BadRequestException('This package no longer exists.');
+      const activeBookings = await this.prisma.tourismBooking.count({
+        where: { packageId: report.package.id, status: { in: ['REQUESTED', 'AWAITING_PAYMENT', 'CONFIRMED', 'CHECKED_IN'] } },
+      });
+      if (activeBookings > 0) {
+        throw new ConflictException(`Cannot delete: ${activeBookings} active booking(s) exist. Hide the package instead.`);
+      }
+      await this.prisma.tourismPackage.delete({ where: { id: report.package.id } });
+      await this.notifyUser(
+        report.package.partner.userId,
+        `Package removed: ${report.package.title}`,
+        note ? `The organisers removed your package after a report: ${note}` : 'The organisers removed your package after a report.',
+        '/dashboard/tourism/packages',
+      );
+      done = 'DELETED_PACKAGE';
+    }
+
+    const closing = {
+      status: dto.status,
+      action: done,
+      resolvedBy: actor.email,
+      resolvedAt: new Date(),
+      resolutionNote: note,
+    };
+    await this.prisma.tourismPackageReport.updateMany({
+      where: { id: { in: [report.id, ...siblings.map((s) => s.id)] } },
+      data: closing,
+    });
+    await this.audit(
+      actor,
+      'TOURISM_PACKAGE_REPORT_UPDATED',
+      `${dto.status === 'DISMISSED' ? 'Dismissed' : 'Resolved'} report on "${report.snapshotTitle}" (${done})${note ? `: ${note}` : ''}`,
+      report.id,
+    );
+
+    const reporters = [...new Set([report.reporterId, ...siblings.map((s) => s.reporterId)])];
+    for (const uid of reporters) {
+      await this.notifyUser(
+        uid,
+        'Update on your package report',
+        done !== 'NONE'
+          ? `We reviewed your report about "${report.snapshotTitle}" and took action.`
+          : `We reviewed your report about "${report.snapshotTitle}".${note ? ` Note: ${note}` : ''}`,
+        '/trips',
+      );
+    }
+    return { success: true, action: done, closed: 1 + siblings.length };
+  }
+
+  /** Admin: permanently delete a package report. */
+  async adminDeletePackageReport(actor: TourismActor, reportId: string) {
+    const report = await this.prisma.tourismPackageReport.findUnique({ where: { id: reportId } });
+    if (!report) throw new NotFoundException('Report not found.');
+    await this.prisma.tourismPackageReport.delete({ where: { id: reportId } });
+    await this.audit(actor, 'TOURISM_PACKAGE_REPORT_DELETED', `Deleted package report on "${report.snapshotTitle}"`, reportId);
     return { success: true };
   }
 }

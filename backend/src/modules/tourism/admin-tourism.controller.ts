@@ -10,6 +10,7 @@ import {
   FeatureTourismPackageDto,
   MarkTourismRefundedDto,
   RequiredReasonDto,
+  ResolveTourismPackageReportDto,
   ResolveTourismReviewReportDto,
   ReviewTourismPackageDto,
   TourismReviewVisibilityDto,
@@ -159,5 +160,30 @@ export class AdminTourismController {
   @ApiOperation({ summary: 'Close a report: keep the content, or hide/delete it in the same step' })
   resolveReport(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: ResolveTourismReviewReportDto) {
     return this.partners.adminResolveReport(actorOf(auth), id, dto);
+  }
+
+  @Get('package-reports')
+  @ApiOperation({ summary: 'All tourism package reports (open first), with snapshot evidence' })
+  @ApiQuery({ name: 'status', required: false, enum: ['OPEN', 'RESOLVED', 'DISMISSED'] })
+  packageReports(@Query('status') status?: string) {
+    return this.partners.adminListPackageReports(status);
+  }
+
+  @Patch('package-reports/:reportId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Resolve or dismiss a package report (optionally hide or delete the package)' })
+  resolvePackageReport(
+    @CurrentUser() auth: AuthContext,
+    @Param('reportId', uuid) reportId: string,
+    @Body() dto: ResolveTourismPackageReportDto,
+  ) {
+    return this.partners.adminResolvePackageReport(actorOf(auth), reportId, dto);
+  }
+
+  @Delete('package-reports/:reportId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Permanently delete a tourism package report' })
+  deletePackageReport(@CurrentUser() auth: AuthContext, @Param('reportId', uuid) reportId: string) {
+    return this.partners.adminDeletePackageReport(actorOf(auth), reportId);
   }
 }

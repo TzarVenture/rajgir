@@ -10,11 +10,13 @@ import {
   BookingNoteDto,
   CreateTourismBookingDto,
   CreateTourismPackageDto,
+  CreateTourismPackageReportDto,
   CreateTourismReviewDto,
   RequiredReasonDto,
   TourismReviewReplyBodyDto,
   TourismReviewReportDto,
   UpdateTourismPackageDto,
+  UpdateTourismPackageReportDto,
   UpdateTourismPartnerDetailsDto,
 } from './dto/tourism.dto';
 import { TourismPartnerService } from './tourism-partner.service';
@@ -321,6 +323,40 @@ export class TourismController {
   @ApiOperation({ summary: 'Report a reply to the organisers (not your own)' })
   reportReply(@CurrentUser() auth: AuthContext, @Param('replyId', uuid) replyId: string, @Body() dto: TourismReviewReportDto) {
     return this.partners.report(auth.dbUser.id, { replyId }, dto.reason);
+  }
+
+  // ---------------------------------------------------------------- package reports (full CRUD for any signed-in user)
+
+  @Post('packages/:id/reports')
+  @HttpCode(HttpStatus.CREATED)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Report a tourism package to the organisers (any signed-in user except the owner)' })
+  createPackageReport(@CurrentUser() auth: AuthContext, @Param('id', uuid) id: string, @Body() dto: CreateTourismPackageReportDto) {
+    return this.partners.createPackageReport(auth.dbUser.id, id, dto);
+  }
+
+  @Get('package-reports/me')
+  @ApiOperation({ summary: 'List my submitted tourism package reports' })
+  myPackageReports(@CurrentUser() auth: AuthContext) {
+    return this.partners.listMyPackageReports(auth.dbUser.id);
+  }
+
+  @Patch('package-reports/:reportId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Edit my own open tourism package report' })
+  updateMyPackageReport(
+    @CurrentUser() auth: AuthContext,
+    @Param('reportId', uuid) reportId: string,
+    @Body() dto: UpdateTourismPackageReportDto,
+  ) {
+    return this.partners.updateMyPackageReport(auth.dbUser.id, reportId, dto);
+  }
+
+  @Delete('package-reports/:reportId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Withdraw/delete my own open tourism package report' })
+  deleteMyPackageReport(@CurrentUser() auth: AuthContext, @Param('reportId', uuid) reportId: string) {
+    return this.partners.deleteMyPackageReport(auth.dbUser.id, reportId);
   }
 }
 

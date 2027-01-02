@@ -34,6 +34,13 @@ export function PackageCard({ pkg, hidePartner = false }: { pkg: ApiTourismPacka
             {kindLabel(pkg.kind)}
           </Badge>
           {pkg.featured ? <Badge tone="brand">Featured</Badge> : null}
+          {pkg.totalCapacity != null && pkg.totalRemaining != null ? (
+            pkg.totalRemaining === 0 ? (
+              <Badge tone="error">Sold out</Badge>
+            ) : pkg.totalRemaining <= 10 ? (
+              <Badge tone="warning">{pkg.totalRemaining} slots left</Badge>
+            ) : null
+          ) : null}
         </div>
       </div>
 

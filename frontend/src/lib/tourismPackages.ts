@@ -7,11 +7,11 @@ import type { ApiTourismBookingStatus, ApiTourismKind, ApiTourismPackage, ApiTou
  */
 
 export const TOURISM_KINDS: { value: ApiTourismKind; label: string; hint: string }[] = [
-  { value: "STAY", label: "Stay", hint: "A room type, priced per room per night." },
-  { value: "PACKAGE", label: "Stay package", hint: "A bundle (stay, meals, tours) priced per person for a fixed number of nights." },
-  { value: "TRANSPORT", label: "Transport", hint: "Airport / station transfer or shuttle, priced per seat for one date." },
-  { value: "TOUR", label: "Guided tour", hint: "A guided visit or activity, priced per person for one date." },
-  { value: "OTHER", label: "Other", hint: "Any other hospitality service, experience, or custom offering." },
+  { value: "STAY", label: "Hotel / Room Stay", hint: "Book rooms only (priced per room, per night)." },
+  { value: "PACKAGE", label: "Complete Travel Package", hint: "All-in-one bundle: travel, stay, meals & sightseeing (priced per person)." },
+  { value: "TRANSPORT", label: "Airport / Station Transfer", hint: "Pickup, drop-off, or shuttle (priced per seat)." },
+  { value: "TOUR", label: "Sightseeing Tour", hint: "Day trip or guided local visit (priced per person)." },
+  { value: "OTHER", label: "Other Experience", hint: "Custom hospitality or event service." },
 ];
 
 export const kindLabel = (kind: string): string => TOURISM_KINDS.find((k) => k.value === kind)?.label ?? kind;
@@ -257,3 +257,62 @@ export function overlapsRange(start: string, end: string, from: string, to: stri
   if (to && start > to) return false;
   return true;
 }
+
+/**
+ * Validates that a string is a genuine HTTPS Google Maps URL (same rules as the backend's googleMapsUrlProblem).
+ * Returns a plain-English error message, or null when valid.
+ */
+export function googleMapsUrlProblem(raw: string | null | undefined, opts: { required?: boolean } = {}): string | null {
+  const value = (raw ?? "").trim();
+  if (!value) {
+    return opts.required ? "Enter a Google Maps link for this package." : null;
+  }
+  if (value.length > 500) {
+    return "Google Maps link must be 500 characters or fewer.";
+  }
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return "Enter a valid Google Maps link starting with https:// (for example https://maps.app.goo.gl/... or https://www.google.com/maps/...).";
+  }
+  if (url.protocol !== "https:") {
+    return "Google Maps link must start with https://.";
+  }
+  const host = url.hostname.toLowerCase();
+  const path = url.pathname;
+  const isShortShare = host === "maps.app.goo.gl" && path.length > 1;
+  const isLegacyShort = host === "goo.gl" && path.startsWith("/maps");
+  const isMapsSubdomain = host === "maps.google.com" || host === "maps.google.co.in";
+  const isGoogleMapsPath = (host === "google.com" || host === "www.google.com" || host === "google.co.in" || host === "www.google.co.in") && path.startsWith("/maps");
+  if (!isShortShare && !isLegacyShort && !isMapsSubdomain && !isGoogleMapsPath) {
+    return "Use a valid Google Maps link (maps.app.goo.gl, goo.gl/maps, or google.com/maps).";
+  }
+  return null;
+}
+
+/** Best Google Maps link for a package or booking: explicit package link first, else coordinates fallback. */
+export function googleMapsHref(
+  mapsUrl: string | null | undefined,
+  coords?: { latitude?: number | null; longitude?: number | null } | null,
+): string | null {
+  const cleaned = (mapsUrl ?? "").trim();
+  if (cleaned && !googleMapsUrlProblem(cleaned, { required: false })) return cleaned;
+  if (coords && coords.latitude != null && coords.longitude != null) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${coords.latitude},${coords.longitude}`;
+  }
+  return null;
+}
+
+export const PACKAGE_REPORT_CATEGORIES: { value: "MISLEADING_DETAILS" | "WRONG_PRICE_OR_LOCATION" | "SCAM_OR_FRAUD" | "INAPPROPRIATE_CONTENT" | "OTHER"; label: string }[] = [
+  { value: "MISLEADING_DETAILS", label: "Misleading details or photos" },
+  { value: "WRONG_PRICE_OR_LOCATION", label: "Wrong price or Google Maps link" },
+  { value: "SCAM_OR_FRAUD", label: "Suspicious / possible scam" },
+  { value: "INAPPROPRIATE_CONTENT", label: "Inappropriate content" },
+  { value: "OTHER", label: "Other issue" },
+];
+
+export const packageReportCategoryLabel = (value: string): string =>
+  PACKAGE_REPORT_CATEGORIES.find((c) => c.value === value)?.label ?? value.replace(/_/g, " ");
+
+

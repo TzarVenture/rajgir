@@ -498,6 +498,65 @@ export class AdminService {
     const verb = status === 'SUSPENDED' ? 'Suspended' : 'Reactivated';
     if (status === 'SUSPENDED') this.disconnectChat(userId);
     await this.recordAuditLog(actor, status === 'SUSPENDED' ? 'SUSPEND_USER' : 'REACTIVATE_USER', 'USER', `${verb} ${displayName(existing)} (${existing.email})`, userId);
+
+    // If a Tourism Partner is suspended while guests hold active/paid bookings, alert both Admins (with full details)
+    // and every affected guest so bookings can be reviewed, rebooked, or cancelled with refunds.
+    if (status === 'SUSPENDED' && existing.role === 'TOURISM_PARTNER') {
+      const partner = await this.prisma.tourismProfile.findUnique({
+        where: { userId },
+        select: { id: true, businessName: true },
+      });
+      if (partner) {
+        const startOfToday = new Date();
+        startOfToday.setUTCHours(0, 0, 0, 0);
+        const affected = await this.prisma.tourismBooking.findMany({
+          where: {
+            partnerId: partner.id,
+            status: { in: ['REQUESTED', 'AWAITING_PAYMENT', 'CONFIRMED', 'CHECKED_IN'] },
+            endDate: { gte: startOfToday },
+          },
+          select: { id: true, reference: true, userId: true, status: true, totalInr: true, packageTitle: true },
+          orderBy: { startDate: 'asc' },
+          take: 200,
+        });
+        if (affected.length > 0) {
+          const paidRows = affected.filter((b) => b.status === 'CONFIRMED' || b.status === 'CHECKED_IN');
+          const paidTotalInr = paidRows.reduce((sum, b) => sum + b.totalInr, 0);
+          const refsPreview = affected.slice(0, 8).map((b) => b.reference).join(', ');
+          const extra = affected.length > 8 ? ` (+${affected.length - 8} more)` : '';
+
+          await Promise.all([
+            this.notifications?.notifyAdmins({
+              category: 'SYSTEM',
+              title: `Suspended partner has ${affected.length} active booking${affected.length === 1 ? '' : 's'}`,
+              message: `${partner.businessName} (${existing.email}) was suspended with ${affected.length} active booking(s) — ${paidRows.length} paid (₹${paidTotalInr.toLocaleString('en-IN')}). Refs: ${refsPreview}${extra}. Review, rebook, or cancel & refund.`,
+              href: '/admin/tourism',
+            }),
+            ...affected
+              .filter((b) => Boolean(b.userId))
+              .map((b) =>
+                this.notifications?.notifyUser({
+                  userId: b.userId!,
+                  category: 'SYSTEM',
+                  title: `Update on your booking ${b.reference}`,
+                  message: `The partner for "${b.packageTitle}" (${partner.businessName}) has been temporarily suspended. Our organisers are reviewing your booking and will contact you about next steps or a refund.`,
+                  href: '/dashboard/bookings',
+                }),
+              ),
+          ]);
+          return {
+            ...updated,
+            affectedTourismBookings: {
+              total: affected.length,
+              paidCount: paidRows.length,
+              paidTotalInr,
+              references: affected.map((b) => b.reference),
+            },
+          };
+        }
+      }
+    }
+
     return updated;
   }
 

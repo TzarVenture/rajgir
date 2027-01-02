@@ -3,13 +3,13 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LuCreditCard, LuFileText, LuMail, LuMapPin, LuPhone, LuStar, LuX } from "react-icons/lu";
+import { LuCreditCard, LuExternalLink, LuFileText, LuMail, LuMapPin, LuPhone, LuStar, LuX } from "react-icons/lu";
 import { cancelMyTourismBookingAction, confirmTourismPaymentAction, reviewTourismBookingAction, startTourismPaymentAction } from "@/app/actions/tourism";
 import { Badge, Button, Modal, Notice, Textarea } from "@/components/ui";
 import type { ApiTourismGuestBooking } from "@/lib/api";
 import { buildCheckoutOptions } from "@/lib/payments";
 import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
-import { BOOKING_STATUS, bookingDates, formatInr, formatInstant, guestNextStep, kindLabel, stars } from "@/lib/tourismPackages";
+import { BOOKING_STATUS, bookingDates, formatInr, formatInstant, googleMapsHref, guestNextStep, kindLabel, stars } from "@/lib/tourismPackages";
 import { ReviewConversation } from "./ReviewConversation";
 
 /**
@@ -94,6 +94,7 @@ export function TripsList({ bookings }: { bookings: ApiTourismGuestBooking[] }) 
         const st = BOOKING_STATUS[b.status];
         const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
         const cancellable = b.status === "REQUESTED" || b.status === "AWAITING_PAYMENT" || (b.status === "CONFIRMED" && b.startDate > today);
+        const directionsHref = googleMapsHref(b.mapsUrl, b.mapPin);
         return (
           <article key={b.id} className="overflow-hidden rounded-card border border-charcoal-200 bg-white">
             <div className="flex flex-col gap-4 p-4 sm:flex-row sm:p-5">
@@ -192,6 +193,25 @@ export function TripsList({ bookings }: { bookings: ApiTourismGuestBooking[] }) 
                     className="inline-flex items-center gap-1.5 rounded-btn border border-charcoal-200 bg-white px-3 py-1.5 text-xs font-semibold text-charcoal-800 hover:border-brand-red hover:text-brand-red"
                   >
                     <LuFileText className="h-4 w-4" aria-hidden /> {b.hasVoucher ? "Voucher & receipt" : "Payment receipt"}
+                  </Link>
+                ) : null}
+                {directionsHref ? (
+                  <a
+                    href={directionsHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-btn border border-charcoal-200 bg-white px-3 py-1.5 text-xs font-semibold text-charcoal-800 hover:border-brand-red hover:text-brand-red"
+                  >
+                    <LuMapPin className="h-4 w-4 text-brand-red" aria-hidden /> Get directions
+                    <LuExternalLink className="h-3 w-3" aria-hidden />
+                  </a>
+                ) : null}
+                {b.status === "CONFIRMED" || b.status === "CHECKED_IN" || b.status === "NO_SHOW" ? (
+                  <Link
+                    href={`/contact?subject=${encodeURIComponent(`Problem with tourism booking ${b.reference}`)}`}
+                    className="inline-flex items-center gap-1.5 rounded-btn border border-charcoal-200 bg-white px-3 py-1.5 text-xs font-semibold text-charcoal-700 hover:border-amber-500 hover:text-amber-700"
+                  >
+                    Report a problem
                   </Link>
                 ) : null}
                 {cancellable ? (

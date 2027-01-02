@@ -44,6 +44,7 @@ import {
   daysBetween,
   eachDay,
   firstFullDay,
+  googleMapsUrlProblem,
   holdsCapacity,
   istInstant,
   packageProblem,
@@ -231,7 +232,28 @@ export class TourismService {
       take: 200,
     });
     const { byPackage, byPartner } = await this.ratings(rows.map((r) => r.id), [...new Set(rows.map((r) => r.partnerId))]);
-    return rows.map((p) => packagePublicView(p, false, byPackage.get(p.id), byPartner.get(p.partnerId)));
+    const now = new Date();
+    const cappedIds = rows.filter((p) => p.totalCapacity != null).map((p) => p.id);
+    const usedTotalByPkg = new Map<string, number>();
+    if (cappedIds.length > 0) {
+      const activeBookings = await this.prisma.tourismBooking.findMany({
+        where: { packageId: { in: cappedIds }, status: { in: [BOOKING_STATUS.REQUESTED, BOOKING_STATUS.AWAITING_PAYMENT, BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.CHECKED_IN, BOOKING_STATUS.NO_SHOW] } },
+        select: { packageId: true, status: true, startDate: true, endDate: true, units: true, respondBy: true, payBy: true },
+      });
+      for (const b of activeBookings) {
+        if (!b.packageId || (b.status !== BOOKING_STATUS.NO_SHOW && !holdsCapacity(b, now))) continue;
+        usedTotalByPkg.set(b.packageId, (usedTotalByPkg.get(b.packageId) ?? 0) + b.units);
+      }
+    }
+    return rows.map((p) =>
+      packagePublicView(
+        p,
+        false,
+        byPackage.get(p.id),
+        byPartner.get(p.partnerId),
+        p.totalCapacity != null ? Math.max(0, p.totalCapacity - (usedTotalByPkg.get(p.id) ?? 0)) : null,
+      ),
+    );
   }
 
   /** Fixed lists and the start line, for the website's filters and map. */
@@ -286,10 +308,19 @@ export class TourismService {
     const now = new Date();
     const holding = await holdingBookings(this.prisma, pkg.id, first, end, now);
     const left = remainingByDay(eachDay(first, end), pkg.capacityPerDay, holding);
+    let totalRemaining: number | null = null;
+    if (pkg.totalCapacity != null) {
+      const allActive = await this.prisma.tourismBooking.findMany({
+        where: { packageId: pkg.id, status: { in: [BOOKING_STATUS.REQUESTED, BOOKING_STATUS.AWAITING_PAYMENT, BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.CHECKED_IN, BOOKING_STATUS.NO_SHOW] } },
+        select: { status: true, startDate: true, endDate: true, units: true, respondBy: true, payBy: true },
+      });
+      const usedAll = allActive.filter((b) => b.status === BOOKING_STATUS.NO_SHOW || holdsCapacity(b, now)).reduce((sum, b) => sum + b.units, 0);
+      totalRemaining = Math.max(0, pkg.totalCapacity - usedAll);
+    }
     const { byPackage, byPartner } = await this.ratings([pkg.id], [pkg.partnerId]);
     const reviews = await this.visibleReviews({ packageId: pkg.id });
     return {
-      ...packagePublicView(pkg, true, byPackage.get(pkg.id), byPartner.get(pkg.partnerId)),
+      ...packagePublicView(pkg, true, byPackage.get(pkg.id), byPartner.get(pkg.partnerId), totalRemaining),
       ownerUserId: pkg.partner.userId,
       availability: [...left].map(([date, remaining]) => ({ date, remaining })),
       reviews: reviews.map((r) => reviewPublicView(r)),
@@ -323,6 +354,7 @@ export class TourismService {
       priceInr: pkg.priceInr,
       runnerDiscountPct: pkg.runnerDiscountPct,
       capacityPerDay: pkg.capacityPerDay,
+      totalCapacity: pkg.totalCapacity ?? null,
       maxGuestsPerUnit: pkg.maxGuestsPerUnit,
       durationNights: pkg.durationNights,
       minNights: pkg.minNights,
@@ -330,6 +362,7 @@ export class TourismService {
       availableFrom: dayKey(pkg.availableFrom),
       availableTo: dayKey(pkg.availableTo),
       cancellationPolicy: pkg.cancellationPolicy,
+      mapsUrl: pkg.mapsUrl ?? null,
     };
   }
 
@@ -340,9 +373,11 @@ export class TourismService {
       summary: input.summary.trim(),
       description: input.description.trim(),
       cancellationPolicy: input.cancellationPolicy.trim(),
+      mapsUrl: input.mapsUrl?.trim() || null,
       includes: [...new Set(input.includes.map((i) => i.trim()).filter(Boolean))],
       amenities: cleanAmenities(input.amenities),
       // Fields that do not apply to a kind are kept at their defaults so they cannot confuse pricing.
+      totalCapacity: input.kind === 'STAY' ? null : (input.totalCapacity ?? null),
       durationNights: input.kind === 'PACKAGE' ? input.durationNights : 0,
       minNights: input.kind === 'STAY' ? input.minNights : 1,
       maxNights: input.kind === 'STAY' ? input.maxNights : 1,
@@ -379,8 +414,10 @@ export class TourismService {
     const from = parseDay(next.availableFrom)!;
     const to = parseDay(next.availableTo)!;
     const lowered = next.capacityPerDay < pkg.capacityPerDay;
+    const totalSetOrLowered =
+      next.totalCapacity != null && (pkg.totalCapacity == null || next.totalCapacity < pkg.totalCapacity);
     const narrowed = from > pkg.availableFrom || to < pkg.availableTo;
-    if (!lowered && !narrowed) return;
+    if (!lowered && !narrowed && !totalSetOrLowered) return;
 
     const now = new Date();
     const today = todayInIndia();
@@ -403,14 +440,28 @@ export class TourismService {
     }
     if (lowered) {
       const committed = open.filter((b) => holdsCapacity(b, now, true));
-      if (!committed.length) return;
-      const last = committed.reduce((m, b) => (b.endDate > m ? b.endDate : m), today);
-      const over = eachDay(today, last).find((d) => committed.reduce((n, b) => (b.startDate <= d && d < b.endDate ? n + b.units : n), 0) > next.capacityPerDay);
-      const full = over ? dayKey(over) : null;
-      if (full) {
-        const clash = committed.filter((b) => dayKey(b.startDate) <= full && full < dayKey(b.endDate));
+      if (committed.length) {
+        const last = committed.reduce((m, b) => (b.endDate > m ? b.endDate : m), today);
+        const over = eachDay(today, last).find((d) => committed.reduce((n, b) => (b.startDate <= d && d < b.endDate ? n + b.units : n), 0) > next.capacityPerDay);
+        const full = over ? dayKey(over) : null;
+        if (full) {
+          const clash = committed.filter((b) => dayKey(b.startDate) <= full && full < dayKey(b.endDate));
+          throw new ConflictException(
+            `Guests already hold more than ${next.capacityPerDay} on ${full} (${TourismService.refs(clash)}). Keep at least that many, or cancel bookings first.`,
+          );
+        }
+      }
+    }
+    if (totalSetOrLowered && next.totalCapacity != null) {
+      const allOpen = await tx.tourismBooking.findMany({
+        where: { packageId: pkg.id, status: { in: [...OPEN_STATUSES, BOOKING_STATUS.CHECKED_IN, BOOKING_STATUS.NO_SHOW] } },
+        select: { reference: true, status: true, startDate: true, endDate: true, units: true, respondBy: true, payBy: true },
+      });
+      const activeTotal = allOpen.filter((b) => b.status === BOOKING_STATUS.NO_SHOW || holdsCapacity(b, now));
+      const usedTotal = activeTotal.reduce((sum, b) => sum + b.units, 0);
+      if (usedTotal > next.totalCapacity) {
         throw new ConflictException(
-          `Guests already hold more than ${next.capacityPerDay} on ${full} (${TourismService.refs(clash)}). Keep at least that many, or cancel bookings first.`,
+          `Guests already hold ${usedTotal} slot${usedTotal === 1 ? '' : 's'} across active bookings (${TourismService.refs(activeTotal)}). Set Total slots to at least ${usedTotal}, or cancel bookings first.`,
         );
       }
     }
@@ -465,6 +516,8 @@ export class TourismService {
   async createPackage(userId: string, dto: CreateTourismPackageDto) {
     const profile = await this.partnerOf(userId);
     const input = TourismService.clean(dto as PackageInput);
+    const mapsProblem = googleMapsUrlProblem(input.mapsUrl, { required: true });
+    if (mapsProblem) throw new BadRequestException(mapsProblem);
     const problem = packageProblem(input);
     if (problem) throw new BadRequestException(problem);
     const count = await this.prisma.tourismPackage.count({ where: { partnerId: profile.id } });
@@ -475,8 +528,8 @@ export class TourismService {
   }
 
   /**
-   * Edits a package. Changing what guests buy (price, dates, description...) on a live package sends it back to
-   * staff review; capacity alone can change at any time. Existing bookings keep their own snapshot.
+   * Edits a package. Only price or Google Maps link changes on a live package send it back to staff review;
+   * all other changes go live immediately. Existing bookings keep their own snapshot.
    */
   async updatePackage(userId: string, id: string, dto: UpdateTourismPackageDto) {
     const { profile, pkg } = await this.ownPackage(userId, id);
@@ -501,7 +554,7 @@ export class TourismService {
       });
     });
     if (backToReview) {
-      await this.notifyAdmins(`Tourism package changed: ${updated.title}`, `${profile.businessName} edited a live package; it is hidden until you approve it again.`);
+      await this.notifyAdmins(`Tourism package changed: ${updated.title}`, `${profile.businessName} changed the price or Google Maps link on a live package; it is hidden until you approve it again.`);
     }
     return packageOwnerView(updated);
   }
@@ -543,7 +596,7 @@ export class TourismService {
   }
 
   async setPackagePhoto(userId: string, id: string, file: { buffer?: Buffer } | undefined) {
-    const { profile, pkg } = await this.ownPackage(userId, id);
+    const { pkg } = await this.ownPackage(userId, id);
     if (!this.storage.configured) throw new ServiceUnavailableException('Photo upload is not set up yet. Please try again later.');
     if (!file?.buffer || file.buffer.length === 0) throw new BadRequestException('Choose a photo to upload.');
     if (file.buffer.length > MAX_PACKAGE_PHOTO_BYTES) throw new BadRequestException('The photo must be 3 MB or smaller.');
@@ -552,36 +605,23 @@ export class TourismService {
 
     const key = `tourism/${pkg.partnerId}/${randomUUID()}.${image.ext}`;
     await this.storage.put('public', key, file.buffer, image.contentType);
-    const backToReview = pkg.status === PACKAGE_STATUS.APPROVED;
     try {
-      await this.prisma.tourismPackage.update({ where: { id }, data: { imageKey: key, ...(backToReview ? TourismService.REREVIEW() : {}) } });
+      await this.prisma.tourismPackage.update({ where: { id }, data: { imageKey: key } });
     } catch (e) {
       await this.storage.delete('public', key);
       throw e;
     }
     if (pkg.imageKey) await this.storage.delete('public', pkg.imageKey);
-    if (backToReview) await this.photoChanged(profile.businessName, pkg.title);
-    return { imageUrl: publicFileUrl(key), backToReview };
+    return { imageUrl: publicFileUrl(key), backToReview: false };
   }
 
   async removePackagePhoto(userId: string, id: string) {
-    const { profile, pkg } = await this.ownPackage(userId, id);
-    const backToReview = Boolean(pkg.imageKey) && pkg.status === PACKAGE_STATUS.APPROVED;
+    const { pkg } = await this.ownPackage(userId, id);
     if (pkg.imageKey) {
-      await this.prisma.tourismPackage.update({ where: { id }, data: { imageKey: null, ...(backToReview ? TourismService.REREVIEW() : {}) } });
+      await this.prisma.tourismPackage.update({ where: { id }, data: { imageKey: null } });
       await this.storage.delete('public', pkg.imageKey);
     }
-    if (backToReview) await this.photoChanged(profile.businessName, pkg.title);
-    return { imageUrl: null, backToReview };
-  }
-
-  /** What a live package goes back to when guests would see something staff have not checked. */
-  private static REREVIEW() {
-    return { status: PACKAGE_STATUS.PENDING, submittedAt: new Date(), adminNote: null, featured: false };
-  }
-
-  private photoChanged(businessName: string, title: string) {
-    return this.notifyAdmins(`Tourism package changed: ${title}`, `${businessName} changed the photo of a live package; it is hidden until you approve it again.`);
+    return { imageUrl: null, backToReview: false };
   }
 
   // ================================================================ guest: bookings
@@ -612,26 +652,7 @@ export class TourismService {
     if (!pkg) throw new NotFoundException('This offer is not available.');
     if (pkg.partner.userId === userId) throw new BadRequestException('You cannot book your own package.');
 
-    const requestedRunnerIds = Array.from(new Set((dto.runnerUserIds ?? []).filter(Boolean)));
-    if (requestedRunnerIds.length > 0) {
-      if (!['TEAM_CAPTAIN', 'SCHOOL_COORDINATOR', 'CORPORATE_MANAGER'].includes(user.role ?? '')) {
-        throw new BadRequestException('Only Team, School, or Corporate accounts can book for roster runners.');
-      }
-      const owned = await this.prisma.user.findMany({
-        where: { id: { in: requestedRunnerIds }, registeredByUserId: userId, role: 'RUNNER' },
-        select: { id: true },
-      });
-      if (owned.length !== requestedRunnerIds.length) {
-        throw new BadRequestException('One or more selected runners do not belong to your organisation roster.');
-      }
-    }
-
-    const effectiveDto =
-      requestedRunnerIds.length > 0 && pkg.kind === 'STAY'
-        ? { ...dto, guests: requestedRunnerIds.length }
-        : dto;
-
-    const quoted = quoteBooking(pkg, effectiveDto, { isRunner: await this.isPaidRunner(userId) || requestedRunnerIds.length > 0, today });
+    const quoted = quoteBooking(pkg, dto, { isRunner: await this.isPaidRunner(userId), today });
     if ('error' in quoted) throw new BadRequestException(quoted.error);
     const q = quoted.quote;
 
@@ -671,6 +692,21 @@ export class TourismService {
           `You already have an active booking (${existing.reference}) for this package. Manage or cancel it in My bookings before booking it again.`,
         );
       }
+      if (pkg.totalCapacity != null) {
+        const allActive = await tx.tourismBooking.findMany({
+          where: { packageId: pkg.id, status: { in: [BOOKING_STATUS.REQUESTED, BOOKING_STATUS.AWAITING_PAYMENT, BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.CHECKED_IN, BOOKING_STATUS.NO_SHOW] } },
+          select: { status: true, startDate: true, endDate: true, units: true, respondBy: true, payBy: true },
+        });
+        const usedTotal = allActive.filter((b) => b.status === BOOKING_STATUS.NO_SHOW || holdsCapacity(b, now)).reduce((sum, b) => sum + b.units, 0);
+        const freeTotal = Math.max(0, pkg.totalCapacity - usedTotal);
+        if (q.units > freeTotal) {
+          throw new ConflictException(
+            freeTotal === 0
+              ? 'This package is sold out — no slots left.'
+              : `Only ${freeTotal} slot${freeTotal === 1 ? '' : 's'} left in total for this package.`,
+          );
+        }
+      }
       const holding = await holdingBookings(tx, pkg.id, q.startDate, q.endDate, now);
       const full = firstFullDay(q.days, pkg.capacityPerDay, holding, q.units);
       if (full) throw new ConflictException(`Not enough ${pkg.kind === 'STAY' ? 'rooms' : 'places'} left on ${full}. Try other dates or fewer ${pkg.kind === 'STAY' ? 'rooms' : 'places'}.`);
@@ -687,8 +723,7 @@ export class TourismService {
           endDate: q.endDate,
           nights: q.nights,
           units: q.units,
-          guests: requestedRunnerIds.length > 0 ? requestedRunnerIds.length : q.guests,
-          runnerUserIds: requestedRunnerIds,
+          guests: q.guests,
           unitPriceInr: q.unitPriceInr,
           discountPct: q.discountPct,
           totalInr: q.totalInr,
@@ -708,34 +743,16 @@ export class TourismService {
       `${booking.guestName} asked for "${booking.packageTitle}" from ${dayKey(booking.startDate)} (${booking.units} ${pkg.kind === 'STAY' ? 'room' : 'place'}${booking.units === 1 ? '' : 's'}). Please accept or decline.`,
       '/dashboard/tourism/bookings',
     );
-    if (requestedRunnerIds.length > 0) {
-      await Promise.all(
-        requestedRunnerIds.map((rid) =>
-          this.notifyUser(
-            rid,
-            `Tourism booking requested for you (${booking.reference})`,
-            `${booking.guestName} requested "${booking.packageTitle}" starting ${dayKey(booking.startDate)} for your group.`,
-            '/dashboard/bookings',
-          ),
-        ),
-      );
-    }
-    return {
-      ...bookingGuestView(booking),
-      bookedByOrg: false,
-      coveredRunnerCount: requestedRunnerIds.length,
-    };
+    return bookingGuestView(booking);
   }
 
   async listMyBookings(userId: string) {
     await this.expireStale();
     const rows = await this.prisma.tourismBooking.findMany({
-      where: {
-        OR: [{ userId }, { runnerUserIds: { has: userId } }],
-      },
+      where: { userId },
       include: {
         partner: { include: { user: { select: { firstName: true, lastName: true, email: true, phone: true } } } },
-        package: { select: { cancellationPolicy: true, imageKey: true } },
+        package: { select: { cancellationPolicy: true, imageKey: true, mapsUrl: true } },
         orders: true,
         review: { include: { replies: { orderBy: { createdAt: 'asc' } } } },
       },
@@ -743,11 +760,7 @@ export class TourismService {
       take: 100,
     });
     const today = todayInIndia();
-    return rows.map((b) => ({
-      ...bookingGuestView(b, today),
-      bookedByOrg: b.userId !== userId,
-      coveredRunnerCount: b.runnerUserIds?.length ?? 0,
-    }));
+    return rows.map((b) => bookingGuestView(b, today));
   }
 
   /** One of my bookings, with what the voucher and the payment receipt need. */
@@ -757,7 +770,7 @@ export class TourismService {
       where: { id, userId },
       include: {
         partner: { include: { user: { select: { firstName: true, lastName: true, email: true, phone: true } } } },
-        package: { select: { cancellationPolicy: true, imageKey: true } },
+        package: { select: { cancellationPolicy: true, imageKey: true, mapsUrl: true } },
         orders: true,
         review: { include: { replies: { orderBy: { createdAt: 'asc' } } } },
       },
@@ -844,10 +857,24 @@ export class TourismService {
     await this.prisma.$transaction(async (tx) => {
       if (b.packageId) {
         await lockPackage(tx, b.packageId);
-        const pkg = await tx.tourismPackage.findUnique({ where: { id: b.packageId }, select: { capacityPerDay: true } });
+        const pkg = await tx.tourismPackage.findUnique({ where: { id: b.packageId }, select: { capacityPerDay: true, totalCapacity: true } });
         const holding = await holdingBookings(tx, b.packageId, b.startDate, b.endDate, now, { committedOnly: true, excludeId: b.id });
         const full = pkg ? firstFullDay(eachDay(b.startDate, b.endDate), pkg.capacityPerDay, holding, b.units) : null;
         if (full) throw new ConflictException(`You no longer have enough capacity on ${full}. Decline this request or raise your capacity first.`);
+        if (pkg && pkg.totalCapacity != null) {
+          const allActive = await tx.tourismBooking.findMany({
+            where: {
+              packageId: b.packageId,
+              id: { not: b.id },
+              status: { in: [BOOKING_STATUS.AWAITING_PAYMENT, BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.CHECKED_IN, BOOKING_STATUS.NO_SHOW] },
+            },
+            select: { status: true, startDate: true, endDate: true, units: true, respondBy: true, payBy: true },
+          });
+          const usedTotal = allActive.filter((x) => x.status === BOOKING_STATUS.NO_SHOW || holdsCapacity(x, now)).reduce((sum, x) => sum + x.units, 0);
+          if (usedTotal + b.units > pkg.totalCapacity) {
+            throw new ConflictException(`Accepting this request would exceed the total slots limit (${pkg.totalCapacity}). Decline this request or raise Total slots first.`);
+          }
+        }
       }
       const moved = await tx.tourismBooking.updateMany({
         where: { id: b.id, status: BOOKING_STATUS.REQUESTED },
@@ -892,12 +919,20 @@ export class TourismService {
     const moved = await this.prisma.tourismBooking.updateMany({ where: { id: b.id, status: BOOKING_STATUS.CONFIRMED }, data: { status: outcome } });
     if (moved.count === 0) throw new ConflictException('This booking changed meanwhile. Refresh and try again.');
     if (outcome === BOOKING_STATUS.NO_SHOW) {
-      await this.notifyUser(
-        b.userId,
-        `Booking ${b.reference} marked as no-show`,
-        `${b.partnerName} recorded that you did not arrive for "${b.packageTitle}". If this is wrong, contact the organisers.`,
-        '/trips',
-      );
+      await Promise.all([
+        this.notifyUser(
+          b.userId,
+          `Booking ${b.reference} marked as no-show`,
+          `${b.partnerName} recorded that you did not arrive for "${b.packageTitle}". If this is wrong, use "Report a problem" on your booking to alert the organisers.`,
+          '/dashboard/bookings',
+        ),
+        this.notifications?.notifyAdmins({
+          category: 'SYSTEM',
+          title: `No-show reported: ${b.reference}`,
+          message: `${b.partnerName} marked ${b.guestName}'s booking (${b.reference}, "${b.packageTitle}", ₹${b.totalInr.toLocaleString('en-IN')}) as no-show. Review if disputed by the guest.`,
+          href: '/admin/tourism',
+        }),
+      ]);
     }
     return { success: true };
   }
@@ -1216,9 +1251,24 @@ export class TourismService {
           const rule = TourismService.bookingRuleProblem(pkg, { start, end, nights, units, guests, datesChanged });
           if (rule) throw new BadRequestException(rule);
           if (stayChanged) {
-            const holding = await holdingBookings(tx, b.packageId, start, end, new Date(), { excludeId: b.id });
+            const now = new Date();
+            const holding = await holdingBookings(tx, b.packageId, start, end, now, { excludeId: b.id });
             const full = firstFullDay(eachDay(start, end), pkg.capacityPerDay, holding, units);
             if (full) throw new ConflictException(`Not enough capacity left on ${full} for this change.`);
+            if (pkg.totalCapacity != null) {
+              const allActive = await tx.tourismBooking.findMany({
+                where: {
+                  packageId: b.packageId,
+                  id: { not: b.id },
+                  status: { in: [BOOKING_STATUS.REQUESTED, BOOKING_STATUS.AWAITING_PAYMENT, BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.CHECKED_IN, BOOKING_STATUS.NO_SHOW] },
+                },
+                select: { status: true, startDate: true, endDate: true, units: true, respondBy: true, payBy: true },
+              });
+              const usedTotal = allActive.filter((x) => x.status === BOOKING_STATUS.NO_SHOW || holdsCapacity(x, now)).reduce((sum, x) => sum + x.units, 0);
+              if (usedTotal + units > pkg.totalCapacity) {
+                throw new ConflictException(`Not enough total slots left (${Math.max(0, pkg.totalCapacity - usedTotal)} of ${pkg.totalCapacity} remaining).`);
+              }
+            }
           }
         }
       }

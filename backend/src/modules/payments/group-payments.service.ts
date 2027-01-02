@@ -329,7 +329,38 @@ export class GroupPaymentsService {
           where: { id: order.id, status: 'CREATED' },
           data: { status: 'PAID', providerPaymentId, method, paidAt: now },
         });
-        if (moved.count === 0) return { kind: 'already' as const };
+        if (moved.count === 0) {
+          if (order.providerPaymentId && order.providerPaymentId !== providerPaymentId) {
+            this.logger.warn(`Second payment ${providerPaymentId} arrived for already-paid group order ${providerOrderId}; recording REFUND_DUE.`);
+            const dupExists = await tx.paymentTransaction.findFirst({
+              where: { referenceCode: providerPaymentId.slice(0, 80) },
+              select: { id: true },
+            });
+            if (!dupExists) {
+              await tx.paymentTransaction.create({
+                data: {
+                  registrationNumber: order.receipt.slice(0, 64),
+                  payerName: order.orgName.slice(0, 120),
+                  payerEmail: '',
+                  distance: 'GROUP BULK',
+                  amount: feeInr,
+                  gstAmount: gstShareOfInclusive(feeInr),
+                  method: (method ?? 'RAZORPAY').toUpperCase().slice(0, 32),
+                  referenceCode: providerPaymentId.slice(0, 80),
+                  status: 'REFUND_DUE',
+                  notes: `DUPLICATE PAYMENT — second payment for already-paid group order ${providerOrderId} (original ${order.providerPaymentId}). Refund required.`.slice(0, 300),
+                },
+              });
+              await this.notifications.notifyAdmins({
+                category: 'PAYMENT',
+                title: `Duplicate group payment refund due (${order.receipt})`,
+                message: `Second payment of ₹${feeInr.toLocaleString('en-IN')} arrived for already-paid group order ${providerOrderId}. Refund ${providerPaymentId}.`,
+                href: '/admin/payments',
+              });
+            }
+          }
+          return { kind: 'already' as const };
+        }
 
         const confirmedRegIds: string[] = [];
         let confirmedCount = 0;

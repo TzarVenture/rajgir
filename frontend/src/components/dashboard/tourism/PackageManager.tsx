@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LuCamera, LuEye, LuPencil, LuPlus, LuSend, LuTrash2, LuUndo2 } from "react-icons/lu";
+import { LuCamera, LuExternalLink, LuEye, LuMapPin, LuPencil, LuPlus, LuSend, LuTrash2, LuUndo2 } from "react-icons/lu";
 import {
   createTourismPackageAction,
   deleteTourismPackageAction,
@@ -14,7 +14,7 @@ import {
 } from "@/app/actions/tourism";
 import { Badge, Button, Checkbox, EmptyState, Field, Modal, Notice, Select, TextInput, Textarea } from "@/components/ui";
 import type { ApiTourismKind, ApiTourismOwnerPackage, ApiTourismPackageInput } from "@/lib/api";
-import { AMENITIES, PACKAGE_STATUS, TOURISM_KINDS, formatDay, kindLabel, priceLine } from "@/lib/tourismPackages";
+import { AMENITIES, PACKAGE_STATUS, TOURISM_KINDS, formatDay, googleMapsUrlProblem, kindLabel, priceLine } from "@/lib/tourismPackages";
 
 const blank = (): ApiTourismPackageInput => ({
   kind: "STAY",
@@ -26,6 +26,7 @@ const blank = (): ApiTourismPackageInput => ({
   priceInr: 0,
   runnerDiscountPct: 0,
   capacityPerDay: 1,
+  totalCapacity: null,
   maxGuestsPerUnit: 2,
   durationNights: 0,
   minNights: 1,
@@ -33,6 +34,7 @@ const blank = (): ApiTourismPackageInput => ({
   availableFrom: "",
   availableTo: "",
   cancellationPolicy: "",
+  mapsUrl: "",
 });
 
 export const inputOf = (p: ApiTourismOwnerPackage): ApiTourismPackageInput => ({
@@ -45,6 +47,7 @@ export const inputOf = (p: ApiTourismOwnerPackage): ApiTourismPackageInput => ({
   priceInr: p.priceInr,
   runnerDiscountPct: p.runnerDiscountPct,
   capacityPerDay: p.capacityPerDay,
+  totalCapacity: p.totalCapacity ?? null,
   maxGuestsPerUnit: p.maxGuestsPerUnit,
   durationNights: p.durationNights,
   minNights: p.minNights,
@@ -52,13 +55,14 @@ export const inputOf = (p: ApiTourismOwnerPackage): ApiTourismPackageInput => ({
   availableFrom: p.availableFrom,
   availableTo: p.availableTo,
   cancellationPolicy: p.cancellationPolicy,
+  mapsUrl: p.mapsUrl ?? "",
 });
 
 const totalBookings = (p: ApiTourismOwnerPackage) => Object.values(p.bookingCounts).reduce((a, b) => a + (b ?? 0), 0);
 
 /**
  * The partner's package list and editor. Drafts can be prepared at any time; publishing needs an approved partner
- * account and a staff review. Editing a live package (other than capacity) sends it back to review.
+ * account and a staff review. On a live package, only changing the price or Google Maps link sends it back to review.
  */
 export function PackageManager({ partnerStatus, packages }: { partnerStatus: string; packages: ApiTourismOwnerPackage[] }) {
   const router = useRouter();
@@ -191,7 +195,8 @@ export function PackageManager({ partnerStatus, packages }: { partnerStatus: str
                   <h3 className="mt-1.5 text-base font-bold">{p.title}</h3>
                   <p className="text-sm text-charcoal-600">
                     {priceLine(p)} · {p.capacityPerDay} {p.kind === "STAY" ? "room" : "place"}
-                    {p.capacityPerDay === 1 ? "" : "s"} per date · {formatDay(p.availableFrom)} – {formatDay(p.availableTo)}
+                    {p.capacityPerDay === 1 ? "" : "s"} per date
+                    {p.totalCapacity != null ? ` · ${p.totalCapacity} total slots` : ""} · {formatDay(p.availableFrom)} – {formatDay(p.availableTo)}
                   </p>
                   <p className="text-xs text-charcoal-500">
                     {n} booking{n === 1 ? "" : "s"}
@@ -246,6 +251,16 @@ export function PackageManager({ partnerStatus, packages }: { partnerStatus: str
                         <LuEye className="h-4 w-4" aria-hidden /> View live
                       </Link>
                     ) : null}
+                    {p.mapsUrl && !googleMapsUrlProblem(p.mapsUrl) ? (
+                      <a
+                        href={p.mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2 text-sm font-semibold text-charcoal-700 hover:text-brand-red hover:underline"
+                      >
+                        <LuMapPin className="h-4 w-4" aria-hidden /> Google Maps
+                      </a>
+                    ) : null}
                     {n === 0 ? (
                       <Button
                         size="sm"
@@ -285,7 +300,7 @@ export function PackageManager({ partnerStatus, packages }: { partnerStatus: str
               tone: backToReview ? "warning" : "success",
               text: editing.id
                 ? backToReview
-                  ? "Saved. Because guests would see different details, the package is back in review and hidden until approved."
+                  ? "Saved. Because the price or Google Maps link changed, the package is back in review and hidden until approved."
                   : "Saved."
                 : "Draft saved. Add a photo, then submit it for review.",
             });
@@ -337,12 +352,15 @@ export function PackageEditor({
     const value: ApiTourismPackageInput = {
       ...v,
       includes: includeItems.map((s) => s.trim()).filter(Boolean).slice(0, 8),
+      mapsUrl: (v.mapsUrl ?? "").trim(),
     };
     const nums = [value.priceInr, value.runnerDiscountPct, value.capacityPerDay, value.maxGuestsPerUnit, value.durationNights, value.minNights, value.maxNights];
     if (nums.some((n) => !Number.isInteger(n))) return setError("Fill in every number (whole numbers only).");
     if (value.priceInr < 1) return setError("Enter a price of at least ₹1.");
     if (!value.availableFrom || !value.availableTo) return setError("Choose the dates this is available.");
     if (value.availableTo < value.availableFrom) return setError('"Available to" must be on or after "available from".');
+    const mapsErr = googleMapsUrlProblem(value.mapsUrl, { required: isNew || !staff });
+    if (mapsErr) return setError(mapsErr);
     if (staff && reason.trim().length < 3) return setError("Give a short reason for the change (the partner sees it).");
     setBusy(true);
     const err = await onSave(value, reason.trim());
@@ -375,8 +393,8 @@ export function PackageEditor({
           </Notice>
         ) : live ? (
           <Notice tone="info">
-            This package is live. Changing only the capacity keeps it live; any other change sends it back to the organisers for review (it is hidden until approved). Existing bookings
-            keep their price and details.
+            This package is live. Changes go live immediately — only changing the <strong>price</strong> or <strong>Google Maps link</strong> sends it
+            back to the organisers for review (hidden until approved). Existing bookings keep their price and details.
           </Notice>
         ) : null}
 
@@ -463,7 +481,7 @@ export function PackageEditor({
           </div>
         </fieldset>
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className={v.kind === "STAY" ? "grid gap-4 sm:grid-cols-3" : "grid gap-4 sm:grid-cols-2 lg:grid-cols-4"}>
           <NumberField id="pk-price" label={`Price (₹ per ${v.kind === "STAY" ? "room per night" : v.kind === "PACKAGE" || v.kind === "OTHER" ? "person" : "seat"})`} value={v.priceInr} onChange={(n) => set("priceInr", n)} min={1} max={1000000} />
           <NumberField id="pk-disc" label="Runner discount (%)" value={v.runnerDiscountPct} onChange={(n) => set("runnerDiscountPct", n)} min={0} max={90} hint="For runners with a paid race entry." />
           <NumberField
@@ -475,6 +493,31 @@ export function PackageEditor({
             max={1000}
             hint="How many you can sell for each date."
           />
+          {v.kind !== "STAY" ? (
+            <Field
+              label="Total slots (optional)"
+              htmlFor="pk-total-cap"
+              hint="Max across all dates (e.g. 100 or 200). Leave blank for unlimited."
+            >
+              <TextInput
+                id="pk-total-cap"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={10000}
+                placeholder="Unlimited"
+                value={v.totalCapacity ?? ""}
+                onChange={(e) => {
+                  const raw = e.target.value.trim();
+                  if (!raw) set("totalCapacity", null);
+                  else {
+                    const n = Number.parseInt(raw, 10);
+                    if (Number.isFinite(n)) set("totalCapacity", n);
+                  }
+                }}
+              />
+            </Field>
+          ) : null}
         </div>
 
         {v.kind === "STAY" ? (
@@ -496,6 +539,36 @@ export function PackageEditor({
             <TextInput id="pk-to" type="date" value={v.availableTo} onChange={(e) => set("availableTo", e.target.value)} />
           </Field>
         </div>
+
+        <Field
+          label="Google Maps link"
+          htmlFor="pk-maps-url"
+          required={isNew || !staff}
+          hint="In Google Maps, open the location → click Share → Copy link, then paste it here (e.g. https://maps.app.goo.gl/... or https://www.google.com/maps/...)."
+        >
+          <TextInput
+            id="pk-maps-url"
+            type="url"
+            inputMode="url"
+            value={v.mapsUrl ?? ""}
+            onChange={(e) => set("mapsUrl", e.target.value)}
+            maxLength={500}
+            placeholder="https://maps.app.goo.gl/..."
+            required={isNew || !staff}
+          />
+          {v.mapsUrl?.trim() && !googleMapsUrlProblem(v.mapsUrl) ? (
+            <a
+              href={v.mapsUrl.trim()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+            >
+              <LuExternalLink className="h-3.5 w-3.5" aria-hidden /> Test link in Google Maps
+            </a>
+          ) : v.mapsUrl?.trim() ? (
+            <p className="mt-1 text-xs text-red-700">{googleMapsUrlProblem(v.mapsUrl)}</p>
+          ) : null}
+        </Field>
 
         <Field label="Cancellation policy" htmlFor="pk-policy" required hint="Shown to guests before they book. Refunds follow this policy.">
           <Textarea

@@ -194,7 +194,34 @@ export class PaymentsService {
         });
         if (moved.count === 0) {
           if (order.providerPaymentId && order.providerPaymentId !== providerPaymentId) {
-            this.logger.warn(`Second payment ${providerPaymentId} arrived for already-paid order ${providerOrderId}; refund it in the gateway.`);
+            this.logger.warn(`Second payment ${providerPaymentId} arrived for already-paid order ${providerOrderId}; recording REFUND_DUE.`);
+            const dupExists = await tx.paymentTransaction.findFirst({
+              where: { referenceCode: providerPaymentId.slice(0, 80) },
+              select: { id: true },
+            });
+            if (!dupExists) {
+              const dupAmount = Math.round(order.amountPaise / 100);
+              await tx.paymentTransaction.create({
+                data: {
+                  registrationNumber: (order.registration?.registrationNumber ?? order.receipt).slice(0, 64),
+                  payerName: (order.checkout ? displayName(order.checkout.user) : 'Runner').slice(0, 120),
+                  payerEmail: (order.checkout?.user?.email ?? '').slice(0, 120),
+                  distance: (order.checkout?.raceCategory?.distance ?? 'RACE').slice(0, 32),
+                  amount: dupAmount,
+                  gstAmount: gstShareOfInclusive(dupAmount),
+                  method: (method ?? 'RAZORPAY').toUpperCase().slice(0, 32),
+                  referenceCode: providerPaymentId.slice(0, 80),
+                  status: 'REFUND_DUE',
+                  notes: `DUPLICATE PAYMENT — second payment for already-paid order ${providerOrderId} (original ${order.providerPaymentId}). Refund required.`.slice(0, 300),
+                },
+              });
+              await this.notifications.notifyAdmins({
+                category: 'PAYMENT',
+                title: `Duplicate payment refund due (${providerPaymentId})`,
+                message: `Second payment of ₹${dupAmount.toLocaleString('en-IN')} arrived for already-paid order ${providerOrderId}. Refund ${providerPaymentId}.`,
+                href: '/admin/payments',
+              });
+            }
           }
           // Re-read: the other call may have linked the registration after our first look.
           const done = await tx.paymentOrder.findUnique({ where: { providerOrderId }, include: { registration: { select: { registrationNumber: true } } } });
@@ -388,7 +415,7 @@ export class PaymentsService {
           where: { providerOrderId: orderId, status: 'CREATED' },
           data: { failureReason },
         });
-        await this.prisma.groupPaymentOrder.updateMany({
+        await this.prisma.groupPaymentOrder?.updateMany({
           where: { providerOrderId: orderId, status: 'CREATED' },
           data: { status: 'FAILED', failureReason },
         });

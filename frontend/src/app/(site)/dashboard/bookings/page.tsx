@@ -20,15 +20,10 @@ export default async function DashboardBookingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <DashboardHeading
-          title="My Bookings"
-          subtitle="All packages you have booked, pending requests, completed trips, and cancellations by you, the partner, or admin."
-        />
-        <LinkButton href="/tourism" variant="secondary" size="sm">
-          Browse Tourism
-        </LinkButton>
-      </div>
+      <DashboardHeading
+        title="My Bookings"
+        subtitle="All packages you have booked, pending requests, completed trips, and cancellations by you, the partner, or admin."
+      />
 
       {!res?.success ? (
         <Notice tone="warning" title="Your bookings could not be loaded">
